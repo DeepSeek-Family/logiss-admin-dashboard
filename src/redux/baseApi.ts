@@ -116,6 +116,7 @@ export const baseApi = createApi({
     "Payers",
     "Counties",
     "FundingSources",
+    "FundingAuthorizations",
     "Riders",
     "Facilities",
     "Mobility",

@@ -27,9 +27,12 @@ import {
   unwrapCounty,
 } from "@/redux/api/coverageApi";
 import {
+  useAddFundingAuthorizationsMutation,
   useCreateFundingSourceMutation,
+  useGetFundingSourceQuery,
   useUpdateFundingSourceMutation,
 } from "@/redux/api/fundingSourcesApi";
+import { AuthorizationIdsPanel } from "./AuthorizationIdsPanel";
 import { useGetMobilitiesQuery } from "@/redux/api/mobilityApi";
 import {
   buildCountyContractFormData,
@@ -77,6 +80,7 @@ const FUNDING_SOURCE_DRAFT_KEYS = [
   "effectiveFrom",
   "effectiveUntil",
   "isActive",
+  "isFullyCovered",
 ] as const satisfies readonly (keyof FundingSourceDraft)[];
 
 const input =
@@ -283,6 +287,14 @@ const FundingSourceSetupPage = () => {
     payersId: "",
     fundingSourceId: "",
   });
+  /** Linked Funding Source id on edit; drives the authorization ID table. */
+  const [linkedFundingSourceId, setLinkedFundingSourceId] = useState("");
+  /** Authorization IDs typed before a new Funding Source exists; sent on save. */
+  const [pendingAuthorizationCodes, setPendingAuthorizationCodes] = useState<string[]>([]);
+  const { data: linkedFundingSource } = useGetFundingSourceQuery(linkedFundingSourceId, {
+    skip: !linkedFundingSourceId,
+  });
+  const [addFundingAuthorizations] = useAddFundingAuthorizationsMutation();
   const [createPayer] = useCreatePayerMutation();
   const [createFundingSource] = useCreateFundingSourceMutation();
   const [updateFundingSource] = useUpdateFundingSourceMutation();
@@ -299,6 +311,7 @@ const FundingSourceSetupPage = () => {
       existingGeofencesRef.current = [];
       baselineDraftRef.current = null;
       editMetaRef.current = { payersId: "", fundingSourceId: "" };
+      setLinkedFundingSourceId("");
       return;
     }
     const county = countyResponse?.data;
@@ -311,9 +324,21 @@ const FundingSourceSetupPage = () => {
       payersId: resolveCountyPayersId(county),
       fundingSourceId: resolveCountyFundingSourceId(county),
     };
+    setLinkedFundingSourceId(editMetaRef.current.fundingSourceId);
     uploadedFilesRef.current = [];
     setEditHydrated(true);
   }, [isEdit, countyResponse?.data]);
+
+  // "100% free" lives on the Funding Source, not the county: copy it into the
+  // draft (and the baseline, so loading it does not count as a change).
+  useEffect(() => {
+    if (!isEdit || !linkedFundingSource) return;
+    const isFullyCovered = Boolean(linkedFundingSource.isFullyCovered);
+    if (baselineDraftRef.current) {
+      baselineDraftRef.current = { ...baselineDraftRef.current, isFullyCovered };
+    }
+    setDraft((current) => ({ ...current, isFullyCovered }));
+  }, [isEdit, linkedFundingSource, editHydrated]);
 
   const set = <K extends keyof FundingSourceDraft>(key: K, value: FundingSourceDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -377,15 +402,17 @@ const FundingSourceSetupPage = () => {
           fundingSourceId,
           geofenceFile,
         });
-        if (!changedKeys.length) {
+        const fundingSourceChanged = FUNDING_SOURCE_DRAFT_KEYS.some(
+          (key) => baseline[key] !== draft[key],
+        );
+        if (!changedKeys.length && !fundingSourceChanged) {
           toast("No changes to save");
           setSaving(false);
           return;
         }
-        await updateCountyContract({ id: editId, formData, payersId }).unwrap();
-        const fundingSourceChanged = FUNDING_SOURCE_DRAFT_KEYS.some(
-          (key) => baseline[key] !== draft[key],
-        );
+        if (changedKeys.length) {
+          await updateCountyContract({ id: editId, formData, payersId }).unwrap();
+        }
         if (fundingSourceId && fundingSourceChanged) {
           try {
             await updateFundingSource({
@@ -398,11 +425,14 @@ const FundingSourceSetupPage = () => {
                 effectiveFrom: draft.effectiveFrom || undefined,
                 effectiveUntil: draft.effectiveUntil || undefined,
                 status: draft.isActive,
+                isFullyCovered: draft.isFullyCovered,
                 defaultCountyId: editId,
               },
             }).unwrap();
-          } catch {
-            /* county PATCH succeeded; FS sync is best-effort */
+          } catch (error) {
+            // The 100% free flag only lives on the Funding Source, so a failed
+            // sync must be visible; the other mirrored fields are best-effort.
+            if (baseline.isFullyCovered !== draft.isFullyCovered) throw error;
           }
         }
         toast.success(`${draft.name.trim()} contract updated`);
@@ -426,8 +456,24 @@ const FundingSourceSetupPage = () => {
         effectiveFrom: draft.effectiveFrom || undefined,
         effectiveUntil: draft.effectiveUntil || undefined,
         status: draft.isActive,
+        isFullyCovered: draft.isFullyCovered,
       }).unwrap();
       const fundingSourceId = fsRes.data?._id;
+
+      if (fundingSourceId && pendingAuthorizationCodes.length) {
+        try {
+          const added = await addFundingAuthorizations({
+            fundingSourceId,
+            codes: pendingAuthorizationCodes,
+          }).unwrap();
+          setPendingAuthorizationCodes([]);
+          toast.success(`${added.added} authorization ID(s) saved`);
+        } catch (error) {
+          toast.error(
+            apiErrorMessage(error, "Contract saved, but authorization IDs were not. Add them on edit."),
+          );
+        }
+      }
 
       const formData = buildCountyContractFormData({
         draft,
@@ -596,6 +642,11 @@ const FundingSourceSetupPage = () => {
         setOn={(v) => set("authorizationRequired", v)}
         label="Authorization ID required"
         note="Block bookings without an active authorization."
+      />
+      <AuthorizationIdsPanel
+        fundingSourceId={linkedFundingSourceId || undefined}
+        pendingCodes={pendingAuthorizationCodes}
+        onPendingCodesChange={setPendingAuthorizationCodes}
       />
       <NumberField
         label="Monthly trip limit (0 = unlimited)"
@@ -1137,7 +1188,16 @@ const FundingSourceSetupPage = () => {
   );
   const copay = (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2">
+      <Toggle
+        on={draft.isFullyCovered}
+        setOn={(v) => set("isFullyCovered", v)}
+        label="100% free (no passenger copay)"
+        note="Riders under this funding source never pay: no Stripe payment link and no card is asked for."
+      />
+      <div
+        className={`grid gap-4 md:grid-cols-2 ${draft.isFullyCovered ? "pointer-events-none opacity-50" : ""}`}
+        aria-disabled={draft.isFullyCovered}
+      >
         <NumberField
           label="Inside passenger copay"
           value={draft.insideCopay}

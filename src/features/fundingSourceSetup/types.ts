@@ -99,6 +99,8 @@ export interface FundingSourceDraft {
   effectiveUntil: string;
   description: string;
   isActive: boolean;
+  /** 100% free: riders under this source pay no co-pay. Stored on the Funding Source. */
+  isFullyCovered: boolean;
   authorizationRequired: boolean;
   monthlyTripLimit: number;
   /** Max trips per rider per service day (0 = unlimited). */
