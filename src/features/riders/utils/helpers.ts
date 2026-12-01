@@ -115,6 +115,7 @@ export const mapApiRider = (rider: IRider) => {
     totalOrganizationAmount: rider.totalOrganizationAmount,
     totalAmount: rider.totalAmount,
     isPushNotificationEnabled: rider.isPushNotificationEnabled,
+    isCoPayExempt: Boolean(rider.isCoPayExempt),
     rating: undefined as number | undefined,
     status: mapRiderStatus(rider),
     rawStatus: rider.applicationStatus,

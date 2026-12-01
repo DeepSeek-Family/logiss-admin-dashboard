@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Users, Check, Eye, EyeOff } from "lucide-react";
-import { Button, Badge } from "@/shared/components/ui";
+import { Button, Badge, PhoneInput } from "@/shared/components/ui";
 import { PERMISSION_GROUPS, ALL_PERMISSIONS } from "../permissions";
-import { CONTACT_FORMAT_HINT, CONTACT_PLACEHOLDER, normalizeContact } from "@/shared/utils/phone";
+import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
 
 export interface InviteData {
   firstName: string;
@@ -143,19 +143,16 @@ export const InviteUserModal = ({
                 <label className="block text-xs font-semibold text-ink-3 mb-1.5">
                   Contact Number
                 </label>
-                <input
-                  type="tel"
+                <PhoneInput
                   required
                   value={inviteData.contact || ""}
-                  onChange={(e) => {
-                    setInviteData({ ...inviteData, contact: e.target.value });
+                  onChange={(contact) => {
+                    setInviteData({ ...inviteData, contact });
                     if (contactError) setContactError("");
                   }}
-                  inputMode="tel"
-                  autoComplete="tel"
-                  aria-invalid={Boolean(contactError)}
-                  className="w-full bg-bg border border-line rounded-xl px-4 py-2.5 text-sm focus:ring-4 focus:ring-primary/10 outline-none"
-                  placeholder={CONTACT_PLACEHOLDER}
+                  invalid={Boolean(contactError)}
+                  className="w-full bg-bg border border-line rounded-xl focus-within:ring-4 focus-within:ring-primary/10"
+                  placeholder="202 555 0123"
                 />
                 {contactError && (
                   <p className="mt-1.5 text-xs font-semibold text-urgent">{contactError}</p>
@@ -269,7 +266,7 @@ export const InviteUserModal = ({
                 Cancel
               </Button>
               <Button type="submit" variant="primary" disabled={isSubmitting}>
-                {isSubmitting ? "Adding…" : "Add Roles"}
+                {isSubmitting ? "Adding…" : "Add Dispatcher"}
               </Button>
             </div>
           </div>

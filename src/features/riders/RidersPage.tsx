@@ -3,7 +3,12 @@ import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/shared/components/ui";
 import { CreateRiderModal } from "@/features/riders/components/CreateRiderModal";
-import { useGetRidersQuery, useGetRiderHistoryQuery, type IRider } from "@/redux/api/ridersApi";
+import {
+  useGetRidersQuery,
+  useGetRiderHistoryQuery,
+  useUpdateRiderCoPayExemptMutation,
+  type IRider,
+} from "@/redux/api/ridersApi";
 import { useGetAuthUserByIdQuery, useToggleUserBannedMutation } from "@/redux/api/userApi";
 import { mapApiBooking, apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { mapApiRider } from "@/features/riders/utils/helpers";
@@ -55,6 +60,7 @@ const Riders = ({ role }: { role?: string | null }) => {
     refetchOnMountOrArgChange: true,
   });
   const [toggleUserBanned, { isLoading: isBanToggling }] = useToggleUserBannedMutation();
+  const [updateCoPayExempt, { isLoading: isCoPayToggling }] = useUpdateRiderCoPayExemptMutation();
 
   const { data: historyResponse, isFetching: historyLoading } = useGetRiderHistoryQuery(
     { id: selectedRiderId || "", page: historyPage, limit: historyLimit },
@@ -110,6 +116,22 @@ const Riders = ({ role }: { role?: string | null }) => {
     } catch (err) {
       toast.error(apiErrorMessage(err, "Failed to update ban status"));
       throw err;
+    }
+  };
+
+  /** Turn "100% free" (no co-pay, no card) on or off. */
+  const toggleRiderCoPayExempt = async (riderId: string, current: boolean) => {
+    try {
+      const res = await updateCoPayExempt({ id: riderId, isCoPayExempt: !current }).unwrap();
+      const next = res.data?.isCoPayExempt ?? !current;
+      setOverrides((prev) => ({
+        ...prev,
+        [riderId]: { ...(prev[riderId] || {}), isCoPayExempt: next },
+      }));
+      toast.success(res.message || (next ? "Rider is now 100% free" : "Rider now pays the co-pay"));
+      void refetch();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to update 100% free status"));
     }
   };
 
@@ -254,6 +276,10 @@ const Riders = ({ role }: { role?: string | null }) => {
           onEditRider={() => setShowEditModal(true)}
           onToggleBan={() => void toggleRiderBan(selectedRider.id, selectedRider.name)}
           banToggleLoading={isBanToggling}
+          onToggleCoPayExempt={() =>
+            void toggleRiderCoPayExempt(selectedRider.id, Boolean(selectedRider.isCoPayExempt))
+          }
+          coPayToggleLoading={isCoPayToggling}
         />
       </>
     );
@@ -263,9 +289,9 @@ const Riders = ({ role }: { role?: string | null }) => {
     <div className="flex flex-col gap-6   duration-300 pb-12">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="type-page-title">Rider Directory</h1>
+          <h1 className="type-page-title">Riders</h1>
           <p className="text-sm text-ink-4 mt-0.5">
-            Manage patient profiles, mobility needs, and trip history
+            Manage rider profiles, mobility needs and trip history
           </p>
         </div>
         <Button onClick={() => setShowCreateModal(true)}>

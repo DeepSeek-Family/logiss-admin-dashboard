@@ -9,6 +9,9 @@ export interface PermGroup {
   perms: PermItem[];
 }
 
+/** Route for step 8 "Fare & Payment" in the manual booking form. */
+export const BOOKING_PRICE_PERMISSION = "/bookings/fare-payment";
+
 export const PERMISSION_GROUPS: PermGroup[] = [
   {
     group: "Core Operations",
@@ -16,6 +19,11 @@ export const PERMISSION_GROUPS: PermGroup[] = [
       { key: "/dashboard", label: "Dashboard", path: "/dashboard" },
       { key: "/operations", label: "Operations", path: "/operations" },
       { key: "/bookings", label: "Bookings", path: "/bookings" },
+      {
+        key: BOOKING_PRICE_PERMISSION,
+        label: "Fare & Payment (booking step 8)",
+        path: BOOKING_PRICE_PERMISSION,
+      },
       { key: "/live", label: "Live Trips", path: "/live" },
     ],
   },
@@ -47,7 +55,7 @@ export const PERMISSION_GROUPS: PermGroup[] = [
   {
     group: "System & Management",
     perms: [
-      { key: "/staff", label: "Staff Management", path: "/staff" },
+      { key: "/staff", label: "Dispatch Management", path: "/staff" },
       { key: "/cms", label: "CMS", path: "/cms" },
       { key: "/push", label: "Push Notifications", path: "/push" },
       { key: "/notifications", label: "Notifications", path: "/notifications" },

@@ -73,7 +73,7 @@ const Fleet = ({ role }: { role?: string | null }) => {
         <div>
           <h1 className="type-page-title">Fleet Management</h1>
           <p className="text-sm text-ink-4 mt-0.5">
-            Asset tracking, compliance auditing, and operator logistics
+            Vehicles, documents and assigned drivers
           </p>
         </div>
         {role === "admin" && (

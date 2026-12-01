@@ -40,6 +40,13 @@ export type PricingMethod =
   | "mileage_brackets";
 
 export type MileageRounding = "none" | "nearest" | "up" | "down";
+
+/** One "Mileage rounding" + number row. Typing 6.5 → 7 (round up); below .5 → round down. */
+export interface MileageRoundingRuleRow {
+  id: string;
+  mode: MileageRounding;
+  miles: number | null;
+}
 export type MileageSource = "calculated_route" | "actual_gps" | "straight_line";
 
 export interface MileageBracket {
@@ -102,12 +109,16 @@ export interface FundingSourceDraft {
   companionsAllowed: boolean;
   maximumCompanions: number;
   companionCharge: number;
+  /** Hours before pickup a booking must be made (0 = no limit). */
+  advanceBookingHoursInside: number;
+  advanceBookingHoursOutside: number;
   tripReasons: TripReasonRule[];
   geofences: GeofenceEntry[];
   geofenceFiles: GeofenceFileChip[];
   mileageRounding: MileageRounding;
   /** Decimal places billing miles round to (0 = whole miles). */
   mileagePrecision: number;
+  mileageRoundingRules: MileageRoundingRuleRow[];
   billingMileageSource: MileageSource;
   spaceTypes: SpaceTypeRule[];
   pricingRules: PricingRule[];

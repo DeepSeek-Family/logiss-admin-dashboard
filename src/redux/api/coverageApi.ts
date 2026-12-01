@@ -106,6 +106,7 @@ export interface ICounty {
   mileageRounding?: string;
   /** Decimal places billing miles are rounded to (0 = whole miles). */
   mileagePrecision?: number;
+  mileageRoundingRules?: { mode: string; miles?: number | null }[];
   mileageSource?: string;
   zonePricing?: ICountyZonePricing;
   pricingRules?: ICountyPricingRule[];
@@ -128,6 +129,8 @@ export interface ICounty {
     companionsAllowed?: boolean;
     maximumCompanions?: number;
     companionCharge?: number;
+    advanceBookingHoursInside?: number;
+    advanceBookingHoursOutside?: number;
     tripReasons?: Array<{
       name?: string;
       inside?: string;

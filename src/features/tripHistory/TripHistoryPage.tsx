@@ -132,9 +132,11 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   const { data: onboardingResponse } = useGetScheduleOnboardingQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
-  const { data: apiDriversResponse } = useGetDriversQuery(undefined, {
-    refetchOnMountOrArgChange: true,
-  });
+  // Without params the API returns only page 1 (10 drivers); load up to the max page size.
+  const { data: apiDriversResponse } = useGetDriversQuery(
+    { page: 1, limit: 200 },
+    { refetchOnMountOrArgChange: true },
+  );
 
   const [updateBookingMutation] = useUpdateBookingMutation();
   const [exportTripHistory] = useExportTripHistoryMutation();
@@ -400,7 +402,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           <div>
             <h1 className="type-page-title">Trip History</h1>
             <p className="text-sm text-ink-4 mt-0.5">
-              Archived and active records for LOGISS fleet
+              Completed, cancelled and past trip records
             </p>
           </div>
         ) : (

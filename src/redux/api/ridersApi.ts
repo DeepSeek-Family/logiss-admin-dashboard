@@ -52,6 +52,8 @@ export interface IRider {
   totalOrganizationAmount?: number;
   totalAmount?: number;
   isPushNotificationEnabled?: boolean;
+  /** 100% free rider: no co-pay, no card needed in the app. */
+  isCoPayExempt?: boolean;
 }
 
 export interface IGetRidersQueryParams {
@@ -93,6 +95,7 @@ export interface ICreateRiderInput {
   dateOfBirth?: string;
   authorizationID?: string;
   homeAddress?: IRiderHomeAddress;
+  isCoPayExempt?: boolean;
 }
 
 /** Passenger home; `coordinates` are [longitude, latitude] (GeoJSON order). */
@@ -192,8 +195,29 @@ export const ridersApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [{ type: "Riders", id: "LIST" }],
     }),
+    /** Turn "100% free" (no co-pay, no card) on or off for a rider. */
+    updateRiderCoPayExempt: builder.mutation<
+      { success: boolean; message: string; data: Pick<IRider, "_id" | "isCoPayExempt"> },
+      { id: string; isCoPayExempt: boolean }
+    >({
+      query: ({ id, isCoPayExempt }) => ({
+        url: `/user-management/${id}/copay-exempt`,
+        method: "PATCH",
+        body: { isCoPayExempt },
+      }),
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "Riders", id: arg.id },
+        { type: "Riders", id: "LIST" },
+        { type: "User", id: arg.id },
+      ],
+    }),
   }),
   overrideExisting: false,
 });
 
-export const { useGetRidersQuery, useGetRiderHistoryQuery, useCreateRiderMutation } = ridersApi;
+export const {
+  useGetRidersQuery,
+  useGetRiderHistoryQuery,
+  useCreateRiderMutation,
+  useUpdateRiderCoPayExemptMutation,
+} = ridersApi;

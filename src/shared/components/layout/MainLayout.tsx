@@ -151,7 +151,7 @@ const NAV_CONFIG: NavConfigGroup[] = [
     items: [
       {
         id: ROUTES.transactions,
-        label: "Finance",
+        label: "Transactions",
         icon: CreditCard,
         roles: ["admin", "dispatcher"],
       },
@@ -315,6 +315,8 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
   const pathForAccessCheck = React.useCallback((pathname: string) => {
     if (pathname.startsWith("/fleet/")) return ROUTES.fleet;
     if (pathname.startsWith("/funding-source")) return ROUTES.fundingSources;
+    // Manual entry belongs to Bookings: any dispatcher with Bookings access can use it.
+    if (pathname.startsWith(ROUTES.createBooking)) return ROUTES.bookings;
     return pathname.split("?")[0];
   }, []);
 
@@ -327,11 +329,11 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
     if (can(role, path, accessScope?.length ? accessScope : undefined)) return;
 
     toast.error("You do not have permission to view this page.", { id: "page-access-denied" });
-    const fallback = accessScope?.find(Boolean)?.startsWith("/")
-      ? accessScope.find(Boolean)!
-      : accessScope?.[0]
-        ? `/${accessScope[0].replace(/^\//, "")}`
-        : getDefaultRoute(role as "dispatcher");
+    // "/bookings/fare-payment" is a form step, not a page — never redirect to it.
+    const pages = (accessScope ?? []).filter((k) => k && k.replace(/^\//, "") !== "bookings/fare-payment");
+    const fallback = pages[0]
+      ? `/${pages[0].replace(/^\//, "")}`
+      : getDefaultRoute(role as "dispatcher");
     navigate(fallback, { replace: true });
   }, [page, role, accessScope, navigate]);
 

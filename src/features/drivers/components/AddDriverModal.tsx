@@ -12,7 +12,7 @@ import {
   FileText,
   KeyRound,
 } from "lucide-react";
-import { Button } from "@/shared/components/ui";
+import { Button, PhoneInput } from "@/shared/components/ui";
 import { filterSafeUploadFiles } from "@/shared/utils/fileSecurity";
 import {
   DRIVER_EXPERIENCE_OPTIONS,
@@ -291,14 +291,11 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-ink-3 mb-1.5">Phone *</label>
-                  <input
-                    className="w-full bg-bg border border-line-2 rounded-xl px-4 py-3 text-sm text-ink outline-none focus:border-primary transition-colors focus:bg-white"
+                  <PhoneInput
+                    className="w-full bg-bg border border-line-2 rounded-xl focus-within:border-primary focus-within:bg-white transition-colors"
                     value={form.phone}
-                    onChange={(e) => set("phone", e.target.value)}
-                    placeholder="+1 202 555 0123"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
+                    onChange={(phone) => set("phone", phone)}
+                    placeholder="202 555 0123"
                   />
                 </div>
               </div>

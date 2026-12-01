@@ -129,8 +129,8 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
       />
 
       <div>
-        <h1 className="type-page-title">Deployment Console</h1>
-        <p className="text-sm text-ink-4 mt-0.5">{activeTrips.length} active assignments</p>
+        <h1 className="type-page-title">Live Trips</h1>
+        <p className="text-sm text-ink-4 mt-0.5">{activeTrips.length} active trips</p>
       </div>
 
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -327,7 +327,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                 <div className="absolute left-[5px] top-1 bottom-1 border-l border-dashed border-line-2" />
                 {[
                   { time: "08:30 AM", event: "Assigned", status: "done" },
-                  { time: "08:45 AM", event: "Patient Loaded", status: "done" },
+                  { time: "08:45 AM", event: "Rider Picked Up", status: "done" },
                   { time: "09:10 AM", event: "At Pharmacy Stop", status: "current" },
                   { time: "—", event: "En Route to Destination", status: "upcoming" },
                   { time: "—", event: "Completed", status: "upcoming" },

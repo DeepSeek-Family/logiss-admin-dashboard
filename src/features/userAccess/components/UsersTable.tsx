@@ -28,7 +28,7 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
           <table className="w-full text-left">
             <thead className="bg-bg/50 border-b border-line-2">
               <tr>
-                <th className="px-5 py-2.5 type-th whitespace-nowrap">User Profile</th>
+                <th className="px-5 py-2.5 type-th whitespace-nowrap">Dispatcher</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Role</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Access Scope</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Status</th>

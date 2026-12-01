@@ -82,22 +82,15 @@ import {
   findFundingPolicy,
 } from "@/hooks/usePricing";
 import { geocodeAddress } from "@/utils/geofenceEngine";
+import { useAppSelector } from "@/redux/hooks";
+import { BOOKING_PRICE_PERMISSION } from "@/features/userAccess/permissions";
+import { useAccessScope } from "@/features/userAccess/useAccessScope";
+import { FarePaymentSection } from "./FarePaymentSection";
 
 const inputClass =
   "w-full px-3 py-1.5 bg-white border border-line-2 rounded-lg text-sm text-ink outline-none focus:ring-1 focus:ring-primary/20 focus:border-primary transition-colors placeholder:text-ink-4 h-9 shadow-sm";
 const disabledInputClass =
   "w-full px-3 py-1.5 bg-bg border border-line-2 rounded-lg text-sm text-ink-3 outline-none opacity-50 cursor-not-allowed h-9 shadow-none";
-
-const MILEAGE_SOURCE_LABELS: Record<string, string> = {
-  straight_line: "straight line",
-  calculated_route: "calculated route",
-  actual_gps: "actual GPS",
-};
-
-const formatMiles = (value: unknown) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? `${Number(n.toFixed(2))} mi` : "—";
-};
 
 const MOBILITY_ICON_MAP: { [key: string]: any } = {
   User,
@@ -111,8 +104,14 @@ const MOBILITY_ICON_MAP: { [key: string]: any } = {
   Activity,
 };
 
-export const BookingForm = () => {
+export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const navigate = useNavigate();
+  const reduxRole = useAppSelector((state) => state.auth.role);
+  const accessScope = useAccessScope();
+  const isDispatcher = String(role ?? reduxRole ?? "").toLowerCase().includes("dispatch");
+  // Admin decides whether a dispatcher may see / calculate the fare. Without it
+  // the dispatcher can still book; the server prices the trip on create.
+  const canSeePrice = !isDispatcher || accessScope.includes(BOOKING_PRICE_PERMISSION);
   const { pricing } = usePricing();
   const [manualCreateBooking, { isLoading: isCreating }] = useManualCreateBookingMutation();
   const [calculateBookingPrice, { isLoading: isCalculatingPrice }] =
@@ -760,11 +759,6 @@ export const BookingForm = () => {
     });
   }, [selectedCountyMeta]);
 
-  const formatPriceMethodLabel = (method?: string) =>
-    String(method || "")
-      .replace(/_/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase()) || "Pricing";
-
   const resolveMobilityId = () => {
     const mobilityOption = availableMobility.find(
       (m: any) => m.id === form.mobilityId || m.name === form.mobility,
@@ -1188,11 +1182,11 @@ export const BookingForm = () => {
       toast.error("Please select at least one service date");
       return;
     }
-    if (!calculatedPrice) {
+    if (canSeePrice && !calculatedPrice) {
       toast.error("Please calculate the trip price before completing the booking");
       return;
     }
-    if (!priceAgreed) {
+    if (canSeePrice && !priceAgreed) {
       toast.error("Please confirm you agree with the quoted price");
       return;
     }
@@ -1719,7 +1713,7 @@ export const BookingForm = () => {
                   placeholder="Enter internal notes for dispatchers (e.g. Billing issues, specific client habits)..."
                 />
                 <p className="text-xs text-urgent/70 mt-1.5 font-medium">
-                  Hidden from Drivers & Customers
+                  Hidden from drivers and riders
                 </p>
               </div>
             </div>
@@ -1886,34 +1880,6 @@ export const BookingForm = () => {
                     maxLength={200}
                   />
                 </div>
-              </div>
-            </div>
-
-            {/* Inside / Outside County */}
-            <div className="pt-5 border-t border-line-2 mt-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-ink-2">Inside service area</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span
-                  className={`text-xs font-medium ${!form.insideCounty ? "text-urgent" : "text-ink-4"}`}
-                >
-                  Outside
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, insideCounty: !form.insideCounty })}
-                  className={`w-9 h-5 rounded-full relative transition-colors ${form.insideCounty ? "bg-accent" : "bg-urgent/70"}`}
-                >
-                  <div
-                    className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-colors ${form.insideCounty ? "right-0.5" : "left-0.5"}`}
-                  />
-                </button>
-                <span
-                  className={`text-xs font-medium ${form.insideCounty ? "text-accent" : "text-ink-4"}`}
-                >
-                  Inside
-                </span>
               </div>
             </div>
           </Card>
@@ -2167,164 +2133,34 @@ export const BookingForm = () => {
             )}
           </Card>
 
-          <Card className="p-6 border-line-2 bg-bg/20 shadow-none">
-            <SectionHeader title="8. Fare & Payment" icon={DollarSign} />
-            {!calculatedPrice ? (
-              <div className="py-6 flex flex-col items-center gap-3 text-center">
-                <p className="text-xs text-ink-4 max-w-sm">
-                  Calculate fare from pickup, dropoff, county contract, and mobility before
-                  dispatch.
-                </p>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={!canCalculatePrice || isCalculatingPrice}
-                  onClick={handleShowPrice}
-                  icon={isCalculatingPrice ? Loader2 : DollarSign}
-                  className="min-w-[160px]"
-                >
-                  {isCalculatingPrice ? "Calculating..." : "Show Price"}
-                </Button>
-                {!canCalculatePrice && (
-                  <p className="text-xs font-medium text-ink-3">
-                    Still needed: {priceBlockers.join(", ")}.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-ink-3">
-                    {[selectedCountyLabel, formatPriceMethodLabel(calculatedPrice.priceMethod)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  <Badge variant="bg" className="text-xs capitalize border border-line-2">
-                    {calculatedPrice.zone} zone
-                  </Badge>
-                </div>
-
-                {/* The three fare lines: copay, funding source charge, total */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="bg-white p-4 rounded-2xl border border-line-2">
-                    <p className="text-xs font-semibold text-ink-3 uppercase tracking-wide">
-                      Passenger Copay
-                    </p>
-                    <p className="text-xs text-ink-4 mt-0.5">Paid by the rider</p>
-                    <p className="text-2xl font-semibold text-ink mt-2">{money(passengerCopay)}</p>
-                  </div>
-                  <div className="bg-white p-4 rounded-2xl border border-primary/20 ring-1 ring-primary/10">
-                    <p className="text-xs font-semibold text-primary uppercase tracking-wide">
-                      Funding Source Charge
-                    </p>
-                    <p className="text-xs text-ink-4 mt-0.5">Paid by {selectedCountyLabel}</p>
-                    <p className="text-2xl font-semibold text-primary mt-2">{money(payerCharge)}</p>
-                  </div>
-                </div>
-
-                <div className="bg-white px-4 py-3 rounded-2xl border border-ink/15 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-ink uppercase tracking-wide">Total</p>
-                    <p className="text-xs text-ink-4 mt-0.5">
-                      Funding source charge {money(payerCharge)} + passenger copay{" "}
-                      {money(passengerCopay)}
-                    </p>
-                  </div>
-                  <p className="text-2xl font-semibold text-ink">{money(totalPrice)}</p>
-                </div>
-
-                <div className="rounded-2xl border border-line-2 bg-white px-4 py-3 text-xs space-y-2">
-                  <div className="flex justify-between gap-3">
-                    <span className="text-ink-4">Billing miles</span>
-                    <span className="font-medium text-ink">
-                      {formatMiles(calculatedPrice.billingMileage ?? calculatedPrice.milesPrice)}
-                      {calculatedPrice.billingMileageSource
-                        ? ` · ${
-                            MILEAGE_SOURCE_LABELS[calculatedPrice.billingMileageSource] ||
-                            formatPriceMethodLabel(calculatedPrice.billingMileageSource)
-                          }`
-                        : ""}
-                    </span>
-                  </div>
-                  {quoteLegs.length > 1 &&
-                    quoteLegs.map((leg, idx) => (
-                      <div key={`${leg.leg}-${idx}`} className="flex justify-between gap-3">
-                        <span className="text-ink-4 capitalize">
-                          {leg.leg || `Leg ${idx + 1}`} · {leg.zone} ·{" "}
-                          {formatMiles(leg.billingMileage)}
-                        </span>
-                        <span className="font-medium text-ink">
-                          {money(toMoney(leg.fundingSourceCharge))} +{" "}
-                          {money(toMoney(leg.passengerCoPay))} copay
-                        </span>
-                      </div>
-                    ))}
-                  {companionFee > 0 && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-ink-4">
-                        Companion fee ({form.totalSeats - 1}) · in funding source charge
-                      </span>
-                      <span className="font-medium text-ink">{money(companionFee)}</span>
-                    </div>
-                  )}
-                </div>
-
-                {isRecurring && recurringDates.length > 0 && (
-                  <div className="bg-primary/5 border border-primary/20 p-4 rounded-2xl space-y-1">
-                    <p className="text-xs font-medium text-primary">
-                      Recurring totals ({recurringDates.length} days)
-                    </p>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-ink-3">Passenger Copay</span>
-                      <span className="font-semibold text-ink">
-                        {money(passengerCopay * recurringDates.length)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-ink-3">Funding Source Charge</span>
-                      <span className="font-semibold text-primary">
-                        {money(payerCharge * recurringDates.length)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm border-t border-primary/10 pt-1">
-                      <span className="font-medium text-ink">Total</span>
-                      <span className="font-semibold text-ink">
-                        {money(totalPrice * recurringDates.length)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isCalculatingPrice}
-                    onClick={handleShowPrice}
-                  >
-                    Recalculate
-                  </Button>
-                  <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-[200px]">
-                    <input
-                      type="checkbox"
-                      checked={priceAgreed}
-                      onChange={(e) => setPriceAgreed(e.target.checked)}
-                      className="rounded border-line-2 text-primary focus:ring-primary/20"
-                    />
-                    <span className="text-xs font-semibold text-ink-3">
-                      I agree with this quoted price
-                    </span>
-                  </label>
-                </div>
-              </div>
-            )}
-          </Card>
+          {/* Step 8 — admin, or a dispatcher the admin gave "/bookings/fare-payment". */}
+          {canSeePrice && (
+            <FarePaymentSection
+              calculatedPrice={calculatedPrice}
+              canCalculatePrice={canCalculatePrice}
+              isCalculatingPrice={isCalculatingPrice}
+              priceBlockers={priceBlockers}
+              onShowPrice={handleShowPrice}
+              selectedCountyLabel={selectedCountyLabel}
+              passengerCopay={passengerCopay}
+              payerCharge={payerCharge}
+              totalPrice={totalPrice}
+              companionFee={companionFee}
+              companionCount={form.totalSeats - 1}
+              recurringCount={isRecurring ? recurringDates.length : 0}
+              priceAgreed={priceAgreed}
+              onPriceAgreedChange={setPriceAgreed}
+            />
+          )}
 
           <Button
             variant="primary"
             type="submit"
-            disabled={isCreating || !calculatedPrice || !priceAgreed || scheduleHasErrors}
+            disabled={
+              isCreating ||
+              (canSeePrice && (!calculatedPrice || !priceAgreed)) ||
+              scheduleHasErrors
+            }
             className="w-full py-4 text-sm font-medium shadow-lg shadow-primary/10 transition-colors"
             icon={ArrowRight}
           >

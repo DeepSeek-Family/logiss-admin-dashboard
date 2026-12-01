@@ -6,7 +6,8 @@ import { Button, GoogleAddressInput } from "@/shared/components/ui";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { useCreateRiderMutation, type IRider } from "@/redux/api/ridersApi";
 import { getUserFacingApiError } from "@/utils/apiError";
-import { CONTACT_FORMAT_HINT, CONTACT_PLACEHOLDER, normalizeContact } from "@/shared/utils/phone";
+import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
+import { PhoneInput } from "@/shared/components/ui";
 
 interface CreateRiderModalProps {
   onClose: () => void;
@@ -52,8 +53,10 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
   /** [latitude, longitude] from the Google picker; cleared whenever the text is edited. */
   const [homeCoords, setHomeCoords] = useState<[number, number] | null>(null);
   const [error, setError] = useState("");
+  /** 100% free rider: no co-pay, and the app does not ask for a card. */
+  const [isCoPayExempt, setIsCoPayExempt] = useState(false);
 
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const set =(key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
     if (error) setError("");
   };
@@ -99,6 +102,7 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
         dateOfBirth: form.dateOfBirth || undefined,
         authorizationID: form.authorizationID.trim() || undefined,
         homeAddress: { address: homeAddress.trim(), coordinates: [lng, lat] },
+        isCoPayExempt: isCoPayExempt || undefined,
       }).unwrap();
 
       if (res.data?.credentialsEmailSent === false) {
@@ -210,15 +214,15 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
                 <label className={labelClass} htmlFor="rider-phone">
                   Phone *
                 </label>
-                <input
+                <PhoneInput
                   id="rider-phone"
-                  type="tel"
-                  inputMode="tel"
-                  className={inputClass}
+                  className="w-full bg-bg border border-line rounded-xl focus-within:ring-4 focus-within:ring-primary/10 focus-within:border-primary transition-colors"
                   value={form.contact}
-                  onChange={set("contact")}
-                  placeholder={CONTACT_PLACEHOLDER}
-                  autoComplete="tel"
+                  onChange={(contact) => {
+                    setForm((prev) => ({ ...prev, contact }));
+                    if (error) setError("");
+                  }}
+                  placeholder="202 555 0123"
                 />
               </div>
             </div>
@@ -272,6 +276,25 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
                   : "Pick from the suggestions to save the exact location. Used as the default pickup."}
               </p>
             </div>
+
+            <label
+              htmlFor="rider-copay-exempt"
+              className="flex items-start gap-3 rounded-xl border border-line-2 px-4 py-3 cursor-pointer hover:bg-bg"
+            >
+              <input
+                id="rider-copay-exempt"
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-primary"
+                checked={isCoPayExempt}
+                onChange={(e) => setIsCoPayExempt(e.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-semibold text-ink">100% free (no co-pay)</span>
+                <span className="block text-xs text-ink-4 mt-0.5">
+                  The passenger is never charged and does not need to add a card in the app.
+                </span>
+              </span>
+            </label>
 
             <p className="flex items-center gap-1.5 text-xs text-ink-4">
               <BadgeCheck size={14} className="text-primary shrink-0" />

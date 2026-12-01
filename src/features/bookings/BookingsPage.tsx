@@ -673,9 +673,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="type-page-title">Booking Requests</h1>
+          <h1 className="type-page-title">Bookings</h1>
           <p className="text-sm text-ink-4 mt-0.5">
-            Review, dispatch &amp; manage rides — with live map
+            Review, approve and dispatch ride bookings
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">

@@ -12,7 +12,7 @@ export const ServerStatus = () => {
           </span>
         </div>
         <p className="text-xs text-ink-4">
-          Connect a monitoring endpoint to show live system status here.
+          Live system status is not available yet.
         </p>
       </div>
       <Activity className="absolute -bottom-4 -right-4 text-ink/4" size={100} />

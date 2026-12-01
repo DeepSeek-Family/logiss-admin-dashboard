@@ -200,7 +200,7 @@ const CMS = ({ role }: { role?: string | null }) => {
     <div className="flex flex-col gap-6 duration-500">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <h1 className="type-page-title">Global Configuration</h1>
+          <h1 className="type-page-title">CMS &amp; Content</h1>
           <p className="mt-1 font-semibold tracking-wide text-ink-3">
             Manage organization details, legal pages, and help content
           </p>

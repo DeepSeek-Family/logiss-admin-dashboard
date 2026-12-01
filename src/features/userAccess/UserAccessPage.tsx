@@ -48,7 +48,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
     setRevokeLoading(true);
     try {
       await toggleStatus(revokeTarget.id);
-      toast.success("User banned — access revoked");
+      toast.success("Dispatcher banned — access revoked");
       setRevokeTarget(null);
     } catch (err) {
       toast.error(apiErrorMessage(err, "Failed to revoke access"));
@@ -71,7 +71,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
   if (isError && users.length === 0) {
     return (
       <QueryFeedback
-        title="Could not load staff"
+        title="Could not load dispatchers"
         message={apiErrorMessage(
           loadError,
           "Unable to fetch dispatchers. Check your connection and try again.",
@@ -85,13 +85,13 @@ const UserAccess = ({ role }: { role?: string | null }) => {
     <div className="space-y-8   duration-500 pb-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="type-page-title">User Management</h1>
+          <h1 className="type-page-title">Dispatch Management</h1>
           <p className="text-ink-3 font-semibold mt-1 tracking-normal">
-            Manage Admin, Driver &amp; Customer access
+            Add dispatchers and choose which pages each one can access
           </p>
         </div>
         <Button variant="primary" icon={UserPlus} onClick={() => setShowInviteModal(true)}>
-          Add A Role
+          Add Dispatcher
         </Button>
       </div>
 
@@ -102,7 +102,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
           description="Add a dispatcher to assign page permissions and manage dashboard access."
           action={
             <Button variant="primary" icon={UserPlus} onClick={() => setShowInviteModal(true)}>
-              Add A Role
+              Add Dispatcher
             </Button>
           }
         />
@@ -115,7 +115,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
           onRestoreAccess={async (user) => {
             try {
               await toggleStatus(user.id);
-              toast.success("User unbanned — access restored");
+              toast.success("Dispatcher unbanned — access restored");
             } catch (err) {
               toast.error(apiErrorMessage(err, "Failed to restore access"));
             }

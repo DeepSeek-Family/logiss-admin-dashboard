@@ -784,7 +784,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                 </div>
                 <p className="text-sm font-semibold text-ink">No drivers</p>
                 <p className="text-xs text-ink-4 mt-0.5 max-w-xs">
-                  No operators are on duty for this date.
+                  No drivers are on duty for this date.
                 </p>
               </div>
             )}

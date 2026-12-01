@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   Loader2,
   Ban,
+  BadgeDollarSign,
 } from "lucide-react";
 import { Badge, Button, Pagination } from "@/shared/components/ui";
 import { formatShortDate, formatTime, tripTypeLabel } from "@/utils/helpers";
@@ -41,6 +42,9 @@ interface RiderProfileProps {
   onEditRider?: () => void;
   onToggleBan?: () => void;
   banToggleLoading?: boolean;
+  /** Turn "100% free" (no co-pay, no card) on or off. */
+  onToggleCoPayExempt?: () => void;
+  coPayToggleLoading?: boolean;
   detailLoading?: boolean;
 }
 
@@ -62,8 +66,11 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
   onEditRider,
   onToggleBan,
   banToggleLoading,
+  onToggleCoPayExempt,
+  coPayToggleLoading,
   detailLoading,
 }) => {
+  const isCoPayExempt = Boolean(selectedRider?.isCoPayExempt);
   const isBanned = selectedRider?.status === "banned" || selectedRider?.isBanned;
   const TABS = [
     { id: "overview", label: "Overview", icon: User },
@@ -154,6 +161,11 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                   AUTH: {selectedRider.authorizationId}
                 </span>
               )}
+              {isCoPayExempt && (
+                <span className="bg-accent/10 px-2 py-0.5 rounded border border-accent/30 text-xs font-semibold text-accent">
+                  100% FREE · NO CO-PAY
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -214,6 +226,26 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
             >
               Email
             </Button>
+            {onToggleCoPayExempt && (
+              <Button
+                variant={isCoPayExempt ? "primary" : "outline"}
+                icon={BadgeDollarSign}
+                className="h-9 text-sm"
+                onClick={onToggleCoPayExempt}
+                disabled={coPayToggleLoading}
+                title={
+                  isCoPayExempt
+                    ? "Rider rides free. Click to charge the normal co-pay again."
+                    : "Make this rider 100% free: no co-pay and no card needed."
+                }
+              >
+                {coPayToggleLoading
+                  ? "Updating…"
+                  : isCoPayExempt
+                    ? "Remove 100% free"
+                    : "Make 100% free"}
+              </Button>
+            )}
             {onToggleBan && (
               <Button
                 variant={isBanned ? "primary" : "outline"}

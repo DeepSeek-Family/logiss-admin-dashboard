@@ -12,6 +12,7 @@ import type {
   GeofenceEntry,
   GeofenceGeometry,
   MileageRounding,
+  MileageRoundingRuleRow,
   MileageSource,
   PricingMethod,
   PricingRule,
@@ -106,7 +107,17 @@ const mapPricingRules = (county: ICounty): PricingRule[] => {
   return [newPricingRule()];
 };
 
-const mapGeofenceEntries = (county: ICounty): GeofenceEntry[] =>
+/** Saved rows, or one row built from the contract's mileage rounding setting. */
+const mapRoundingRules = (county: ICounty): MileageRoundingRuleRow[] =>
+  county.mileageRoundingRules?.length
+    ? county.mileageRoundingRules.map((r) => ({
+        id: makeId(),
+        mode: (r.mode as MileageRounding) || "none",
+        miles: r.miles == null ? null : Number(r.miles),
+      }))
+    : [{ id: makeId(), mode: (county.mileageRounding as MileageRounding) || "none", miles: null }];
+
+const mapGeofenceEntries =(county: ICounty): GeofenceEntry[] =>
   (county.geofences || []).map((g, index) => ({
     id: makeId(),
     name: g.name?.trim() || `Geofence ${index + 1}`,
@@ -160,11 +171,14 @@ export const mapCountyToDraft = (county: ICounty): FundingSourceDraft => {
     companionsAllowed: Boolean(program?.companionsAllowed),
     maximumCompanions: Number(program?.maximumCompanions) || 0,
     companionCharge: Number(program?.companionCharge) || 0,
+    advanceBookingHoursInside: Number(program?.advanceBookingHoursInside) || 0,
+    advanceBookingHoursOutside: Number(program?.advanceBookingHoursOutside) || 0,
     tripReasons: mapTripReasons(county),
     geofences: mapGeofenceEntries(county),
     geofenceFiles: [],
     mileageRounding: (county.mileageRounding as MileageRounding) || "none",
     mileagePrecision: Number(county.mileagePrecision) || 0,
+    mileageRoundingRules: mapRoundingRules(county),
     billingMileageSource: (county.mileageSource as MileageSource) || "calculated_route",
     spaceTypes: mapSpaceTypes(county),
     pricingRules: mapPricingRules(county),

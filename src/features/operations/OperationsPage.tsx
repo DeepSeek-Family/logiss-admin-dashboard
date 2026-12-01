@@ -92,9 +92,9 @@ const Operations = ({ role }: { role?: string | null }) => {
     <div className="space-y-6   duration-500">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="type-page-title">Fleet Operations</h1>
+          <h1 className="type-page-title">Operations</h1>
           <p className="text-sm text-ink-3 font-medium mt-1 tracking-normal flex items-center gap-2">
-            Managing {trips.length} active and scheduled assignments
+            {trips.length} active and scheduled trips
             {loading ? (
               <Loader2 size={14} className="animate-spin text-primary" aria-label="Refreshing" />
             ) : null}

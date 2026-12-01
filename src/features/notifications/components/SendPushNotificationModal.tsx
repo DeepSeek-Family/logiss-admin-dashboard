@@ -17,11 +17,12 @@ interface SendPushNotificationModalProps {
 }
 
 export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificationModalProps) => {
-  const { data: driversResponse } = useGetDriversQuery();
+  // Only the count is needed: ask for 1 row and read the paginated total.
+  const { data: driversResponse } = useGetDriversQuery({ page: 1, limit: 1 });
   const { data: ridersResponse } = useGetRidersQuery();
   const [sendPushNotification, { isLoading: isSending }] = useSendPushNotificationMutation();
 
-  const driversCount = driversResponse?.data?.length || 0;
+  const driversCount = driversResponse?.pagination?.total ?? driversResponse?.data?.length ?? 0;
   const ridersCount = ridersResponse?.data?.length || 0;
 
   const AUDIENCES = useMemo(

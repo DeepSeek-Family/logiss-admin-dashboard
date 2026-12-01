@@ -13,9 +13,9 @@ const AdminDashboard = ({ role: _role }: { role?: string | null }) => {
     <div className="pb-12 space-y-8 duration-500">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="type-page-title">Executive Dashboard</h1>
+          <h1 className="type-page-title">Dashboard</h1>
           <p className="text-sm text-ink-4 mt-0.5">
-            Platform-wide overview and business performance metrics
+            Overview of trips, drivers, riders and revenue
           </p>
         </div>
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-accent-light/30 border border-accent/20 rounded-full">

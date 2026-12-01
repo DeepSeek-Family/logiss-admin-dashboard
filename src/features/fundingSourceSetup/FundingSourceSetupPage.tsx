@@ -42,6 +42,9 @@ import {
   emptyFundingSourceDraft,
   newBracket,
   newPricingRule,
+  isRoundUp,
+  newRoundingRule,
+  roundMiles,
   newSpaceType,
   newTripReason,
 } from "./defaults";
@@ -58,6 +61,7 @@ import type {
   FundingSection,
   FundingSourceDraft,
   MileageRounding,
+  MileageRoundingRuleRow,
   MileageSource,
   PricingRule,
   SpaceTypeRule,
@@ -197,7 +201,8 @@ const NumberField = ({
   </label>
 );
 
-const firstErrorSection = (next: Record<string, string>): FundingSection => {
+
+const firstErrorSection =(next: Record<string, string>): FundingSection => {
   if (next.name || next.effectiveFrom) return "general";
   if (next.tripReasons) return "programRules";
   if (next.geofences) return "geofence";
@@ -477,6 +482,11 @@ const FundingSourceSetupPage = () => {
       "tripReasons",
       draft.tripReasons.map((r) => (r.id === id ? { ...r, ...patch } : r)),
     );
+  const updateRoundingRule = (id: string, patch: Partial<MileageRoundingRuleRow>) =>
+    set(
+      "mileageRoundingRules",
+      draft.mileageRoundingRules.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    );
   const updateSpace = (id: string, patch: Partial<SpaceTypeRule>) =>
     set(
       "spaceTypes",
@@ -641,6 +651,21 @@ const FundingSourceSetupPage = () => {
           </>
         )}
       </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <NumberField
+          label="Advance booking hours (inside)"
+          value={draft.advanceBookingHoursInside}
+          onChange={(v) => set("advanceBookingHoursInside", Math.max(0, v || 0))}
+        />
+        <NumberField
+          label="Advance booking hours (outside)"
+          value={draft.advanceBookingHoursOutside}
+          onChange={(v) => set("advanceBookingHoursOutside", Math.max(0, v || 0))}
+        />
+        <p className="text-xs text-ink-4 md:col-span-2">
+          How many hours before pickup a trip must be booked. 0 = no limit.
+        </p>
+      </div>
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-semibold">Trip reason rules</h3>
@@ -744,38 +769,79 @@ const FundingSourceSetupPage = () => {
         }}
       />
       {errors.geofences && <p className="text-xs text-urgent">{errors.geofences}</p>}
-      <div className="grid gap-4 md:grid-cols-3">
-        <label className="text-sm font-medium">
-          Mileage rounding
-          <select
-            className={input}
-            value={draft.mileageRounding}
-            onChange={(e) => set("mileageRounding", e.target.value as MileageRounding)}
-          >
-            <option value="none">None (exact)</option>
-            <option value="nearest">Nearest</option>
-            <option value="up">Always round up</option>
-            <option value="down">Always round down</option>
-          </select>
-        </label>
-        <NumberField
-          label="Mileage precision (decimals)"
-          value={draft.mileagePrecision}
-          onChange={(v) => set("mileagePrecision", Math.max(0, Math.min(6, Math.round(v))))}
-        />
-        <label className="text-sm font-medium">
-          Billing mileage source
-          <select
-            className={input}
-            value={draft.billingMileageSource}
-            onChange={(e) => set("billingMileageSource", e.target.value as MileageSource)}
-          >
-            <option value="calculated_route">Calculated route mileage</option>
-            <option value="actual_gps">Actual driver GPS mileage</option>
-            <option value="straight_line">Straight-line mileage</option>
-          </select>
-        </label>
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => set("mileageRoundingRules", [...draft.mileageRoundingRules, newRoundingRule()])}
+        >
+          <Plus size={14} /> Add rule
+        </Button>
       </div>
+      {draft.mileageRoundingRules.map((r, index) => (
+        <div key={r.id} className="grid items-end gap-4 md:grid-cols-3">
+          <label className="text-sm font-medium">
+            Mileage rounding
+            <select
+              className={input}
+              value={r.mode}
+              onChange={(e) => updateRoundingRule(r.id, { mode: e.target.value as MileageRounding })}
+            >
+              <option value="none">None (exact)</option>
+              <option value="nearest">Nearest</option>
+              <option value="up">Always round up</option>
+              <option value="down">Always round down</option>
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-ink-2">
+            Mileage precision
+            <input
+              className={input}
+              type="number"
+              min="0"
+              step="0.1"
+              value={r.miles ?? ""}
+              onChange={(e) => {
+                if (e.target.value === "") return updateRoundingRule(r.id, { miles: null });
+                const miles = Number(e.target.value);
+                // 6.5 or above .5 → round up, below .5 → round down
+                updateRoundingRule(r.id, { miles, mode: isRoundUp(miles) ? "up" : "down" });
+              }}
+              onBlur={() => {
+                if (r.miles != null) updateRoundingRule(r.id, { miles: roundMiles(r.miles) });
+              }}
+            />
+          </label>
+          {index === 0 ? (
+            <label className="text-sm font-medium">
+              Billing mileage source
+              <select
+                className={input}
+                value={draft.billingMileageSource}
+                onChange={(e) => set("billingMileageSource", e.target.value as MileageSource)}
+              >
+                <option value="calculated_route">Calculated route mileage</option>
+                <option value="actual_gps">Actual driver GPS mileage</option>
+                <option value="straight_line">Straight-line mileage</option>
+              </select>
+            </label>
+          ) : (
+            <button
+              type="button"
+              aria-label="Remove rule"
+              onClick={() =>
+                set(
+                  "mileageRoundingRules",
+                  draft.mileageRoundingRules.filter((x) => x.id !== r.id),
+                )
+              }
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-urgent hover:bg-urgent/10"
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
   const spaceTypes = (
@@ -1245,7 +1311,7 @@ const FundingSourceSetupPage = () => {
           </h1>
           <p className="mt-1 text-sm text-ink-4">
             {isEdit
-              ? "Update this county contract. Changes are saved with PATCH /counties/:id."
+              ? "Update this funding source contract."
               : "Configure the complete county or transportation-program contract in one place."}
           </p>
         </div>

@@ -259,9 +259,9 @@ const Drivers = ({ role }: { role?: string | null }) => {
 
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="type-page-title">Driver Network</h1>
+          <h1 className="type-page-title">Drivers</h1>
           <p className="mt-1 text-sm font-medium text-ink-3">
-            Manage driver accounts and compliance
+            Manage driver accounts, documents and duty status
           </p>
         </div>
         {role === "admin" && (

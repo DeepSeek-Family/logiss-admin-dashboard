@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { User, Mail, Phone, MapPin, Camera, Loader2, CheckCircle2 } from "lucide-react";
+import { User, Mail, MapPin, Camera, Loader2, CheckCircle2 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Card, Badge, Button, QueryFeedback } from "@/shared/components/ui";
+import { Card, Badge, Button, QueryFeedback, PhoneInput } from "@/shared/components/ui";
 import {
   getUserDisplayId,
   getUserFullName,
@@ -254,7 +254,15 @@ const Profile = ({ role }: { role?: string | null }) => {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Full Name" icon={User} value={fullName} onChange={setFullName} />
             <Field label="Email Address" icon={Mail} value={profile.email || ""} readOnly />
-            <Field label="Phone Number" icon={Phone} value={phone} onChange={setPhone} />
+            <div>
+              <p className="text-xs font-semibold text-ink-4 mb-1.5">Phone Number</p>
+              <PhoneInput
+                value={phone}
+                onChange={setPhone}
+                placeholder="202 555 0123"
+                className="w-full h-11 border rounded-xl border-line-2 bg-bg focus-within:border-primary/30 focus-within:bg-white transition-colors"
+              />
+            </div>
             <Field label="Reporting Region" icon={MapPin} value={region} onChange={setRegion} />
           </div>
         </div>

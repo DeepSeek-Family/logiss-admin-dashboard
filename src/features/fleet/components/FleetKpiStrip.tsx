@@ -27,7 +27,7 @@ export const FleetKpiStrip = ({ stats }: FleetKpiStripProps) => {
       color: "bg-accent-light text-accent",
     },
     {
-      label: "Live Deployments",
+      label: "On Trip Now",
       value: stats.inTrip,
       sub: "En Route",
       icon: Activity,

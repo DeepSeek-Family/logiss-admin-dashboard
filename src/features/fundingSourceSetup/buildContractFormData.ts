@@ -181,6 +181,8 @@ export const buildCountyContractBody = ({
       companionsAllowed: draft.companionsAllowed,
       maximumCompanions: draft.maximumCompanions,
       companionCharge: draft.companionCharge,
+      advanceBookingHoursInside: draft.advanceBookingHoursInside,
+      advanceBookingHoursOutside: draft.advanceBookingHoursOutside,
       tripReasons: draft.tripReasons
         .filter((r) => r.name.trim())
         .map((r) => ({
@@ -190,8 +192,13 @@ export const buildCountyContractBody = ({
           maxMiles: r.maximumMiles > 0 ? r.maximumMiles : null,
         })),
     },
-    mileageRounding: draft.mileageRounding,
-    mileagePrecision: Number(draft.mileagePrecision) || 0,
+    // First row is the contract's mileage rounding; billing rounds to whole miles.
+    mileageRounding: draft.mileageRoundingRules[0]?.mode ?? draft.mileageRounding,
+    mileagePrecision: 0,
+    mileageRoundingRules: draft.mileageRoundingRules.map((r) => ({
+      mode: r.mode,
+      miles: r.miles != null && Number.isFinite(r.miles) && r.miles >= 0 ? Number(r.miles) : null,
+    })),
     mileageSource: draft.billingMileageSource,
     mobilityBillingMap: draft.spaceTypes
       .filter(isSpaceTypeRowComplete)

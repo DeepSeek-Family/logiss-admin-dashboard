@@ -37,6 +37,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
         },
       },
+      host: true,
+      port: 6001,
+      // Open the dev server through a VS Code / Microsoft dev tunnel
+      // (https://<id>-6001.<region>.devtunnels.ms).
+      allowedHosts: [".devtunnels.ms"],
     },
   };
 });
