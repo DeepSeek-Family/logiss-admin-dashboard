@@ -155,6 +155,15 @@ export const fundingSourcesApi = baseApi.injectEndpoints({
         { type: "FundingSources", id: "LIST" },
       ],
     }),
+    /** Removes the source; the server also turns off its county contracts. */
+    deleteFundingSource: builder.mutation<unknown, string>({
+      query: (id) => ({ url: `/funding-sources/${id}`, method: "DELETE" }),
+      invalidatesTags: (_r, _e, id) => [
+        { type: "FundingSources", id },
+        { type: "FundingSources", id: "LIST" },
+        { type: "Counties", id: "LIST" },
+      ],
+    }),
     getFundingSource: builder.query<IFundingSource | undefined, string>({
       query: (id) => ({ url: `/funding-sources/${id}`, method: "GET" }),
       transformResponse: (response: unknown) => unwrapOne(response),
@@ -239,6 +248,7 @@ export const {
   useGetFundingSourcesQuery,
   useCreateFundingSourceMutation,
   useUpdateFundingSourceMutation,
+  useDeleteFundingSourceMutation,
   useGetFundingSourceQuery,
   useGetFundingAuthorizationsQuery,
   useAddFundingAuthorizationsMutation,

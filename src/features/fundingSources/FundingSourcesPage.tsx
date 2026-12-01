@@ -8,11 +8,15 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
-import { Badge, Button } from "@/shared/components/ui";
+import toast from "react-hot-toast";
+import { Badge, Button, ConfirmationModal } from "@/shared/components/ui";
 import { ROUTES } from "@/constants/routes";
 import { useGetCountiesQuery, type ICounty } from "@/redux/api/coverageApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { useDeleteFundingSourceMutation } from "@/redux/api/fundingSourcesApi";
+import { resolveCountyFundingSourceId } from "@/features/fundingSourceSetup/mapCountyToDraft";
 
 /** County.contract `name` is the Funding Source name from setup. */
 const countyTitle = (county: ICounty) =>
@@ -28,6 +32,20 @@ const fenceCount = (county: ICounty) =>
 export default function FundingSourcesPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [countyToRemove, setCountyToRemove] = useState<ICounty | null>(null);
+  const [deleteFundingSource, { isLoading: isRemoving }] = useDeleteFundingSourceMutation();
+
+  const confirmRemove = async () => {
+    if (!countyToRemove) return;
+    const fundingSourceId = resolveCountyFundingSourceId(countyToRemove);
+    try {
+      await deleteFundingSource(fundingSourceId).unwrap();
+      toast.success(`${countyTitle(countyToRemove)} removed`);
+      setCountyToRemove(null);
+    } catch (removeError) {
+      toast.error(apiErrorMessage(removeError, "Could not remove funding source"));
+    }
+  };
   const {
     data: countiesResponse,
     isLoading,
@@ -133,10 +151,26 @@ export default function FundingSourcesPage() {
               key={county._id}
               county={county}
               onEdit={() => navigate(ROUTES.fundingSourceEdit(county._id))}
+              onRemove={
+                resolveCountyFundingSourceId(county)
+                  ? () => setCountyToRemove(county)
+                  : undefined
+              }
             />
           ))}
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={Boolean(countyToRemove)}
+        title="Remove funding source?"
+        message={`${countyToRemove ? countyTitle(countyToRemove) : "This funding source"} and its county contract will be removed. Riders can no longer sign up or book under it, and its authorization IDs stop working.`}
+        confirmText="Remove"
+        variant="urgent"
+        isLoading={isRemoving}
+        onConfirm={confirmRemove}
+        onClose={() => !isRemoving && setCountyToRemove(null)}
+      />
     </div>
   );
 }
@@ -144,9 +178,12 @@ export default function FundingSourcesPage() {
 function CountyCard({
   county,
   onEdit,
+  onRemove,
 }: {
   county: ICounty;
   onEdit: () => void;
+  /** Missing for old contracts without a linked funding source. */
+  onRemove?: () => void;
 }) {
   const active = county.isActive !== false;
   const fences = fenceCount(county);
@@ -182,6 +219,18 @@ function CountyCard({
             <Pencil size={14} />
             Edit
           </Button>
+          {onRemove && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 text-urgent"
+              onClick={onRemove}
+              aria-label={`Remove ${countyTitle(county)}`}
+            >
+              <Trash2 size={14} />
+              Remove
+            </Button>
+          )}
         </div>
       </div>
     </article>
