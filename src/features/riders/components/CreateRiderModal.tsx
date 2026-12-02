@@ -15,6 +15,11 @@ interface CreateRiderModalProps {
   onCreated?: (rider: IRider) => void;
   /** Prefill the name fields, e.g. from what was typed in a search box. */
   initialName?: string;
+  /**
+   * County contracts (funding sources). When given, the modal asks for one
+   * (required) and saves it on the rider, so later bookings pick it up.
+   */
+  countyOptions?: { _id: string; name?: string }[];
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -39,7 +44,14 @@ const todayYmd = () => new Date().toISOString().slice(0, 10);
  * Creates a rider (role USER) from the admin dashboard. The backend marks the
  * account as verified and emails the rider a generated password.
  */
-export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRiderModalProps) => {
+export const CreateRiderModal = ({
+  onClose,
+  onCreated,
+  initialName,
+  countyOptions,
+}: CreateRiderModalProps) => {
+  const askCounty = Boolean(countyOptions?.length);
+  const [countyId, setCountyId] = useState("");
   const [createRider, { isLoading }] = useCreateRiderMutation();
   const [form, setForm] = useState(() => ({
     ...splitName(initialName && !/[@\d]/.test(initialName) ? initialName : ""),
@@ -67,6 +79,7 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
     if (!EMAIL_PATTERN.test(form.email.trim())) return "Enter a valid email address.";
     if (!normalizeContact(form.contact)) return CONTACT_FORMAT_HINT;
     if (!homeAddress.trim()) return "Home address is required.";
+    if (askCounty && !countyId) return "Funding source is required.";
     if (form.dateOfBirth && form.dateOfBirth >= todayYmd()) {
       return "Date of birth must be in the past.";
     }
@@ -103,6 +116,7 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
         authorizationID: form.authorizationID.trim() || undefined,
         homeAddress: { address: homeAddress.trim(), coordinates: [lng, lat] },
         isCoPayExempt: isCoPayExempt || undefined,
+        county: (askCounty && countyId) || undefined,
       }).unwrap();
 
       if (res.data?.credentialsEmailSent === false) {
@@ -276,6 +290,35 @@ export const CreateRiderModal = ({ onClose, onCreated, initialName }: CreateRide
                   : "Pick from the suggestions to save the exact location. Used as the default pickup."}
               </p>
             </div>
+
+            {askCounty && (
+              <div>
+                <label className={labelClass} htmlFor="rider-county">
+                  Funding source *
+                </label>
+                <select
+                  id="rider-county"
+                  className={inputClass}
+                  value={countyId}
+                  onChange={(e) => {
+                    setCountyId(e.target.value);
+                    if (error) setError("");
+                  }}
+                >
+                  <option value="" disabled>
+                    Select funding source
+                  </option>
+                  {countyOptions!.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name || c._id}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-ink-4 mt-1">
+                  Saved on the passenger and selected automatically on their next booking.
+                </p>
+              </div>
+            )}
 
             <label
               htmlFor="rider-copay-exempt"

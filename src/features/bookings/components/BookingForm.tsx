@@ -298,8 +298,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   );
   const [stopsGps, setStopsGps] = useState<([number, number] | undefined)[]>([]);
 
-  // Contract the quote is priced under. Prefer an explicit county pick, then the
-  // rider's county, then match by name / first active contract.
+  // Contract the quote is priced under: the explicit county pick, else the
+  // selected rider's own county. Never guessed — no pick means no county.
   const quoteCounty = useMemo(() => {
     const byId = (id: string) => countyOptions.find((c) => c._id === id);
     if (isMongoId(form.countyId)) {
@@ -318,22 +318,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         payersId: known?.payersId || "",
       };
     }
-    if (!countyOptions.length) return null;
-    const countyName = form.county?.trim().toLowerCase();
-    const byName = countyName
-      ? countyOptions.find(
-          (c) =>
-            String(c.name || "")
-              .trim()
-              .toLowerCase() === countyName,
-        )
-      : undefined;
-    const county = byName || countyOptions[0];
-    return {
-      id: county._id,
-      name: String(county.name || "").trim(),
-      payersId: county.payersId || "",
-    };
+    return null;
   }, [riderCounty, countyOptions, form.county, form.countyId, form.payerSourceId]);
   const apiCountyId = quoteCounty?.id || "";
   const apiPayerId = isMongoId(quoteCounty?.payersId)
@@ -497,14 +482,17 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       email: rider.email || "",
       passengerId: rider._id || rider.id || "",
       authId: rider.authorizationId || rider.authId || prev.authId,
+      // The rider's own funding source; a rider without one leaves it empty so
+      // the dispatcher picks it (never the previous rider's or the first one).
       ...(riderCountyId
         ? {
             countyId: riderCountyId,
             county: knownCounty?.name || rider.countyName || prev.county,
-            payerSourceId: knownCounty?.payersId || prev.payerSourceId,
-            fundingSource: knownCounty?.name || rider.countyName || prev.fundingSource,
+            payerSourceId: knownCounty?.payersId || "",
+            fundingSource: knownCounty?.name || rider.countyName || "",
           }
-        : {}),
+        : { countyId: "", payerSourceId: "", fundingSource: "" }),
+      manualFareOverride: false,
     }));
     // Home address → default pickup. Only replaces an empty pickup or one that was
     // itself auto-filled from a rider, never an address the admin typed.
@@ -714,18 +702,6 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only seed once when policies exist
   }, [form.fundingSourceId, pricing.fundingPolicies?.length]);
-
-  useEffect(() => {
-    if (form.countyId || countyOptions.length === 0) return;
-    const first = countyOptions[0];
-    setForm((prev) => ({
-      ...prev,
-      countyId: first._id,
-      county: String(first.name || "").trim(),
-      payerSourceId: first.payersId || "",
-      fundingSource: String(first.name || "").trim(),
-    }));
-  }, [countyOptions, form.countyId]);
 
   useEffect(() => {
     if (form.mobilityId || availableMobility.length === 0) return;
@@ -1066,7 +1042,6 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
 
   const resetManualDispatchForm = () => {
     const defaultMobility = availableMobility.find((m: any) => isMongoId(m.id));
-    const defaultCounty = countyOptions[0];
     const defaultPolicy = fundingPolicies[0];
     setForm({
       firstName: "",
@@ -1077,13 +1052,14 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       authId: "",
       passengerId: "",
       fundingSourceId: defaultPolicy?.id || "",
-      fundingSource: defaultCounty?.name || defaultPolicy?.name || "",
-      payerSourceId: defaultCounty?.payersId || "",
-      countyId: defaultCounty?._id || "",
+      // Funding source starts empty: it comes from the selected rider or a manual pick.
+      fundingSource: "",
+      payerSourceId: "",
+      countyId: "",
       program: "",
       source: "",
       authNotes: "",
-      county: defaultCounty?.name || availableCounties[0]?.name || "",
+      county: availableCounties[0]?.name || "",
       insideCounty: true,
       pickup: "",
       dropoff: "",
@@ -1327,6 +1303,10 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                         email: "",
                         passengerId: "",
                         authId: "",
+                        countyId: "",
+                        payerSourceId: "",
+                        fundingSource: "",
+                        manualFareOverride: false,
                       }));
                       setIsRiderDropdownOpen(true);
                     }}
@@ -1853,8 +1833,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                       });
                     }}
                   >
-                    {countyOptions.length === 0 && (
+                    {countyOptions.length === 0 ? (
                       <option value="">No county contracts from API</option>
+                    ) : (
+                      <option value="" disabled>
+                        Select funding source
+                      </option>
                     )}
                     {countyOptions.map((c) => (
                       <option key={c._id} value={c._id}>
@@ -2171,6 +2155,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       {showCreateRider && (
         <CreateRiderModal
           initialName={existingSearch}
+          countyOptions={countyOptions}
           onClose={() => setShowCreateRider(false)}
           onCreated={handleRiderCreated}
         />

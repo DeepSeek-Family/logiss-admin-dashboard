@@ -96,6 +96,8 @@ export interface ICreateRiderInput {
   authorizationID?: string;
   homeAddress?: IRiderHomeAddress;
   isCoPayExempt?: boolean;
+  /** County contract (funding source) id. */
+  county?: string;
 }
 
 /** Passenger home; `coordinates` are [longitude, latitude] (GeoJSON order). */
