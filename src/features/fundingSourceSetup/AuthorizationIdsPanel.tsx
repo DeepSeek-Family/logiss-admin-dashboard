@@ -1,18 +1,27 @@
-import { useState, type KeyboardEvent } from "react";
-import { KeyRound, Plus, X } from "lucide-react";
+import { useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { Download, FileSpreadsheet, KeyRound, Loader2, Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Pagination } from "@/shared/components/ui";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { checkUploadFile } from "@/shared/utils/fileSecurity";
 import {
   type IFundingAuthorization,
   useAddFundingAuthorizationsMutation,
   useDeleteFundingAuthorizationMutation,
   useGetFundingAuthorizationsQuery,
 } from "@/redux/api/fundingSourcesApi";
+import {
+  AUTHORIZATION_CODE_PATTERN,
+  AUTHORIZATION_ID_COLUMN,
+  downloadAuthorizationIdTemplate,
+  readAuthorizationIdsFile,
+} from "./authorizationIdsFile";
 
-/** Same rule as the server: letters, digits and - _ . / (2–64 chars). */
-const AUTHORIZATION_CODE_PATTERN = /^[A-Z0-9][A-Z0-9\-_./]{1,63}$/;
 const PAGE_SIZE = 10;
+/** Server accepts at most 5000 IDs per request. */
+const UPLOAD_BATCH_SIZE = 5000;
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const riderName = (rider: IFundingAuthorization["assignedUserId"]) =>
   rider
@@ -72,6 +81,81 @@ export const AuthorizationIdsPanel = ({
     }
   };
 
+  const [isImporting, setIsImporting] = useState(false);
+
+  /** Excel / CSV with an "Authorization ID" column → add every ID in it. */
+  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    input.value = ""; // allow picking the same file again
+    if (!file) return;
+
+    const securityError = await checkUploadFile(file, "spreadsheet");
+    if (securityError) {
+      toast.error(securityError);
+      return;
+    }
+
+    setIsImporting(true);
+    setInputError("");
+    try {
+      const { codes, invalid, duplicatesInFile } = await readAuthorizationIdsFile(file);
+      if (!codes.length) {
+        toast.error(
+          invalid.length
+            ? `No valid IDs in ${file.name} (${plural(invalid.length, "invalid value")})`
+            : `No IDs found under "${AUTHORIZATION_ID_COLUMN}" in ${file.name}`,
+        );
+        return;
+      }
+
+      let added = 0;
+      let alreadyThere = duplicatesInFile;
+      let rejected = invalid.length;
+
+      if (!fundingSourceId) {
+        const existing = new Set(pendingCodes);
+        const fresh = codes.filter((code) => !existing.has(code));
+        alreadyThere += codes.length - fresh.length;
+        added = fresh.length;
+        onPendingCodesChange([...pendingCodes, ...fresh]);
+      } else {
+        for (let i = 0; i < codes.length; i += UPLOAD_BATCH_SIZE) {
+          const result = await addAuthorizations({
+            fundingSourceId,
+            codes: codes.slice(i, i + UPLOAD_BATCH_SIZE),
+          }).unwrap();
+          added += result.added;
+          alreadyThere += result.duplicates.length;
+          rejected += result.invalid.length;
+        }
+      }
+
+      const skipped = [
+        alreadyThere ? `${alreadyThere} already added` : "",
+        rejected ? `${rejected} invalid` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const message = `${plural(added, "authorization ID")} added from ${file.name}${skipped ? ` · skipped ${skipped}` : ""}`;
+      if (added) toast.success(message);
+      else toast(message);
+      if (invalid.length) {
+        setInputError(
+          `Invalid in file: ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? ` and ${invalid.length - 5} more` : ""}`,
+        );
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : apiErrorMessage(error, "Could not import authorization IDs"),
+      );
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
@@ -113,8 +197,37 @@ export const AuthorizationIdsPanel = ({
           >
             Add
           </Button>
+          <label
+            className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-line-2 bg-white px-3 text-sm font-medium text-ink hover:border-primary hover:text-primary ${isImporting ? "pointer-events-none opacity-60" : ""}`}
+            title={`Excel or CSV with an "${AUTHORIZATION_ID_COLUMN}" column`}
+          >
+            {isImporting ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <FileSpreadsheet size={16} />
+            )}
+            {isImporting ? "Importing…" : "Upload Excel"}
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="sr-only"
+              disabled={isImporting}
+              onChange={(event) => void handleFile(event)}
+            />
+          </label>
         </div>
         {inputError && <p className="mt-1 text-xs text-urgent">{inputError}</p>}
+        <p className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-ink-4">
+          Excel / CSV needs a column named <strong className="text-ink-3">{AUTHORIZATION_ID_COLUMN}</strong>.
+          <button
+            type="button"
+            onClick={() => void downloadAuthorizationIdTemplate()}
+            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+          >
+            <Download size={12} />
+            Download template
+          </button>
+        </p>
       </div>
 
       {fundingSourceId ? (

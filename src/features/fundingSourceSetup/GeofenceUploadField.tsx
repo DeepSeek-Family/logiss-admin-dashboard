@@ -54,14 +54,29 @@ const collectFeatures = (parsed: GeoJsonDoc, fileName: string): GeoJsonDoc[] => 
   throw new Error(`${fileName}: not a GeoJSON Feature / FeatureCollection`);
 };
 
+/** A fence already saved on the county (WGS84) that should be kept on save. */
+export type KeptGeofence = {
+  name: string;
+  geometry: { type: string; coordinates: unknown };
+  isActive: boolean;
+};
+
 /**
  * Merge uploads into one WGS84 FeatureCollection for POST /counties `file`.
  * Projected CRS (e.g. EPSG:2284 Chesterfield) is auto-reprojected to lon/lat.
+ * On edit, `kept` are the saved fences the admin did not remove; they go first.
  */
-export const mergeGeoJsonFiles = async (files: File[]): Promise<File> => {
-  if (!files.length) throw new Error("Upload at least one GeoJSON file");
+export const mergeGeoJsonFiles = async (
+  files: File[],
+  kept: KeptGeofence[] = [],
+): Promise<File> => {
+  if (!files.length && !kept.length) throw new Error("Upload at least one GeoJSON file");
 
-  const features: GeoJsonDoc[] = [];
+  const features: GeoJsonDoc[] = kept.map((fence) => ({
+    type: "Feature",
+    properties: { name: fence.name, isActive: fence.isActive },
+    geometry: fence.geometry,
+  }));
   const reprojected: string[] = [];
 
   for (const file of files) {
@@ -105,7 +120,9 @@ export const mergeGeoJsonFiles = async (files: File[]): Promise<File> => {
     features,
   });
 
-  return new File([body], files.length === 1 ? files[0].name : "boundaries-merged.geojson", {
+  const fileName =
+    files.length === 1 && !kept.length ? files[0].name : "boundaries-merged.geojson";
+  return new File([body], fileName, {
     type: "application/geo+json",
   });
 };

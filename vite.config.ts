@@ -39,6 +39,8 @@ export default defineConfig(({ mode }) => {
       },
       host: true,
       port: 6001,
+      // Vite blocks unknown Host headers; allow the dev-tunnel domain.
+      allowedHosts: [".devtunnels.ms"],
     },
   };
 });

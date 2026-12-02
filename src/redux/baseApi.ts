@@ -22,6 +22,9 @@ const rawBaseQuery = fetchBaseQuery({
   baseUrl: import.meta.env.VITE_API_BASE_URL || "http://localhost:5005/api/v1",
   timeout: 20_000,
   prepareHeaders: (headers, { getState, endpoint }) => {
+    // Dev tunnels answer browser requests with a warning HTML page unless this
+    // header is sent; ignored by every other host.
+    headers.set("X-Tunnel-Skip-AntiPhishing-Page", "true");
     const authToken =
       (getState() as AuthStateSlice).auth?.token ||
       (typeof localStorage !== "undefined"

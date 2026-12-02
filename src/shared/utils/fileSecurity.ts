@@ -11,12 +11,19 @@
  *         if (error) { toast.error(error); return; }
  */
 
-export type UploadKind = "image" | "geojson";
+export type UploadKind = "image" | "geojson" | "spreadsheet";
 
 const RULES: Record<UploadKind, { extensions: string[]; maxBytes: number; label: string }> = {
   // Must match the backend (fileUploaderHandlar.ts): JPG/PNG, 20 MB
   image: { extensions: [".jpg", ".jpeg", ".png"], maxBytes: 20 * 1024 * 1024, label: "JPG or PNG" },
   geojson: { extensions: [".json", ".geojson"], maxBytes: 50 * 1024 * 1024, label: ".json / .geojson" },
+  // Read in the browser only (never uploaded as a file).
+  spreadsheet: { extensions: [".xlsx", ".xls", ".csv"], maxBytes: 10 * 1024 * 1024, label: ".xlsx / .xls / .csv" },
+};
+
+const SPREADSHEET_SIGNATURES: Record<string, number[]> = {
+  ".xlsx": [0x50, 0x4b, 0x03, 0x04], // ZIP container
+  ".xls": [0xd0, 0xcf, 0x11, 0xe0], // OLE2 compound file
 };
 
 const startsWith = (bytes: Uint8Array, signature: number[]) =>
@@ -93,6 +100,18 @@ export async function checkUploadFile(file: File, kind: UploadKind): Promise<str
 
   if (kind === "geojson" && bytes.subarray(0, 64 * 1024).includes(0)) {
     return `${file.name}: this is not a text/JSON file.`;
+  }
+
+  if (kind === "spreadsheet") {
+    const signature = SPREADSHEET_SIGNATURES[ext];
+    if (signature && !startsWith(bytes, signature)) {
+      return `${file.name}: this is not a real ${ext} spreadsheet.`;
+    }
+    if (ext === ".csv" && bytes.subarray(0, 64 * 1024).includes(0)) {
+      return `${file.name}: this is not a text CSV file.`;
+    }
+    // .xlsx / .xls are compressed binaries; the text scan below only fits CSV.
+    if (signature) return null;
   }
 
   const text = bytesToText(bytes);

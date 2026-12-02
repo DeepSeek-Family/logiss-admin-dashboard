@@ -21,6 +21,7 @@ import type {
 } from "./types";
 
 export type ExistingGeofence = {
+  id: string;
   name: string;
   geometry: GeofenceGeometry;
   isActive: boolean;
@@ -130,6 +131,7 @@ export const extractExistingGeofences = (county: ICounty): ExistingGeofence[] =>
   (county.geofences || [])
     .filter((g) => g.geometry && (g.geometry.type === "Polygon" || g.geometry.type === "MultiPolygon"))
     .map((g, index) => ({
+      id: makeId(),
       name: g.name?.trim() || `Geofence ${index + 1}`,
       geometry: {
         type: g.geometry!.type as "Polygon" | "MultiPolygon",

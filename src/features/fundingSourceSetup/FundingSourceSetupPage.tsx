@@ -1,4 +1,12 @@
-import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import {
+  Component,
+  useEffect,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Accessibility,
@@ -12,8 +20,10 @@ import {
   MapPinned,
   Plus,
   Settings2,
+  RotateCcw,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge, Button, Card } from "@/shared/components/ui";
@@ -180,6 +190,57 @@ const Toggle = ({
     </button>
   </div>
 );
+/** "02" → "2", "007.5" → "7.5"; keeps "0", "0.5" and "". */
+const stripLeadingZeros = (raw: string) => raw.replace(/^(-?)0+(?=\d)/, "$1");
+
+/**
+ * Number input that never shows "02": typing over a default 0 replaces it,
+ * and the box can be cleared while typing (it counts as 0, and shows 0 again
+ * on blur). The value is kept as text because React does not repaint a
+ * number input whose text ("02") equals the new number (2).
+ */
+const NumberInput = ({
+  value,
+  onValueChange,
+  className = input,
+  ...rest
+}: {
+  value: number;
+  onValueChange: (v: number) => void;
+  className?: string;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) => {
+  const [text, setText] = useState(String(value));
+  const [lastValue, setLastValue] = useState(value);
+  // Value changed from outside (edit load, reset): show it.
+  if (value !== lastValue) {
+    setLastValue(value);
+    if (Number(text) !== value) setText(String(value));
+  }
+  return (
+    <input
+      {...rest}
+      className={className}
+      type="number"
+      inputMode="decimal"
+      value={text}
+      onFocus={(e) => {
+        if (Number(e.target.value) === 0) e.target.select();
+        rest.onFocus?.(e);
+      }}
+      onChange={(e) => {
+        const next = stripLeadingZeros(e.target.value);
+        setText(next);
+        const parsed = next === "" ? 0 : Number(next);
+        if (Number.isFinite(parsed)) onValueChange(parsed);
+      }}
+      onBlur={(e) => {
+        if (text === "") setText("0");
+        rest.onBlur?.(e);
+      }}
+    />
+  );
+};
+
 const NumberField = ({
   label,
   value,
@@ -194,14 +255,7 @@ const NumberField = ({
 }) => (
   <label className={`block font-medium ${compact ? "text-xs" : "text-sm text-ink-2"}`}>
     {label}
-    <input
-      className={input}
-      type="number"
-      min="0"
-      step="0.01"
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-    />
+    <NumberInput min="0" step="0.01" value={value} onValueChange={onChange} />
   </label>
 );
 
@@ -280,7 +334,16 @@ const FundingSourceSetupPage = () => {
   const [editHydrated, setEditHydrated] = useState(false);
   /** Parent keeps files in a ref so the giant form does not rebuild on every pick. */
   const uploadedFilesRef = useRef<File[]>([]);
+  /** Saved fences with geometry (kept in a ref: geometry can be several MB). */
   const existingGeofencesRef = useRef<ExistingGeofence[]>([]);
+  /** Ids of saved fences the admin removed with ×; dropped from the county on save. */
+  const [removedFenceIds, setRemovedFenceIds] = useState<string[]>([]);
+  /**
+   * On edit, new uploads replace every saved fence unless the admin opts to add
+   * them. Adding by default kept old shapes (e.g. Richmond) next to a new
+   * county-only file, so those trips still priced as "inside".
+   */
+  const [addToExistingFences, setAddToExistingFences] = useState(false);
   /** Draft as loaded from the server, used to send only changed fields on edit. */
   const baselineDraftRef = useRef<FundingSourceDraft | null>(null);
   const editMetaRef = useRef<{ payersId: string; fundingSourceId: string }>({
@@ -309,6 +372,7 @@ const FundingSourceSetupPage = () => {
     if (!isEdit) {
       setEditHydrated(false);
       existingGeofencesRef.current = [];
+      setRemovedFenceIds([]);
       baselineDraftRef.current = null;
       editMetaRef.current = { payersId: "", fundingSourceId: "" };
       setLinkedFundingSourceId("");
@@ -320,6 +384,7 @@ const FundingSourceSetupPage = () => {
     baselineDraftRef.current = loaded;
     setDraft(loaded);
     existingGeofencesRef.current = extractExistingGeofences(county);
+    setRemovedFenceIds([]);
     editMetaRef.current = {
       payersId: resolveCountyPayersId(county),
       fundingSourceId: resolveCountyFundingSourceId(county),
@@ -359,9 +424,15 @@ const FundingSourceSetupPage = () => {
     if (!draft.pricingRules.some((r) => r.name.trim() && r.billingClass.trim()))
       next.pricing = "Add at least one pricing rule";
     const hasNewFiles = uploadedFilesRef.current.length > 0;
-    const hasExistingFences = existingGeofencesRef.current.length > 0;
-    if (!hasNewFiles && !(isEdit && hasExistingFences)) {
-      next.geofences = "Upload at least one GeoJSON geofence file";
+    const keptFences =
+      isEdit && (!hasNewFiles || addToExistingFences)
+        ? existingGeofencesRef.current.filter((g) => !removedFenceIds.includes(g.id))
+        : [];
+    const fencesRemoved = keptFences.length < existingGeofencesRef.current.length;
+    if (!hasNewFiles && !keptFences.length) {
+      next.geofences = isEdit
+        ? "Keep at least one geofence or upload a new GeoJSON file"
+        : "Upload at least one GeoJSON geofence file";
     }
     setErrors(next);
     setFormError("");
@@ -379,8 +450,10 @@ const FundingSourceSetupPage = () => {
     setSaving(true);
     try {
       let geofenceFile: File | null = null;
-      if (hasNewFiles) {
-        geofenceFile = await mergeGeoJsonFiles(uploadedFilesRef.current);
+      // On edit, new uploads replace the saved fences (or join the kept ones
+      // when "add" is ticked); a removal alone re-sends the kept fences.
+      if (hasNewFiles || fencesRemoved) {
+        geofenceFile = await mergeGeoJsonFiles(uploadedFilesRef.current, keptFences);
         if (!geofenceFile) {
           setErrors((e) => ({ ...e, geofences: "Upload at least one GeoJSON geofence file" }));
           toast.error("Geofence file is missing — please re-upload");
@@ -462,12 +535,17 @@ const FundingSourceSetupPage = () => {
 
       if (fundingSourceId && pendingAuthorizationCodes.length) {
         try {
-          const added = await addFundingAuthorizations({
-            fundingSourceId,
-            codes: pendingAuthorizationCodes,
-          }).unwrap();
+          // Server takes at most 5000 IDs per request (Excel imports can be larger).
+          let addedCount = 0;
+          for (let i = 0; i < pendingAuthorizationCodes.length; i += 5000) {
+            const result = await addFundingAuthorizations({
+              fundingSourceId,
+              codes: pendingAuthorizationCodes.slice(i, i + 5000),
+            }).unwrap();
+            addedCount += result.added;
+          }
           setPendingAuthorizationCodes([]);
-          toast.success(`${added.added} authorization ID(s) saved`);
+          toast.success(`${addedCount} authorization ID(s) saved`);
         } catch (error) {
           toast.error(
             apiErrorMessage(error, "Contract saved, but authorization IDs were not. Add them on edit."),
@@ -793,25 +871,70 @@ const FundingSourceSetupPage = () => {
   );
   const geofence = (
     <div className="space-y-5">
-      {isEdit && draft.geofences.length > 0 ? (
+      {isEdit && existingGeofencesRef.current.length > 0 ? (
         <div className="rounded-xl border border-line-2 bg-bg/50 p-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-4">
-            Current geofences ({draft.geofences.length})
+            Current geofences (
+            {existingGeofencesRef.current.length - removedFenceIds.length} of{" "}
+            {existingGeofencesRef.current.length} kept)
           </p>
           <ul className="mt-2 space-y-1">
-            {draft.geofences.map((g) => (
-              <li key={g.id} className="text-sm text-ink">
-                {g.name}
-                <span className="ml-2 text-xs text-ink-4">
-                  {g.geometryType}
-                  {g.isActive ? "" : " · inactive"}
-                </span>
-              </li>
-            ))}
+            {existingGeofencesRef.current.map((g) => {
+              const removed = removedFenceIds.includes(g.id);
+              return (
+                <li
+                  key={g.id}
+                  className="flex items-center justify-between gap-3 rounded-lg px-2 py-1 hover:bg-white"
+                >
+                  <span className={`min-w-0 truncate text-sm ${removed ? "text-ink-4 line-through" : "text-ink"}`}>
+                    {g.name}
+                    <span className="ml-2 text-xs text-ink-4 no-underline">
+                      {g.geometry.type}
+                      {g.isActive ? "" : " · inactive"}
+                      {removed ? " · removed on save" : ""}
+                    </span>
+                  </span>
+                  {removed ? (
+                    <button
+                      type="button"
+                      aria-label={`Keep ${g.name}`}
+                      title="Undo remove"
+                      className="shrink-0 rounded-md p-1 text-ink-3 hover:bg-bg"
+                      onClick={() =>
+                        setRemovedFenceIds((ids) => ids.filter((id) => id !== g.id))
+                      }
+                    >
+                      <RotateCcw size={14} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${g.name}`}
+                      title="Remove this geofence"
+                      className="shrink-0 rounded-md p-1 text-urgent hover:bg-urgent/10"
+                      onClick={() => setRemovedFenceIds((ids) => [...ids, g.id])}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <p className="mt-2 text-xs text-ink-4">
-            Upload a new GeoJSON only if you want to replace these fences.
+            Click × to remove a fence.{" "}
+            {addToExistingFences
+              ? "Files uploaded below are added to the kept fences."
+              : "Files uploaded below replace all current fences."}
           </p>
+          <label className="mt-2 flex items-center gap-2 text-xs text-ink-3">
+            <input
+              type="checkbox"
+              checked={addToExistingFences}
+              onChange={(e) => setAddToExistingFences(e.target.checked)}
+            />
+            Add uploaded files to the current fences instead of replacing them
+          </label>
         </div>
       ) : null}
       <GeofenceUploadField
@@ -1097,15 +1220,14 @@ const FundingSourceSetupPage = () => {
               )}
               {r.brackets.map((b) => (
                 <div key={b.id} className="grid grid-cols-[1fr_1fr_1fr_2.5rem] items-center gap-2">
-                  <input
+                  <NumberInput
                     aria-label="From mileage"
                     className={`${input} !mt-0`}
-                    type="number"
                     value={b.from}
-                    onChange={(e) =>
+                    onValueChange={(from) =>
                       updatePricing(r.id, {
                         brackets: r.brackets.map((x) =>
-                          x.id === b.id ? { ...x, from: Number(e.target.value) } : x,
+                          x.id === b.id ? { ...x, from } : x,
                         ),
                       })
                     }
@@ -1129,15 +1251,14 @@ const FundingSourceSetupPage = () => {
                       })
                     }
                   />
-                  <input
+                  <NumberInput
                     aria-label="Bracket amount"
                     className={`${input} !mt-0`}
-                    type="number"
                     value={b.amount}
-                    onChange={(e) =>
+                    onValueChange={(amount) =>
                       updatePricing(r.id, {
                         brackets: r.brackets.map((x) =>
-                          x.id === b.id ? { ...x, amount: Number(e.target.value) } : x,
+                          x.id === b.id ? { ...x, amount } : x,
                         ),
                       })
                     }
