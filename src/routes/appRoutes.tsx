@@ -34,6 +34,7 @@ const PushNotifications = lazy(() => import("../pages/PushNotifications"));
 const SystemLogs = lazy(() => import("../pages/SystemLogs"));
 const FundingSources = lazy(() => import("../pages/FundingSources"));
 const FundingSourceSetup = lazy(() => import("../pages/FundingSourceSetup"));
+const DriverTracking = lazy(() => import("../pages/DriverTracking"));
 
 type LazyPage = React.LazyExoticComponent<React.ComponentType<any>>;
 
@@ -100,4 +101,5 @@ export const authenticatedRoutes: AppRouteConfig[] = [
   { path: "push", Component: PushNotifications, allowedRoles: ["admin", "dispatcher"] },
   { path: "funding-sources", Component: FundingSources, allowedRoles: ["admin"] },
   { path: "funding-source-setup", Component: FundingSourceSetup, allowedRoles: ["admin"] },
+  { path: "driver-tracking", Component: DriverTracking, allowedRoles: ["admin", "dispatcher"] },
 ];

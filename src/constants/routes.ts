@@ -27,6 +27,7 @@ export const ROUTES = {
   push: "/push",
   fundingSources: "/funding-sources",
   fundingSourceSetup: "/funding-source-setup",
+  driverTracking: "/driver-tracking",
   fundingSourceEdit: (id: string) =>
     `/funding-source-setup?id=${encodeURIComponent(id)}`,
 } as const;

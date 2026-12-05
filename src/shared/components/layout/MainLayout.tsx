@@ -29,6 +29,7 @@ import {
   Menu,
   X,
   PanelsTopLeft,
+  Route,
 } from "lucide-react";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -174,6 +175,12 @@ const NAV_CONFIG: NavConfigGroup[] = [
         label: "Funding Sources",
         icon: PanelsTopLeft,
         roles: ["admin"],
+      },
+      {
+        id: ROUTES.driverTracking,
+        label: "Driver Tracking",
+        icon: Route,
+        roles: ["admin", "dispatcher"],
       },
     ],
   },

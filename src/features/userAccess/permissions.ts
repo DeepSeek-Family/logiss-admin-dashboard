@@ -72,6 +72,11 @@ export const PERMISSION_GROUPS: PermGroup[] = [
         label: "Funding Source Setup",
         path: "/funding-source-setup",
       },
+      {
+        key: "/driver-tracking",
+        label: "Driver Tracking",
+        path: "/driver-tracking",
+      },
     ],
   },
 ];
