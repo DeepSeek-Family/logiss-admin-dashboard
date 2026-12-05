@@ -35,3 +35,4 @@ docs/
 
 # Environment (secrets) — commit only the template
 !.env.example
+.env

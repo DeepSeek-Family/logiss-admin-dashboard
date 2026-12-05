@@ -8,9 +8,9 @@
   },
   "scripts": {
     "predev": "node scripts/security/scan-malware.cjs",
-    "dev": "node init && vite",
+    "dev": "vite",
     "prebuild": "node scripts/security/scan-malware.cjs",
-    "build": "node init && vite build",
+    "build": "vite build",
     "lint": "eslint . && node scripts/check-typography.cjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
