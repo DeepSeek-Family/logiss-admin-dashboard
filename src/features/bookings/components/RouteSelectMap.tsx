@@ -1,0 +1,316 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Route as RouteIcon } from "lucide-react";
+import { loadGoogleMapsScript } from "@/shared/components/ui";
+import {
+  getDrivingRouteAlternatives,
+  metersToMiles,
+  type DrivingRouteOption,
+  type LatLngPoint,
+} from "@/utils/googleDrivingRoute";
+
+type Leg = "outbound" | "return";
+
+/** What the booking form needs from the map: miles per leg, and whether they are settled. */
+export type RouteSelection = {
+  status: "idle" | "loading" | "ready" | "unavailable";
+  outbound: number | null;
+  return: number | null;
+};
+
+interface RouteSelectMapProps {
+  pickup: LatLngPoint | null;
+  dropoff: LatLngPoint | null;
+  stop?: LatLngPoint | null;
+  roundTrip: boolean;
+  onChange: (selection: RouteSelection) => void;
+}
+
+const SELECTED_COLOR = "#2969CD";
+const OTHER_COLOR = "#9AA4B2";
+
+const formatMiles = (meters: number) => `${metersToMiles(meters).toFixed(2)} mi`;
+
+const formatDuration = (seconds: number | null) => {
+  if (seconds == null) return "";
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
+};
+
+const pointKey = (p?: LatLngPoint | null) => (p ? `${p.lat.toFixed(6)},${p.lng.toFixed(6)}` : "");
+
+/** Miles sent to the server: 2 decimals, matching what the list shows. */
+const milesOf = (option?: DrivingRouteOption) =>
+  option ? Number(metersToMiles(option.distanceMeters).toFixed(2)) : null;
+
+/**
+ * Booking-form map: draws the driving routes between pickup (and stop) and
+ * drop-off, shortest selected first. The dispatcher may pick another route;
+ * the picked route's miles are what the trip is priced and billed on.
+ */
+export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
+  pickup,
+  dropoff,
+  stop,
+  roundTrip,
+  onChange,
+}) => {
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<any>(null);
+  const overlaysRef = useRef<any[]>([]);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const [scriptReady, setScriptReady] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [routes, setRoutes] = useState<Record<Leg, DrivingRouteOption[]>>({
+    outbound: [],
+    return: [],
+  });
+  const [picked, setPicked] = useState<Record<Leg, number>>({ outbound: 0, return: 0 });
+  const [activeLeg, setActiveLeg] = useState<Leg>("outbound");
+
+  const legPoints = useMemo<Record<Leg, LatLngPoint[]>>(() => {
+    if (!pickup || !dropoff) return { outbound: [], return: [] };
+    return {
+      outbound: stop ? [pickup, stop, dropoff] : [pickup, dropoff],
+      // Same as the server: the return leg runs drop-off → pickup, no stop.
+      return: [dropoff, pickup],
+    };
+  }, [pickup, dropoff, stop]);
+
+  const routeKey = `${pointKey(pickup)}|${pointKey(stop)}|${pointKey(dropoff)}`;
+  const hasPoints = Boolean(pickup && dropoff);
+
+  useEffect(() => {
+    let active = true;
+    loadGoogleMapsScript()
+      .then(() => {
+        if (!active) return;
+        if ((window as any).google?.maps) setScriptReady(true);
+        else setLoadFailed(true);
+      })
+      .catch(() => active && setLoadFailed(true));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!scriptReady || !hasPoints || !mapRef.current || mapInstanceRef.current) return;
+    const google = (window as any).google;
+    mapInstanceRef.current = new google.maps.Map(mapRef.current, {
+      zoom: 11,
+      center: pickup,
+      mapTypeControl: false,
+      streetViewControl: false,
+      fullscreenControl: true,
+    });
+  }, [scriptReady, hasPoints, pickup]);
+
+  // Fetch routes for both legs whenever the trip's points change.
+  useEffect(() => {
+    if (!hasPoints) {
+      // The map's div unmounts with no points; build a new map next time.
+      mapInstanceRef.current = null;
+      overlaysRef.current = [];
+      setLoading(false);
+      setRoutes({ outbound: [], return: [] });
+      onChangeRef.current({ status: "idle", outbound: null, return: null });
+      return;
+    }
+    if (!scriptReady) {
+      if (loadFailed) onChangeRef.current({ status: "unavailable", outbound: null, return: null });
+      return;
+    }
+    let active = true;
+    const google = (window as any).google;
+    setLoading(true);
+    setActiveLeg("outbound");
+    onChangeRef.current({ status: "loading", outbound: null, return: null });
+    // Addresses are re-geocoded while typing; wait for the points to settle
+    // so every keystroke is not a Routes request.
+    const timer = window.setTimeout(() => {
+      Promise.all([
+        getDrivingRouteAlternatives(google, legPoints.outbound),
+        getDrivingRouteAlternatives(google, legPoints.return),
+      ])
+        .then(([outbound, ret]) => {
+          if (!active) return;
+          setRoutes({ outbound, return: ret });
+          setPicked({ outbound: 0, return: 0 });
+        })
+        .catch(() => {
+          if (active) setRoutes({ outbound: [], return: [] });
+        })
+        .finally(() => active && setLoading(false));
+    }, 600);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+    // routeKey stands for legPoints.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, scriptReady, loadFailed, hasPoints]);
+
+  // Tell the form which miles are selected.
+  useEffect(() => {
+    if (!hasPoints || loading || !scriptReady) return;
+    const outbound = milesOf(routes.outbound[picked.outbound]);
+    const ret = roundTrip ? milesOf(routes.return[picked.return]) : null;
+    const missing = outbound == null || (roundTrip && ret == null);
+    onChangeRef.current({
+      status: missing ? "unavailable" : "ready",
+      outbound,
+      return: ret,
+    });
+  }, [routes, picked, roundTrip, loading, hasPoints, scriptReady]);
+
+  // Draw the active leg: other routes grey underneath, the picked one on top.
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !scriptReady) return;
+    const google = (window as any).google;
+    overlaysRef.current.forEach((o) => o.setMap(null));
+    overlaysRef.current = [];
+
+    const leg: Leg = roundTrip ? activeLeg : "outbound";
+    const options = routes[leg];
+    const bounds = new google.maps.LatLngBounds();
+
+    options.forEach((option, index) => {
+      const isPicked = index === picked[leg];
+      const line = new google.maps.Polyline({
+        path: option.path,
+        map,
+        strokeColor: isPicked ? SELECTED_COLOR : OTHER_COLOR,
+        strokeOpacity: isPicked ? 0.95 : 0.7,
+        strokeWeight: isPicked ? 6 : 5,
+        zIndex: isPicked ? 2 : 1,
+        clickable: true,
+      });
+      line.addListener("click", () => setPicked((prev) => ({ ...prev, [leg]: index })));
+      overlaysRef.current.push(line);
+      option.path.forEach((p) => bounds.extend(p));
+    });
+
+    const marker = (position: LatLngPoint, label: string, color: string, title: string) => {
+      const m = new google.maps.Marker({
+        position,
+        map,
+        title,
+        label: { text: label, color: "#FFFFFF", fontSize: "11px", fontWeight: "700" },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 11,
+          fillColor: color,
+          fillOpacity: 1,
+          strokeColor: "#FFFFFF",
+          strokeWeight: 2,
+        },
+      });
+      overlaysRef.current.push(m);
+      bounds.extend(position);
+    };
+    if (pickup) marker(pickup, "P", "#2969CD", "Pickup");
+    if (stop && leg === "outbound") marker(stop, "S", "#F59E0B", "Stop");
+    if (dropoff) marker(dropoff, "D", "#DC2626", "Drop-off");
+
+    if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
+  }, [routes, picked, activeLeg, roundTrip, pickup, dropoff, stop, scriptReady]);
+
+  if (!hasPoints) return null;
+
+  const leg: Leg = roundTrip ? activeLeg : "outbound";
+  const options = routes[leg];
+
+  return (
+    <div className="rounded-xl border border-line-2 overflow-hidden bg-white">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-line-2">
+        <div className="flex items-center gap-2 text-xs font-medium text-ink">
+          <RouteIcon size={14} className="text-primary" />
+          Driving route
+        </div>
+        {roundTrip && (
+          <div className="flex bg-bg rounded-md p-0.5">
+            {(["outbound", "return"] as Leg[]).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setActiveLeg(l)}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded ${
+                  activeLeg === l ? "bg-primary text-white" : "text-ink-4"
+                }`}
+              >
+                {l === "outbound" ? "Outbound" : "Return"}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {loadFailed ? (
+        <p className="p-3 text-xs text-ink-4">
+          Map could not load. The server will measure the trip miles itself.
+        </p>
+      ) : (
+        <div ref={mapRef} className="w-full h-64 bg-bg" />
+      )}
+
+      <div className="p-2 space-y-1">
+        {loading && (
+          <div className="flex items-center gap-2 p-2 text-xs text-ink-4">
+            <Loader2 size={14} className="animate-spin" /> Finding routes…
+          </div>
+        )}
+        {!loading && !loadFailed && options.length === 0 && (
+          <p className="p-2 text-xs text-ink-4">
+            No driving route found. The server will measure the trip miles itself.
+          </p>
+        )}
+        {!loading &&
+          options.map((option, index) => {
+            const isPicked = index === picked[leg];
+            return (
+              <button
+                key={`${leg}-${index}`}
+                type="button"
+                onClick={() => setPicked((prev) => ({ ...prev, [leg]: index }))}
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-left text-xs transition-colors ${
+                  isPicked
+                    ? "border-primary bg-primary/5"
+                    : "border-transparent hover:bg-bg"
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-3 h-3 rounded-full border-2 shrink-0 ${
+                      isPicked ? "border-primary bg-primary" : "border-line-2"
+                    }`}
+                  />
+                  <span className="truncate text-ink">via {option.description}</span>
+                  {index === 0 && (
+                    <span className="shrink-0 px-1.5 py-0.5 rounded bg-accent-light text-accent text-[10px] font-semibold">
+                      Shortest
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-ink-4">
+                  <span className="font-semibold text-ink">{formatMiles(option.distanceMeters)}</span>
+                  {option.durationSeconds != null && ` · ${formatDuration(option.durationSeconds)}`}
+                </span>
+              </button>
+            );
+          })}
+        {!loading && options.length > 0 && (
+          <p className="px-3 pt-1 text-[11px] text-ink-4">
+            The selected route's miles are used for the price and saved on the booking.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};

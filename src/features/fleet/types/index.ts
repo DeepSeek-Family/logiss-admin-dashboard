@@ -19,7 +19,7 @@ export const EMPTY_FLEET_FORM: FleetForm = {
   year: "",
   plate: "",
   vin: "",
-  type: "Ambulatory Van",
+  type: "",
   seats: "",
   mileage: "",
   nextService: "",
@@ -27,8 +27,6 @@ export const EMPTY_FLEET_FORM: FleetForm = {
   insurancePolicy: "",
   insuranceExpiry: "",
 };
-
-export const VEHICLE_TYPES = ["Ambulatory Van", "Wheelchair Van", "Stretcher Van"];
 
 export const STATUS_CONFIG: { [key: string]: any } = {
   available: {

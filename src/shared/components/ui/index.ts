@@ -18,3 +18,4 @@ export * from "./EntitySearchSelect";
 export * from "./InlineEdit";
 export * from "./GoogleMapsRouteButton";
 export * from "./PhoneInput";
+export * from "./NumberInput";

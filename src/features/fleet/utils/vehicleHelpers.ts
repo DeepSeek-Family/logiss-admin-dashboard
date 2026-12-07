@@ -17,9 +17,13 @@ export type ApiVehicleRecord = {
   isActive?: boolean;
 };
 
+/** Free text is shown as typed; older codes like "wheelchair_van" are prettified. */
 export const formatVehicleConfiguration = (val?: string): string => {
-  if (!val) return "—";
-  return val.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const text = val?.trim();
+  if (!text) return "—";
+  return /^[a-z0-9]+(_[a-z0-9]+)+$/.test(text)
+    ? text.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+    : text;
 };
 
 export const mapApiVehicleToUi = (v: ApiVehicleRecord) => {

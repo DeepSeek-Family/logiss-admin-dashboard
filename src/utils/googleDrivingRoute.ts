@@ -247,3 +247,134 @@ export function createDirectionalRoutePolyline(
     map,
   });
 }
+
+/** One driving route the dispatcher can pick on the booking map. */
+export type DrivingRouteOption = {
+  path: LatLngPoint[];
+  distanceMeters: number;
+  durationSeconds: number | null;
+  description: string;
+  source: "google" | "osrm";
+};
+
+const METERS_PER_MILE = 1609.344;
+
+export const metersToMiles = (meters: number): number => meters / METERS_PER_MILE;
+
+const alternativesCache = new Map<string, DrivingRouteOption[]>();
+
+/** Shortest first; duration breaks a tie. */
+const byDistance = (a: DrivingRouteOption, b: DrivingRouteOption) =>
+  a.distanceMeters - b.distanceMeters ||
+  (a.durationSeconds ?? Infinity) - (b.durationSeconds ?? Infinity);
+
+async function alternativesViaMapsJs(
+  google: GoogleMapsNs,
+  points: LatLngPoint[],
+): Promise<DrivingRouteOption[]> {
+  const importLibrary = google.maps.importLibrary;
+  if (typeof importLibrary !== "function") return [];
+  const lib = await importLibrary("routes");
+  const Route = lib?.Route;
+  if (!Route?.computeRoutes) return [];
+
+  const intermediates = points.slice(1, -1);
+  const request: Record<string, unknown> = {
+    origin: points[0],
+    destination: points[points.length - 1],
+    travelMode: "DRIVING",
+    // Google returns alternatives only for trips without a stop.
+    computeAlternativeRoutes: intermediates.length === 0,
+    fields: ["path", "legs", "distanceMeters", "durationMillis", "description"],
+  };
+  if (intermediates.length) {
+    request.intermediates = intermediates.map((location) => ({ location }));
+  }
+
+  const { routes } = await Route.computeRoutes(request);
+  return (routes || [])
+    .map((route, index): DrivingRouteOption | null => {
+      const fromPath = pointsFromUnknown(route.path);
+      const fromLegs = (route.legs || []).flatMap((leg) => pointsFromUnknown(leg.path));
+      const path = fromPath.length > 1 ? fromPath : fromLegs;
+      const distanceMeters = Number(route.distanceMeters);
+      if (path.length < 2 || !Number.isFinite(distanceMeters) || distanceMeters <= 0) {
+        return null;
+      }
+      const durationMillis = Number(route.durationMillis);
+      const description = (route as { description?: unknown }).description;
+      return {
+        path,
+        distanceMeters,
+        durationSeconds: Number.isFinite(durationMillis) ? durationMillis / 1000 : null,
+        description:
+          typeof description === "string" && description.trim()
+            ? description.trim()
+            : `Route ${index + 1}`,
+        source: "google",
+      };
+    })
+    .filter((r): r is DrivingRouteOption => Boolean(r));
+}
+
+async function alternativesViaOsrm(points: LatLngPoint[]): Promise<DrivingRouteOption[]> {
+  const coords = points.map((p) => `${p.lng},${p.lat}`).join(";");
+  const alternatives = points.length === 2 ? "&alternatives=3" : "";
+  const response = await fetch(
+    `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson${alternatives}`,
+  );
+  if (!response.ok) return [];
+  const data = await response.json();
+  const routes: any[] = Array.isArray(data?.routes) ? data.routes : [];
+  return routes
+    .map((route, index): DrivingRouteOption | null => {
+      const line = route?.geometry?.coordinates;
+      const distanceMeters = Number(route?.distance);
+      if (!Array.isArray(line) || line.length < 2 || !(distanceMeters > 0)) return null;
+      const duration = Number(route?.duration);
+      return {
+        path: line.map(([lng, lat]: [number, number]) => ({ lat, lng })),
+        distanceMeters,
+        durationSeconds: Number.isFinite(duration) ? duration : null,
+        description: `Route ${index + 1}`,
+        source: "osrm",
+      };
+    })
+    .filter((r): r is DrivingRouteOption => Boolean(r));
+}
+
+/**
+ * Driving routes through `points` (pickup, optional stop, drop-off), shortest
+ * first. Google Routes first; OSRM if the key blocks Routes. Empty when no
+ * road route could be found.
+ */
+export async function getDrivingRouteAlternatives(
+  google: GoogleMapsNs,
+  points: LatLngPoint[],
+): Promise<DrivingRouteOption[]> {
+  if (points.length < 2) return [];
+  const key = cacheKey(points);
+  const cached = alternativesCache.get(key);
+  if (cached) return cached;
+
+  let options: DrivingRouteOption[] = [];
+  if (!googleRoutesBlocked) {
+    try {
+      options = await alternativesViaMapsJs(google, points);
+    } catch (err) {
+      if (isRoutesPermissionDenied(err)) googleRoutesBlocked = true;
+      console.warn("[Maps] Route alternatives failed", formatRoutesError(err));
+    }
+  }
+  if (!options.length) {
+    try {
+      options = await alternativesViaOsrm(points);
+    } catch (err) {
+      console.warn("[Maps] OSRM route alternatives failed", err);
+    }
+  }
+
+  const sorted = [...options].sort(byDistance);
+  if (sorted.length) alternativesCache.set(key, sorted);
+  return sorted;
+}

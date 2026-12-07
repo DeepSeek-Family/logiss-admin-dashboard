@@ -22,6 +22,7 @@ import type { IDriverUser } from "@/redux/api/driversApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { mapDriverBase } from "@/features/drivers/utils/helpers";
 import { VehicleDriverAssignCard } from "@/features/fleet/components/VehicleDriverAssignCard";
+import { formatVehicleConfiguration } from "@/features/fleet/utils/vehicleHelpers";
 
 const formatDate = (iso?: string) => {
   if (!iso) return "—";
@@ -50,8 +51,7 @@ const formatDateTime = (iso?: string) => {
       });
 };
 
-const formatConfiguration = (val?: string) =>
-  val ? val.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "—";
+const formatConfiguration = (val?: string) => formatVehicleConfiguration(val);
 
 const isPast = (iso?: string) => {
   if (!iso) return false;

@@ -12,24 +12,14 @@ import { driverFullName, driverInitials } from "@/features/drivers/utils/helpers
 import { resolveMediaUrl } from "@/utils/imageUrl";
 import { submitVehicleAssign } from "@/features/fleet/utils/submitVehicleAssign";
 
-export const formatConfigurationType = (
-  val: string,
-): "ambulatory_van" | "wheelchair_van" | "stretcher_van" => {
-  if (!val) return "wheelchair_van";
-  const lower = val.toLowerCase().trim().replace(/\s+/g, "_");
-  if (lower === "ambulatory_van" || lower === "wheelchair_van" || lower === "stretcher_van") {
-    return lower as any;
-  }
-  if (lower.includes("ambulatory")) return "ambulatory_van";
-  if (lower.includes("stretcher")) return "stretcher_van";
-  return "wheelchair_van";
-};
+/** Configuration type is free text typed by admin; only trimmed. */
+export const formatConfigurationType = (val?: string): string => (val ?? "").trim();
 
-const displayTypeMap: Record<string, string> = {
-  ambulatory_van: "Ambulatory Van",
-  wheelchair_van: "Wheelchair Van",
-  stretcher_van: "Stretcher Van",
-};
+/** Older records hold codes like "wheelchair_van"; show those as "Wheelchair Van". */
+const displayConfigurationType = (val: string) =>
+  /^[a-z0-9]+(_[a-z0-9]+)+$/.test(val)
+    ? val.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+    : val;
 
 export const normalizeVehicle = (v: any) => {
   if (!v) return v;
@@ -39,9 +29,8 @@ export const normalizeVehicle = (v: any) => {
   const year = v.year || new Date().getFullYear();
   const plate = v.licensePlateNumber || v.plate || "---";
 
-  const rawType = v.configurationType || v.type || "wheelchair_van";
-  const configurationType = formatConfigurationType(rawType);
-  const type = displayTypeMap[configurationType] || rawType;
+  const configurationType = formatConfigurationType(v.configurationType || v.type);
+  const type = displayConfigurationType(configurationType) || "—";
 
   const capacity = v.maxPassengers || v.capacity || v.seats || 4;
   const status = v.status || (v.isActive === false ? "maintenance" : "available");
@@ -165,9 +154,8 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
           year: Number(data.year) || 2024,
           licensePlateNumber: data.plate || data.licensePlateNumber || "TX-4821-AB",
           vinNumber: data.vin || data.vinNumber || "1FTBW2XG5PKA12345",
-          configurationType: formatConfigurationType(
-            data.type || data.configurationType || "wheelchair_van",
-          ),
+          // Sent as typed; the backend rejects an empty value.
+          configurationType: formatConfigurationType(data.type || data.configurationType),
           maxPassengers: Number(data.seats) || Number(data.maxPassengers) || 8,
           odometer: Number(data.mileage) || Number(data.odometer) || 25000,
           nextServiceDate: data.nextService

@@ -52,6 +52,7 @@ import {
   ICalculatedBookingPrice,
   ICalculateBookingPriceBody,
   IBookingRulesCheckBody,
+  ISelectedRouteMiles,
 } from "@/redux/api/bookingApi";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 import { useGetRidersQuery } from "@/redux/api/ridersApi";
@@ -86,6 +87,8 @@ import { useAppSelector } from "@/redux/hooks";
 import { BOOKING_PRICE_PERMISSION } from "@/features/userAccess/permissions";
 import { useAccessScope } from "@/features/userAccess/useAccessScope";
 import { FarePaymentSection } from "./FarePaymentSection";
+import { RouteSelectMap, type RouteSelection } from "./RouteSelectMap";
+import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
 const inputClass =
   "w-full px-3 py-1.5 bg-white border border-line-2 rounded-lg text-sm text-ink outline-none focus:ring-1 focus:ring-primary/20 focus:border-primary transition-colors placeholder:text-ink-4 h-9 shadow-sm";
@@ -297,6 +300,41 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     {},
   );
   const [stopsGps, setStopsGps] = useState<([number, number] | undefined)[]>([]);
+
+  // Driving route picked on the map: its miles price and bill the trip.
+  const [routeSelection, setRouteSelection] = useState<RouteSelection>({
+    status: "idle",
+    outbound: null,
+    return: null,
+  });
+  const asLatLng = (pair?: [number, number] | null): LatLngPoint | null => {
+    if (!pair) return null;
+    const [lng, lat] = toGeoJsonPosition(pair);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  };
+  const routePickupPair = tripGps.pickup || toLocationValue(form.pickup);
+  const routeDropoffPair = tripGps.dropoff || toLocationValue(form.dropoff);
+  const routeStopIdx = form.stops.findIndex((s) => s.trim());
+  const routeStopPair =
+    routeStopIdx >= 0
+      ? stopsGps[routeStopIdx] || toLocationValue(form.stops[routeStopIdx].trim())
+      : null;
+  const routePickupKey = routePickupPair?.join(",") ?? "";
+  const routeDropoffKey = routeDropoffPair?.join(",") ?? "";
+  const routeStopKey = routeStopPair?.join(",") ?? "";
+  const routePickup = useMemo(() => asLatLng(routePickupPair), [routePickupKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const routeDropoff = useMemo(() => asLatLng(routeDropoffPair), [routeDropoffKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const routeStop = useMemo(() => asLatLng(routeStopPair), [routeStopKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Picked route miles for the API; undefined lets the server measure them. */
+  const selectedRouteMiles = (): ISelectedRouteMiles | undefined => {
+    if (routeSelection.status !== "ready" || routeSelection.outbound == null) return undefined;
+    const miles: ISelectedRouteMiles = { outbound: routeSelection.outbound };
+    if (form.tripType === "round-trip" && routeSelection.return != null) {
+      miles.return = routeSelection.return;
+    }
+    return miles;
+  };
 
   // Contract the quote is priced under: the explicit county pick, else the
   // selected rider's own county. Never guessed — no pick means no county.
@@ -665,10 +703,13 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     form.totalSeats,
     selectedUserId,
     quoteServiceDate,
+    form.requestedPickup,
     tripGps.pickup?.join(","),
     tripGps.dropoff?.join(","),
     stopsGps.map((s) => s?.join(",") ?? "").join("|"),
     apiCountyId,
+    routeSelection.outbound,
+    routeSelection.return,
   ]);
 
   // Auto-select the day of the week of the first Service Date
@@ -752,9 +793,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     if (!isMongoId(apiCountyId)) blockers.push("county / funding source");
     if (!isMongoId(resolveMobilityId())) blockers.push("mobility");
     if (!form.tripReason.trim()) blockers.push("trip reason");
+    // Wait for the map so the quote uses the picked route's miles.
+    if (routeSelection.status === "loading") blockers.push("driving route (loading)");
     return blockers;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    routeSelection.status,
     form.pickup,
     form.dropoff,
     form.mobilityId,
@@ -842,6 +886,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     form.totalSeats,
     rulesCheckUserId,
     quoteServiceDate,
+    form.requestedPickup,
   ]);
   useEffect(() => {
     if (!isMongoId(apiCountyId) || !form.pickup.trim() || !form.dropoff.trim()) return;
@@ -865,6 +910,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (stopRaw != null) body.stopAddress = toGeoJsonPosition(stopRaw);
       if (isMongoId(rulesCheckUserId)) body.userId = rulesCheckUserId;
       if (quoteServiceDate) body.serviceDate = quoteServiceDate;
+      if (form.requestedPickup) body.pickupTime = toApiTime(form.requestedPickup);
       try {
         const res = await checkBookingRules(body).unwrap();
         if (cancelled) return;
@@ -932,6 +978,9 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     if (stopRaw != null) payload.stopAddress = toGeoJsonPosition(stopRaw);
     if (isMongoId(userId)) payload.userId = userId;
     if (serviceDate) payload.serviceDate = serviceDate;
+    if (form.requestedPickup) payload.pickupTime = toApiTime(form.requestedPickup);
+    const routeMiles = selectedRouteMiles();
+    if (routeMiles) payload.selectedRouteMiles = routeMiles;
     return payload;
   };
 
@@ -1158,6 +1207,10 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       toast.error("Please select at least one service date");
       return;
     }
+    if (routeSelection.status === "loading") {
+      toast.error("Please wait for the driving route to load");
+      return;
+    }
     if (canSeePrice && !calculatedPrice) {
       toast.error("Please calculate the trip price before completing the booking");
       return;
@@ -1207,6 +1260,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (isMongoId(payerSource)) payload.payerSource = payerSource;
       if (stopAddress != null) payload.stopAddress = toGeoJsonPosition(stopAddress);
       if (mobilityId) payload.mobilityRequirements = mobilityId;
+      const routeMiles = selectedRouteMiles();
+      if (routeMiles) payload.selectedRouteMiles = routeMiles;
       if (form.additionalNotes.trim()) payload.tripNote = form.additionalNotes.trim();
       if (form.privateNotes.trim()) payload.internalPrivateNote = form.privateNotes.trim();
       if (form.program.trim()) payload.programContext = form.program.trim();
@@ -1224,6 +1279,38 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     const toastId = toast.loading(
       isRecurring ? "Creating recurring booking..." : "Creating booking...",
     );
+
+    // Several dates are created one by one: check every date's funding-source
+    // rules first (effective dates, trip limits, advance hours), so a bad
+    // date does not leave the earlier ones half-created.
+    if (datesToSend.length > 1) {
+      const dateErrors: string[] = [];
+      for (const date of datesToSend) {
+        const ymd = toYmd(date);
+        const body: IBookingRulesCheckBody = {
+          pickupLocation: toGeoJsonPosition(pickupLocation),
+          dropOffLocation: toGeoJsonPosition(dropOffLocation),
+          countyId: apiCountyId,
+          passengerSeats: form.totalSeats,
+          serviceDate: ymd,
+          pickupTime: toApiTime(form.requestedPickup),
+        };
+        if (form.tripReason.trim()) body.tripReason = form.tripReason.trim();
+        if (stopAddress != null) body.stopAddress = toGeoJsonPosition(stopAddress);
+        if (isMongoId(userId)) body.userId = userId;
+        try {
+          const res = await checkBookingRules(body).unwrap();
+          const v = res.data.violations || [];
+          if (v.length) dateErrors.push(`${ymd}: ${v[0]}`);
+        } catch (err: any) {
+          dateErrors.push(`${ymd}: ${apiErrorMessage(err, "rule check failed")}`);
+        }
+      }
+      if (dateErrors.length) {
+        toast.error(`No bookings created. ${dateErrors.join(" | ")}`, { id: toastId });
+        return;
+      }
+    }
 
     try {
       for (const date of datesToSend) {
@@ -1630,6 +1717,14 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   </span>
                 </div>
               )}
+
+              <RouteSelectMap
+                pickup={routePickup}
+                dropoff={routeDropoff}
+                stop={routeStop}
+                roundTrip={form.tripType === "round-trip"}
+                onChange={setRouteSelection}
+              />
             </div>
           </Card>
 

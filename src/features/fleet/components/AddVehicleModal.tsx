@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Plus, X, Check, Wrench, ShieldCheck } from "lucide-react";
 import { Button } from "@/shared/components/ui";
-import { FleetForm, EMPTY_FLEET_FORM, VEHICLE_TYPES } from "../types";
+import { FleetForm, EMPTY_FLEET_FORM } from "../types";
 
 export const AddVehicleModal = ({
   onClose,
@@ -83,15 +83,14 @@ export const AddVehicleModal = ({
               </div>
               <div>
                 <label className="block text-xs text-ink-4 mb-2.5 ml-1">Configuration Type</label>
-                <select
-                  className="w-full h-12 px-4 rounded-xl bg-bg border-2 border-transparent focus:bg-white focus:border-primary/20 text-sm text-ink outline-none transition-colors cursor-pointer"
+                <input
+                  className="w-full h-12 px-4 rounded-xl bg-bg border-2 border-transparent focus:bg-white focus:border-primary/20 text-sm text-ink outline-none transition-colors placeholder:text-ink-4/50"
+                  type="text"
+                  maxLength={100}
+                  placeholder="Wheelchair Van"
                   value={form.type}
                   onChange={(e) => set("type", e.target.value)}
-                >
-                  {VEHICLE_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-xs text-ink-4 mb-2.5 ml-1">Max Passengers</label>

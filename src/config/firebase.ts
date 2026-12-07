@@ -13,19 +13,42 @@ export const firebaseConfig = {
   measurementId: env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-export const VAPID_KEY = env.VITE_FIREBASE_VAPID_KEY || "";
+export const VAPID_KEY = import.meta.env?.VITE_FIREBASE_VAPID_KEY || "";
 
-export const DEFAULT_FCM_TOKEN = env.VITE_FIREBASE_DEFAULT_FCM_TOKEN || "";
+export const DEFAULT_FCM_TOKEN = env?.VITE_FIREBASE_DEFAULT_FCM_TOKEN || "";
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
 
+/** Registers public/firebase-messaging-sw.js, handing it the web config. */
+const registerMessagingWorker = () => {
+  const params = new URLSearchParams();
+  const { apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId } =
+    firebaseConfig;
+  Object.entries({ apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId })
+    .filter(([, value]) => value)
+    .forEach(([key, value]) => params.set(key, String(value)));
+  return navigator.serviceWorker.register(`/firebase-messaging-sw.js?${params}`, {
+    scope: "/firebase-cloud-messaging-push-scope",
+  });
+};
+
+const canUsePush = () =>
+  typeof window !== "undefined" &&
+  "Notification" in window &&
+  "serviceWorker" in navigator &&
+  Boolean(firebaseConfig.apiKey && firebaseConfig.messagingSenderId && VAPID_KEY);
+
 export const getFcmToken = async (): Promise<string> => {
   try {
-    if (typeof window !== "undefined" && "Notification" in window) {
+    if (canUsePush()) {
       const permission = await Notification.requestPermission();
       if (permission === "granted") {
         const messaging = getMessaging(app);
-        const token = await getToken(messaging, { vapidKey: VAPID_KEY });
+        const serviceWorkerRegistration = await registerMessagingWorker();
+        const token = await getToken(messaging, {
+          vapidKey: VAPID_KEY,
+          serviceWorkerRegistration,
+        });
         if (token) return token;
       }
     }

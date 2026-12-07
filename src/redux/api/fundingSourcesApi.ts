@@ -30,55 +30,6 @@ export interface IFundingSourceBody {
   status?: boolean;
 }
 
-export type FundingAuthorizationStatus = "active" | "used" | "revoked";
-
-export interface IFundingAuthorization {
-  _id: string;
-  fundingSourceId: string;
-  code: string;
-  status: FundingAuthorizationStatus;
-  assignedUserId?: {
-    _id: string;
-    firstName?: string;
-    middleName?: string;
-    lastName?: string;
-    email?: string;
-  } | null;
-  usedAt?: string | null;
-  expiresAt?: string | null;
-  note?: string;
-  createdAt?: string;
-}
-
-export interface IFundingAuthorizationSummary {
-  active: number;
-  used: number;
-  revoked: number;
-  total: number;
-}
-
-export interface IFundingAuthorizationList {
-  items: IFundingAuthorization[];
-  summary: IFundingAuthorizationSummary;
-  pagination: { page: number; limit: number; total: number; totalPage: number };
-}
-
-export interface IFundingAuthorizationListArgs {
-  fundingSourceId: string;
-  page?: number;
-  limit?: number;
-  search?: string;
-  status?: FundingAuthorizationStatus | "";
-}
-
-export interface IAddFundingAuthorizationsResult {
-  added: number;
-  duplicates: string[];
-  invalid: string[];
-}
-
-const EMPTY_SUMMARY: IFundingAuthorizationSummary = { active: 0, used: 0, revoked: 0, total: 0 };
-
 export interface IFundingSourcesResponse {
   success: boolean;
   message?: string;
@@ -95,7 +46,7 @@ const normalizeList = <T>(response: unknown): T[] =>
   Array.isArray(response)
     ? response
     : Array.isArray((response as { data?: unknown })?.data)
-      ? ((response as { data: T[] }).data)
+      ? (response as { data: T[] }).data
       : [];
 
 const unwrapOne = (response: unknown): IFundingSource | undefined => {
@@ -169,77 +120,6 @@ export const fundingSourcesApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapOne(response),
       providesTags: (_r, _e, id) => [{ type: "FundingSources", id }],
     }),
-
-    getFundingAuthorizations: builder.query<
-      IFundingAuthorizationList,
-      IFundingAuthorizationListArgs
-    >({
-      query: ({ fundingSourceId, page = 1, limit = 10, search, status }) => ({
-        url: `/funding-sources/${fundingSourceId}/authorizations`,
-        method: "GET",
-        params: {
-          page,
-          limit,
-          ...(search?.trim() ? { search: search.trim() } : {}),
-          ...(status ? { status } : {}),
-        },
-      }),
-      transformResponse: (response: any): IFundingAuthorizationList => ({
-        items: response?.data?.items ?? [],
-        summary: response?.data?.summary ?? EMPTY_SUMMARY,
-        pagination: response?.pagination ?? { page: 1, limit: 10, total: 0, totalPage: 0 },
-      }),
-      providesTags: (_r, _e, arg) => [
-        { type: "FundingAuthorizations", id: arg.fundingSourceId },
-      ],
-    }),
-    addFundingAuthorizations: builder.mutation<
-      IAddFundingAuthorizationsResult,
-      { fundingSourceId: string; codes: string[]; expiresAt?: string | null; note?: string }
-    >({
-      query: ({ fundingSourceId, ...body }) => ({
-        url: `/funding-sources/${fundingSourceId}/authorizations`,
-        method: "POST",
-        body,
-      }),
-      transformResponse: (response: any): IAddFundingAuthorizationsResult => ({
-        added: response?.data?.added ?? 0,
-        duplicates: response?.data?.duplicates ?? [],
-        invalid: response?.data?.invalid ?? [],
-      }),
-      invalidatesTags: (_r, _e, arg) => [
-        { type: "FundingAuthorizations", id: arg.fundingSourceId },
-      ],
-    }),
-    updateFundingAuthorization: builder.mutation<
-      unknown,
-      {
-        fundingSourceId: string;
-        authorizationId: string;
-        body: { status?: "active" | "revoked"; note?: string; expiresAt?: string | null };
-      }
-    >({
-      query: ({ fundingSourceId, authorizationId, body }) => ({
-        url: `/funding-sources/${fundingSourceId}/authorizations/${authorizationId}`,
-        method: "PATCH",
-        body,
-      }),
-      invalidatesTags: (_r, _e, arg) => [
-        { type: "FundingAuthorizations", id: arg.fundingSourceId },
-      ],
-    }),
-    deleteFundingAuthorization: builder.mutation<
-      unknown,
-      { fundingSourceId: string; authorizationId: string }
-    >({
-      query: ({ fundingSourceId, authorizationId }) => ({
-        url: `/funding-sources/${fundingSourceId}/authorizations/${authorizationId}`,
-        method: "DELETE",
-      }),
-      invalidatesTags: (_r, _e, arg) => [
-        { type: "FundingAuthorizations", id: arg.fundingSourceId },
-      ],
-    }),
   }),
   overrideExisting: false,
 });
@@ -250,8 +130,4 @@ export const {
   useUpdateFundingSourceMutation,
   useDeleteFundingSourceMutation,
   useGetFundingSourceQuery,
-  useGetFundingAuthorizationsQuery,
-  useAddFundingAuthorizationsMutation,
-  useUpdateFundingAuthorizationMutation,
-  useDeleteFundingAuthorizationMutation,
 } = fundingSourcesApi;

@@ -175,10 +175,20 @@ export interface ICalculateBookingPriceBody {
   /** Used for contract rules (auth / monthly limit / trip reason). */
   userId?: string;
   serviceDate?: string;
+  /** With serviceDate, enables the funding source's advance-booking-hours check. */
+  pickupTime?: string;
   tripReason?: string;
   passengerSeats?: number;
   adminOverride?: boolean;
   adminOverrideReason?: string;
+  /** Driving miles of the route picked on the booking map, per leg. */
+  selectedRouteMiles?: ISelectedRouteMiles;
+}
+
+/** Driving miles of the route picked on the booking map. `return` only for round trips. */
+export interface ISelectedRouteMiles {
+  outbound?: number;
+  return?: number;
 }
 
 /**
@@ -247,6 +257,8 @@ export interface ICreateBookingPayload {
   /** Optional — booking can be created without a driver and assigned later. */
   driverId?: string;
   vehicleId?: string;
+  /** Driving miles of the route picked on the booking map, per leg. */
+  selectedRouteMiles?: ISelectedRouteMiles;
   [key: string]: any;
 }
 
@@ -557,6 +569,8 @@ export interface IBookingRulesCheckBody {
   countyId: string;
   userId?: string;
   serviceDate?: string;
+  /** With serviceDate, enables the funding source's advance-booking-hours check. */
+  pickupTime?: string;
   tripReason?: string;
   passengerSeats?: number;
 }

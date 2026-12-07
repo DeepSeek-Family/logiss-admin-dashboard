@@ -13,6 +13,7 @@ dist-ssr
 *.local
 
 # Editor directories and files
+.vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
@@ -34,5 +35,6 @@ temp_interactive_push.bat
 docs/
 
 # Environment (secrets) — commit only the template
-!.env.example
 .env
+.env.*
+!.env.example
