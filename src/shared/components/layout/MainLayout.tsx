@@ -34,6 +34,7 @@ import {
 import { Avatar, Badge, Button } from "@/shared/components/ui";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useGetUnreadNotificationCountQuery } from "@/redux/api/notificationsApi";
+import { useAdminSocket } from "@/hooks/useAdminSocket";
 import { AUTH_TOKEN_KEY, LEGACY_AUTH_TOKEN_KEY } from "@/constants/auth-storage";
 import { ROUTES } from "@/constants/routes";
 import { can } from "@/features/userAccess/permissions";
@@ -201,6 +202,14 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
     Boolean(authToken) ||
     (typeof localStorage !== "undefined" &&
       Boolean(localStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(LEGACY_AUTH_TOKEN_KEY)));
+
+  // Live admin notifications (co-pay charged at arrival, etc.).
+  useAdminSocket(
+    authToken ||
+      (typeof localStorage !== "undefined"
+        ? localStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(LEGACY_AUTH_TOKEN_KEY)
+        : null),
+  );
 
   const storedUser =
     (useSelector((state: any) => state.auth?.user) as AuthenticatedUserProfile | null) ||

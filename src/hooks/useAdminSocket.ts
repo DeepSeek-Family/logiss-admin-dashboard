@@ -1,0 +1,73 @@
+import { useEffect } from "react";
+import { io } from "socket.io-client";
+import toast from "react-hot-toast";
+import { baseApi } from "@/redux/baseApi";
+import { useAppDispatch } from "@/redux/hooks";
+import { env } from "@/config/env";
+
+/** Same name as ADMIN_NOTIFICATION_EVENT in the backend's notificationsHelper. */
+const ADMIN_NOTIFICATION_EVENT = "admin:notification";
+
+export type AdminNotificationEvent = {
+  _id: string;
+  text: string;
+  description?: string;
+  referenceId?: string;
+  screen?: string;
+  /** e.g. "payment-paid" | "payment-failed" */
+  kind?: string;
+  bookingId?: string;
+  amount?: number | null;
+};
+
+/** Backend origin: VITE_API_BASE_URL without the /api/v1 part. */
+const socketOrigin = () =>
+  (env.apiBaseUrl || "http://localhost:5005/api/v1")
+    .replace(/\/api\/v\d+\/?$/i, "")
+    .replace(/\/$/, "");
+
+/**
+ * Live admin notifications (e.g. a rider's payment went through or failed
+ * when the driver arrived). While signed in, one socket is open; each event shows a toast and
+ * refreshes the bell count, the Notifications page and the bookings lists.
+ */
+export const useAdminSocket = (token: string | null | undefined) => {
+  const dispatch = useAppDispatch();
+
+  useEffect(() => {
+    const cleanToken = token?.replace(/^Bearer\s+/i, "").trim();
+    if (!cleanToken) return;
+
+    const socket = io(socketOrigin(), {
+      auth: { token: cleanToken },
+      // Dev tunnels answer with a warning page unless this header is sent
+      // (used by the HTTP long-polling transport; ignored by other hosts).
+      extraHeaders: { "X-Tunnel-Skip-AntiPhishing-Page": "true" },
+      reconnectionDelayMax: 10_000,
+    });
+
+    socket.on(ADMIN_NOTIFICATION_EVENT, (event: AdminNotificationEvent) => {
+      // Plain sentence from the backend, shown as-is.
+      const message = event?.text || "New notification";
+      if (event?.kind === "payment-failed") toast.error(message, { duration: 8000 });
+      else toast.success(message, { duration: 6000 });
+
+      dispatch(
+        baseApi.util.invalidateTags([
+          { type: "Notifications", id: "UNREAD_COUNT" },
+          { type: "Notifications", id: "LIST" },
+          ...(event?.bookingId ? (["bookings", "Payments"] as const) : []),
+        ]),
+      );
+    });
+
+    socket.on("connect_error", (error) => {
+      if (import.meta.env.DEV) console.warn("[admin socket]", error.message);
+    });
+
+    return () => {
+      socket.off(ADMIN_NOTIFICATION_EVENT);
+      socket.disconnect();
+    };
+  }, [token, dispatch]);
+};
