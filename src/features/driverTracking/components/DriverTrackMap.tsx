@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Loader2, MapPin, MapPinOff, Minus, Plus, RotateCcw } from "lucide-react";
 import { loadGoogleMapsScript } from "@/shared/components/ui";
-import { createDirectionalRoutePolyline } from "@/utils/googleDrivingRoute";
+import { metersBetween } from "@/utils/googleDrivingRoute";
 import type { IDriverTrackPoint } from "@/redux/api/driverTrackingApi";
 import {
   formatLatLng,
@@ -15,6 +15,8 @@ const FIT_PADDING = { top: 40, bottom: 40, left: 40, right: 40 };
 const COLOR_PRIMARY = "#2969CD";
 const COLOR_START = "#0F6E56";
 const COLOR_END = "#E5484D";
+/** Segments shorter than this get no arrow (GPS repeat of the same spot). */
+const MIN_ARROW_SEGMENT_METERS = 1;
 
 const addressCache = new Map<string, string>();
 
@@ -138,9 +140,41 @@ export const DriverTrackMap: React.FC<DriverTrackMapProps> = ({
 
     if (points.length === 0) return;
 
+    // Dot-to-dot line in recorded order, with an arrow in the middle of every
+    // segment showing which way the driver moved (point i → point i+1).
     const path = points.map((p) => ({ lat: p.lat, lng: p.lng }));
-    const line = createDirectionalRoutePolyline(google, map, path, COLOR_PRIMARY);
-    if (line) overlaysRef.current.push(line);
+    if (path.length > 1) {
+      const segLengths = path.slice(1).map((p, i) => metersBetween(path[i], p));
+      const total = segLengths.reduce((sum, len) => sum + len, 0);
+      const arrow = {
+        path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+        scale: 3,
+        fillColor: COLOR_PRIMARY,
+        fillOpacity: 1,
+        strokeColor: "#FFFFFF",
+        strokeWeight: 1,
+      };
+      const icons: { icon: typeof arrow; offset: string }[] = [];
+      let travelled = 0;
+      segLengths.forEach((len) => {
+        // Same spot twice (parked) has no direction to show.
+        if (total > 0 && len >= MIN_ARROW_SEGMENT_METERS) {
+          icons.push({ icon: arrow, offset: `${((travelled + len / 2) / total) * 100}%` });
+        }
+        travelled += len;
+      });
+      const line = new google.maps.Polyline({
+        path,
+        geodesic: false,
+        strokeColor: COLOR_PRIMARY,
+        strokeOpacity: 0.85,
+        strokeWeight: 3,
+        icons,
+        zIndex: 5,
+        map,
+      });
+      overlaysRef.current.push(line);
+    }
 
     const lastIndex = points.length - 1;
     points.forEach((p, i) => {

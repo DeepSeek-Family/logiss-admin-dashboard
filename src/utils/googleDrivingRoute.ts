@@ -231,6 +231,18 @@ export async function getDrivingRoutePath(
   return (await getDrivingRouteDetails(google, waypointPoints)).path;
 }
 
+/** Straight-line distance in metres (haversine). */
+export function metersBetween(a: LatLngPoint, b: LatLngPoint): number {
+  const R = 6_371_000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
 export function createDirectionalRoutePolyline(
   google: GoogleMapsNs,
   map: unknown,
