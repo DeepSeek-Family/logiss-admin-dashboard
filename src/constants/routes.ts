@@ -5,6 +5,7 @@ export const ROUTES = {
   resetPassword: "/reset-password",
   dashboard: "/dashboard",
   systemLogs: "/dashboard/system-logs",
+  recentActivities: "/dashboard/recent-activities",
   operations: "/operations",
   bookings: "/bookings",
   createBooking: "/create-booking",

@@ -32,6 +32,7 @@ const Riders = lazy(() => import("../pages/Riders"));
 const CreateBooking = lazy(() => import("../pages/CreateBooking"));
 const PushNotifications = lazy(() => import("../pages/PushNotifications"));
 const SystemLogs = lazy(() => import("../pages/SystemLogs"));
+const RecentActivities = lazy(() => import("../pages/RecentActivities"));
 const FundingSources = lazy(() => import("../pages/FundingSources"));
 const FundingSourceSetup = lazy(() => import("../pages/FundingSourceSetup"));
 const DriverTracking = lazy(() => import("../pages/DriverTracking"));
@@ -88,6 +89,11 @@ export const authenticatedRoutes: AppRouteConfig[] = [
   { path: "schedule", Component: TripHistory },
   { path: "notifications", Component: Notifications },
   { path: "dashboard", Component: AdminDashboard, allowedRoles: ["admin"] },
+  {
+    path: "dashboard/recent-activities",
+    Component: RecentActivities,
+    allowedRoles: ["admin"],
+  },
   {
     path: "dashboard/system-logs",
     Component: SystemLogs,
