@@ -13,8 +13,6 @@ dist-ssr
 *.local
 
 # Editor directories and files
-.vscode/*
-!.vscode/extensions.json
 .idea
 .DS_Store
 *.suo
@@ -38,3 +36,6 @@ docs/
 .env
 .env.*
 !.env.example
+
+# VS Code workspace config can auto-run tasks on folder open: never commit it
+.vscode/
