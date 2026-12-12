@@ -1,3 +1,5 @@
+import { env } from "@/config/env";
+
 const stripApiPrefix = (base: string): string =>
   base.replace(/\/api\/v\d+\/?$/i, "").replace(/\/$/, "");
 
@@ -13,11 +15,7 @@ export const getMediaOrigin = (): string => {
   if (imageBase) {
     return stripApiPrefix(imageBase);
   }
-  const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
-  if (apiBase) {
-    return stripApiPrefix(apiBase);
-  }
-  return "";
+  return stripApiPrefix(env.apiBaseUrl);
 };
 
 /**
