@@ -34,3 +34,6 @@ temp_interactive_push.bat
 
 # Environment (secrets) — commit only the template
 !.env.example
+
+# Environment (secrets) — commit only the template
+!.env.example
