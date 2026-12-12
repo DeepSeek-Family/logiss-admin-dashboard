@@ -20,7 +20,7 @@ import {
   DollarSign,
 } from "lucide-react";
 import { Avatar, GoogleMapsRouteButton, Pagination, SearchInput } from "@/shared/components/ui";
-import { formatShortDate, formatTripId } from "@/utils/helpers";
+import { formatUsDate, formatTripId } from "@/utils/helpers";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 import { DriverAssignSelect } from "./DriverAssignSelect";
 import { isRoundTrip, resolveMediaUrl, type DriverAssignmentFilter } from "../utils/helpers";
@@ -499,9 +499,9 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                       <td className="px-3.5 py-3 whitespace-nowrap min-w-[90px]">
                         <span className="text-xs font-medium text-ink whitespace-nowrap">
                           {booking?.serviceDate
-                            ? formatShortDate(booking.serviceDate)
+                            ? formatUsDate(booking.serviceDate)
                             : booking?.scheduledTime
-                              ? formatShortDate(booking.scheduledTime)
+                              ? formatUsDate(booking.scheduledTime)
                               : "-"}
                         </span>
                       </td>
