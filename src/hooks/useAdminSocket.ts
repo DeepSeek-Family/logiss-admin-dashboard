@@ -22,7 +22,7 @@ export type AdminNotificationEvent = {
 
 /** Backend origin: VITE_API_BASE_URL without the /api/v1 part. */
 const socketOrigin = () =>
-  (env.apiBaseUrl || "http://localhost:5005/api/v1")
+  env.apiBaseUrl
     .replace(/\/api\/v\d+\/?$/i, "")
     .replace(/\/$/, "");
 

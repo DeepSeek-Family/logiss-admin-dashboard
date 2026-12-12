@@ -10,7 +10,7 @@ const mediaProxyTarget = (env) => {
   if (imageBase) {
     return imageBase.replace(/\/api\/v\d+\/?$/i, "").replace(/\/$/, "");
   }
-  const apiBase = env.VITE_API_BASE_URL?.trim() || "http://localhost:5005/api/v1";
+  const apiBase = env.VITE_API_BASE_URL?.trim() || "https://api.logissllc.com/api/v1";
   return apiBase.replace(/\/api\/v\d+\/?$/i, "").replace(/\/$/, "");
 };
 
@@ -38,8 +38,12 @@ export default defineConfig(({ mode }) => {
       },
       host: true,
       port: 6001,
-      // Vite blocks unknown Host headers; allow the dev-tunnel domain.
-      allowedHosts: [".devtunnels.ms"],
+      // Vite blocks unknown Host headers; allow the dev-tunnel and production domains.
+      allowedHosts: [".devtunnels.ms", "admin.logissllc.com"],
+    },
+    preview: {
+      port: 6001,
+      allowedHosts: ["admin.logissllc.com"],
     },
   };
 });
