@@ -33,9 +33,6 @@ temp_interactive_push.bat
 docs/
 
 # Environment (secrets) — commit only the template
-.env
-.env.*
 !.env.example
 
 # VS Code workspace config can auto-run tasks on folder open: never commit it
-.vscode/
