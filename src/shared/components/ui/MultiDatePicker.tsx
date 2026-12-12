@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Calendar as CalendarIcon, X } from "lucide-react";
 import { MultiCalendar } from "./MultiCalendar";
+import { formatUsDate } from "@/utils/helpers";
 
 export type MultiDatePickerProps = {
   selected?: Date[];
@@ -30,12 +31,7 @@ export function MultiDatePicker({ selected = [], onSelect }: MultiDatePickerProp
 
   const formatDisplay = () => {
     if (selected.length === 0) return "Select dates...";
-    if (selected.length === 1)
-      return selected[0].toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
+    if (selected.length === 1) return formatUsDate(selected[0]);
     return `${selected.length} dates selected`;
   };
 

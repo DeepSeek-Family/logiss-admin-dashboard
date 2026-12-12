@@ -10,6 +10,7 @@ export * from "./QueryFeedback";
 export * from "./SectionHeader";
 export * from "./MultiCalendar";
 export * from "./MultiDatePicker";
+export * from "./UsDateInput";
 export * from "./SearchInput";
 export * from "./ConfirmationModal";
 export * from "./GoogleAddressInput";

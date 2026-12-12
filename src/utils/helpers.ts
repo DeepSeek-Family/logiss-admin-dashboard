@@ -25,6 +25,33 @@ export const formatShortDate = (iso: string | number | Date | null | undefined):
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 };
 
+/**
+ * US date for display: MM/DD/YYYY. A "YYYY-MM-DD…" string keeps its calendar
+ * day (never shifted by the browser time zone). The API keeps using YYYY-MM-DD.
+ */
+export const formatUsDate = (iso: string | number | Date | null | undefined): string => {
+  if (!iso) return "";
+  const us = (d: Date) =>
+    d.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+  if (typeof iso === "string") {
+    const local = parseLocalYmd(iso);
+    if (local) return us(local);
+  }
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(d.getTime())) return typeof iso === "string" ? iso : "";
+  return us(d);
+};
+
+/** "MM/DD/YYYY" typed by a user → "YYYY-MM-DD", or "" when it is not a real date. */
+export const usDateToYmd = (text: string): string => {
+  const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return "";
+  const [month, day, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return "";
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
 export const formatDateTime = (iso: string | number | Date | null | undefined): string => {
   if (!iso) return "";
   return new Date(iso).toLocaleString("en-US", {

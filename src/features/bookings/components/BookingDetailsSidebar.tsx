@@ -7,7 +7,7 @@ import {
   TripStatusBadge,
   loadGoogleMapsScript,
 } from "@/shared/components/ui";
-import { tripTypeLabel, formatTime, formatShortDate, formatTripId } from "@/utils/helpers";
+import { tripTypeLabel, formatTime, formatUsDate, formatTripId } from "@/utils/helpers";
 import { driverDutyStatusLabel, isDriverOnDuty } from "@/features/drivers/utils/helpers";
 import {
   isRoundTrip,
@@ -243,7 +243,7 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                   <p className="type-label text-ink-4 mb-0.5">Service Date</p>
                   <p className="text-sm font-semibold text-ink">
                     {selectedBooking.serviceDate
-                      ? formatShortDate(selectedBooking.serviceDate)
+                      ? formatUsDate(selectedBooking.serviceDate)
                       : "N/A"}
                   </p>
                 </div>

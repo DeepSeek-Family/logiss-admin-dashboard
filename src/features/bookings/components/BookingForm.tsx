@@ -37,11 +37,12 @@ import {
   Avatar,
   Button,
   MultiDatePicker,
+  UsDateInput,
   GoogleAddressInput,
   EntitySearchSelect,
 } from "@/shared/components/ui";
 import { driverToSelectItem } from "@/features/fleet/utils/entitySelectMappers";
-import { money } from "@/utils/helpers";
+import { money, formatUsDate } from "@/utils/helpers";
 import toast from "react-hot-toast";
 import {
   useGetAllBookingsQuery,
@@ -1301,9 +1302,9 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         try {
           const res = await checkBookingRules(body).unwrap();
           const v = res.data.violations || [];
-          if (v.length) dateErrors.push(`${ymd}: ${v[0]}`);
+          if (v.length) dateErrors.push(`${formatUsDate(ymd)}: ${v[0]}`);
         } catch (err: any) {
-          dateErrors.push(`${ymd}: ${apiErrorMessage(err, "rule check failed")}`);
+          dateErrors.push(`${formatUsDate(ymd)}: ${apiErrorMessage(err, "rule check failed")}`);
         }
       }
       if (dateErrors.length) {
@@ -2121,14 +2122,11 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     <label className="text-xs font-medium text-ink-3">
                       Repeat Until (End Date)
                     </label>
-                    <input
-                      type="date"
-                      min={
-                        selectedDates.length > 0 ? selectedDates[0].toISOString().split("T")[0] : ""
-                      }
+                    <UsDateInput
+                      min={selectedDates.length > 0 ? toYmd(selectedDates[0]) : undefined}
                       className={inputClass}
                       value={recurringEndDate}
-                      onChange={(e) => setRecurringEndDate(e.target.value)}
+                      onChange={setRecurringEndDate}
                     />
                   </div>
 
@@ -2150,11 +2148,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                             key={idx}
                             className="bg-white border border-line-2 text-ink text-xs font-medium px-2 py-0.5 rounded-md shadow-sm whitespace-nowrap"
                           >
-                            {date.toLocaleDateString("en-US", {
-                              weekday: "short",
-                              month: "short",
-                              day: "numeric",
-                            })}
+                            {date.toLocaleDateString("en-US", { weekday: "short" })},{" "}
+                            {formatUsDate(date)}
                           </span>
                         ))}
                       </div>
@@ -2188,11 +2183,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                         key={idx}
                         className="flex items-center gap-1 bg-white border border-line-2 text-ink text-xs font-medium px-2 py-0.5 rounded-md shadow-sm whitespace-nowrap"
                       >
-                        {date.toLocaleDateString("en-US", {
-                          weekday: "short",
-                          month: "short",
-                          day: "numeric",
-                        })}
+                        {date.toLocaleDateString("en-US", { weekday: "short" })},{" "}
+                        {formatUsDate(date)}
                         <button
                           type="button"
                           onClick={() =>
