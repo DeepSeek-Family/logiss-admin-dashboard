@@ -632,6 +632,8 @@ export interface IPickupSuggestion {
   latestBookingAt: string | null;
   latestBookingLabel: string | null;
   meetsMinimumNotice: boolean;
+  /** True when the suggested pickup time is already over (business time). */
+  pickupInPast?: boolean;
 }
 
 export interface IBookingRulesCheckBody {

@@ -95,6 +95,7 @@ import { FarePaymentSection } from "./FarePaymentSection";
 import { RouteSelectMap, type RouteSelection } from "./RouteSelectMap";
 import { RecentAddressChips } from "./RecentAddressChips";
 import { addressTextForBooking } from "../utils/recentAddresses";
+import { BUSINESS_TIME_LABEL, businessNow, minutesUntil } from "../utils/businessTime";
 import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
 const inputClass =
@@ -1139,25 +1140,66 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       ? serverRules!.zone === "inside"
       : boundaryEval.isInsideCounty;
 
-  const scheduleTimeValidation = useMemo(
-    () =>
-      validateServiceScheduleTimes({
-        requestedPickup: form.requestedPickup,
-        appointmentTime: form.appointmentTime,
-        returnPickup: form.returnPickup,
-        tripType: form.tripType,
-        isWillCall: form.isWillCall,
-        suggestedPickup: freshPickupSuggestion?.pickupTime24,
-      }),
-    [
-      form.requestedPickup,
-      form.appointmentTime,
-      form.returnPickup,
-      form.tripType,
-      form.isWillCall,
-      freshPickupSuggestion?.pickupTime24,
-    ],
-  );
+  // "Now" in the business time zone (Virginia), refreshed every 30 s so a
+  // pickup that runs out while the form is open turns red.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const bizNow = useMemo(() => businessNow(new Date(nowTick)), [nowTick]);
+
+  // Earliest selected date + pickup time, compared with business "now".
+  const minutesToPickup = useMemo(() => {
+    if (!form.requestedPickup || selectedDates.length === 0) return null;
+    const values = selectedDates
+      .map((d) => minutesUntil(toYmd(d), form.requestedPickup, bizNow))
+      .filter((v): v is number => v != null);
+    return values.length ? Math.min(...values) : null;
+  }, [form.requestedPickup, selectedDates, bizNow]);
+
+  const noticeHours = freshPickupSuggestion?.minimumNoticeHours ?? 0;
+  const pickupTimeError =
+    minutesToPickup != null && minutesToPickup < 0
+      ? `This pickup time has already passed (${BUSINESS_TIME_LABEL} now ${bizNow.label}). Choose a later time or date.`
+      : null;
+  const pickupNoticeWarning =
+    !pickupTimeError &&
+    minutesToPickup != null &&
+    noticeHours > 0 &&
+    minutesToPickup < noticeHours * 60
+      ? `Less than ${noticeHours} h before pickup: this funding source needs ${noticeHours} h notice${
+          freshPickupSuggestion?.latestBookingLabel &&
+          form.requestedPickup === freshPickupSuggestion.pickupTime24
+            ? ` (book by ${freshPickupSuggestion.latestBookingLabel})`
+            : ""
+        }, so saving will be refused unless an admin override is used.`
+      : null;
+
+  const scheduleTimeValidation = useMemo(() => {
+    const base = validateServiceScheduleTimes({
+      requestedPickup: form.requestedPickup,
+      appointmentTime: form.appointmentTime,
+      returnPickup: form.returnPickup,
+      tripType: form.tripType,
+      isWillCall: form.isWillCall,
+      suggestedPickup: freshPickupSuggestion?.pickupTime24,
+    });
+    return {
+      ...base,
+      errors: pickupTimeError ? [pickupTimeError, ...base.errors] : base.errors,
+      warnings: pickupNoticeWarning ? [pickupNoticeWarning, ...base.warnings] : base.warnings,
+    };
+  }, [
+    form.requestedPickup,
+    form.appointmentTime,
+    form.returnPickup,
+    form.tripType,
+    form.isWillCall,
+    freshPickupSuggestion?.pickupTime24,
+    pickupTimeError,
+    pickupNoticeWarning,
+  ]);
 
   const scheduleHasErrors = scheduleTimeValidation.errors.length > 0;
 
@@ -2115,14 +2157,31 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   }}
                 />
                 {freshPickupSuggestion ? (
-                  <p className="text-xs text-ink-4 leading-snug">
-                    Suggested {freshPickupSuggestion.pickupTime} ·{" "}
+                  <p
+                    className={`text-xs leading-snug ${
+                      freshPickupSuggestion.pickupInPast ? "text-urgent" : "text-ink-4"
+                    }`}
+                  >
+                    Suggested {freshPickupSuggestion.pickupTime}
+                    {freshPickupSuggestion.pickupInPast ? " (already passed)" : ""} ·{" "}
                     {freshPickupSuggestion.driveMinutes} min drive +{" "}
                     {freshPickupSuggestion.arrivalBufferMinutes} min buffer
                     {freshPickupSuggestion.minimumNoticeHours > 0 &&
                       freshPickupSuggestion.latestBookingLabel && (
                         <>
-                          {" "}· Book by {freshPickupSuggestion.latestBookingLabel}
+                          {" "}·{" "}
+                          <span
+                            className={
+                              freshPickupSuggestion.meetsMinimumNotice === false
+                                ? "text-urgent font-medium"
+                                : undefined
+                            }
+                          >
+                            Book by {freshPickupSuggestion.latestBookingLabel}
+                            {freshPickupSuggestion.meetsMinimumNotice === false
+                              ? " (missed)"
+                              : ""}
+                          </span>
                         </>
                       )}
                     {form.requestedPickup !== freshPickupSuggestion.pickupTime24 && (
@@ -2146,6 +2205,10 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                 ) : null}
               </div>
             </div>
+
+            <p className="mt-3 text-xs text-ink-4">
+              All times are {BUSINESS_TIME_LABEL} · now {bizNow.label}
+            </p>
 
             {(scheduleTimeValidation.errors.length > 0 ||
               scheduleTimeValidation.warnings.length > 0) && (
