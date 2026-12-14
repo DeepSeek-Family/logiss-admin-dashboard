@@ -4,6 +4,8 @@ import { timeAgo } from "@/utils/helpers";
 
 interface NotificationListProps {
   filtered: any[];
+  /** Click / Enter on a row: mark it read and open its record. */
+  onOpen?: (notif: any) => void;
 }
 
 const urgentTypes = ["critical", "warning"];
@@ -38,7 +40,7 @@ const notificationDisplay = (notif: { title?: string; category?: string; message
   return { badge, headline, body };
 };
 
-export const NotificationList = ({ filtered }: NotificationListProps) => {
+export const NotificationList = ({ filtered, onOpen }: NotificationListProps) => {
   if (filtered.length === 0) {
     const alertHints = [
       { icon: Truck, label: "Fleet updates" },
@@ -97,11 +99,27 @@ export const NotificationList = ({ filtered }: NotificationListProps) => {
 
   const renderItem = (notif: any) => {
     const { badge, headline, body } = notificationDisplay(notif);
+    const clickable = Boolean(onOpen) && (Boolean(notif.link) || !notif.read);
 
     return (
       <div
         key={notif.id}
+        {...(clickable
+          ? {
+              role: "button",
+              tabIndex: 0,
+              onClick: () => onOpen?.(notif),
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onOpen?.(notif);
+                }
+              },
+            }
+          : {})}
         className={`flex gap-4 px-5 py-4 rounded-2xl border transition-colors ${
+          clickable ? "cursor-pointer hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 " : ""
+        }${
           notif.read
             ? "border-line-2/60 bg-white"
             : urgentTypes.includes(notif.type)

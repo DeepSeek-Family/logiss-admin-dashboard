@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Building2, Headset, Loader2, Send, ShieldCheck, User, Users, X } from "lucide-react";
+import { Headset, Loader2, Send, ShieldCheck, User, Users, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { Button } from "@/shared/components/ui";
-import { pushNotification } from "@/hooks/useNotifications";
 import { useSendPushNotificationMutation } from "@/redux/api/pushNotificationsApi";
 import { useGetRidersQuery } from "@/redux/api/ridersApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
@@ -53,17 +52,10 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
       },
       {
         id: "dispatchers",
-        apiAudience: "USER",
+        // Was "USER": a "Dispatchers" broadcast went to every rider.
+        apiAudience: "DISPATCHER",
         label: "Dispatchers",
         icon: Headset,
-        channel: "Dashboard",
-        count: 1,
-      },
-      {
-        id: "facility_users",
-        apiAudience: "USER",
-        label: "Facility Users",
-        icon: Building2,
         channel: "Dashboard",
         count: 1,
       },
@@ -91,7 +83,6 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
       return;
     }
 
-    const sentAt = new Date().toISOString();
     try {
       await sendPushNotification({
         title: title.trim(),
@@ -99,18 +90,8 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         audience: selected.apiAudience || "ALL",
       }).unwrap();
 
-      if (["dispatchers", "facility_users"].includes(selected.id)) {
-        pushNotification({
-          type: "info",
-          category: "Broadcast",
-          title: title.trim(),
-          message: message.trim(),
-          time: sentAt,
-          action: null,
-          audience: selected.label,
-        });
-      }
-
+      // Dispatchers get a stored notification from the server (bell +
+      // Notifications page), so no local copy is kept here any more.
       toast.success(`Push sent to ${selected.label}`);
       onSent?.();
       onClose();

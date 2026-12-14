@@ -18,6 +18,24 @@ export type AdminNotificationEvent = {
   kind?: string;
   bookingId?: string;
   amount?: number | null;
+  /** e.g. "booking.created" (see the backend's NOTIFICATION_EVENTS). */
+  event?: string;
+  entityType?: "booking" | "booking_series" | "driver_application" | "driver" | "broadcast";
+  entityId?: string;
+  /** Dashboard path that opens the record. */
+  link?: string;
+};
+
+/** Lists to refresh for a live event, so open pages show the change. */
+const tagsForEvent = (event: AdminNotificationEvent) => {
+  const tags: ({ type: "bookings"; id: "LIST" } | "bookings" | "Payments" | "Applications" | "Drivers")[] = [];
+  if (event?.bookingId || event?.entityType === "booking" || event?.entityType === "booking_series") {
+    tags.push("bookings");
+  }
+  if (event?.bookingId || event?.event?.startsWith("payment.")) tags.push("Payments");
+  if (event?.entityType === "driver_application") tags.push("Applications");
+  if (event?.entityType === "driver") tags.push("Drivers");
+  return tags;
 };
 
 /** Backend origin: VITE_API_BASE_URL without the /api/v1 part. */
@@ -49,14 +67,15 @@ export const useAdminSocket = (token: string | null | undefined) => {
     socket.on(ADMIN_NOTIFICATION_EVENT, (event: AdminNotificationEvent) => {
       // Plain sentence from the backend, shown as-is.
       const message = event?.text || "New notification";
-      if (event?.kind === "payment-failed") toast.error(message, { duration: 8000 });
+      if (event?.kind === "payment-failed" || event?.event === "payment.failed")
+        toast.error(message, { duration: 8000 });
       else toast.success(message, { duration: 6000 });
 
       dispatch(
         baseApi.util.invalidateTags([
           { type: "Notifications", id: "UNREAD_COUNT" },
           { type: "Notifications", id: "LIST" },
-          ...(event?.bookingId ? (["bookings", "Payments"] as const) : []),
+          ...tagsForEvent(event),
         ]),
       );
     });

@@ -131,6 +131,7 @@ export interface ICounty {
     companionCharge?: number;
     advanceBookingHoursInside?: number;
     advanceBookingHoursOutside?: number;
+    arrivalBufferMinutes?: number;
     tripReasons?: Array<{
       name?: string;
       inside?: string;

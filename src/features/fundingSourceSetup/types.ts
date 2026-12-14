@@ -114,6 +114,8 @@ export interface FundingSourceDraft {
   /** Hours before pickup a booking must be made (0 = no limit). */
   advanceBookingHoursInside: number;
   advanceBookingHoursOutside: number;
+  /** Minutes the passenger should arrive before the appointment (pickup suggestion). */
+  arrivalBufferMinutes: number;
   tripReasons: TripReasonRule[];
   geofences: GeofenceEntry[];
   geofenceFiles: GeofenceFileChip[];

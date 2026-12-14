@@ -13,6 +13,14 @@ export interface INotificationItem {
   read?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  description?: string;
+  referenceId?: string;
+  /** e.g. "booking.created", "driver_application.submitted" */
+  event?: string;
+  entityType?: string;
+  entityId?: string;
+  /** Dashboard path that opens the record, e.g. /bookings?bookingId=… */
+  link?: string;
   [key: string]: any;
 }
 
@@ -127,6 +135,16 @@ export const notificationsApi = baseApi.injectEndpoints({
       transformResponse: normalizeUnreadCount,
       providesTags: [{ type: "Notifications", id: "UNREAD_COUNT" }],
     }),
+    markNotificationRead: builder.mutation<{ success: boolean; message?: string }, string>({
+      query: (id) => ({
+        url: `/notification/${encodeURIComponent(id)}`,
+        method: "PATCH",
+      }),
+      invalidatesTags: (_r, _e, id) => [
+        { type: "Notifications", id: "UNREAD_COUNT" },
+        { type: "Notifications", id },
+      ],
+    }),
     markAllNotificationsRead: builder.mutation<{ success: boolean; message?: string }, void>({
       query: () => ({
         url: "/notification/read-all",
@@ -161,5 +179,6 @@ export const {
   useGetNotificationsQuery,
   useGetUnreadNotificationCountQuery,
   useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
   useSendNotificationMutation,
 } = notificationsApi;

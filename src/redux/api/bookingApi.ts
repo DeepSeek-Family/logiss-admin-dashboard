@@ -233,11 +233,25 @@ export interface ICalculateBookingPriceResponse {
   data: ICalculatedBookingPrice;
 }
 
+/** One of a passenger's recent addresses (GET /recent-addresses/:userId). */
+export interface IRecentAddress {
+  _id?: string;
+  address: string;
+  /** [lng, lat] */
+  location: number[];
+  lastUsedAt?: string;
+  useCount?: number;
+}
+
 export interface ICreateBookingPayload {
   userId: string;
   pickupLocation: number[] | number;
   dropOffLocation: number[] | number;
   stopAddress?: number[] | number;
+  /** Address text as picked (saved for the passenger's recent addresses). */
+  pickupAddress?: string;
+  dropOffAddress?: string;
+  stopAddressText?: string;
   mobilityRequirements?: string;
   tripNote?: string;
   internalPrivateNote?: string;
@@ -347,6 +361,24 @@ const normalizeBookingsResponse = (response: any): IGetAllBookingsResponse => {
 
 export const bookingApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    /** One booking (opened from a notification link: /bookings?bookingId=…). */
+    /** The passenger's recent addresses, newest first (dashboard booking form). */
+    getRecentAddresses: builder.query<IRecentAddress[], string>({
+      query: (userId) => ({
+        url: `/recent-addresses/${encodeURIComponent(userId)}`,
+        method: "GET",
+      }),
+      transformResponse: (response: { data?: IRecentAddress[] }) =>
+        Array.isArray(response?.data) ? response.data : [],
+      providesTags: (_r, _e, userId) => [{ type: "bookings", id: `recent-${userId}` }],
+    }),
+    getBookingById: builder.query<ISingleBookingResponse, string>({
+      query: (id) => ({
+        url: `/booking/${encodeURIComponent(id)}`,
+        method: "GET",
+      }),
+      providesTags: (_result, _error, id) => [{ type: "bookings", id }],
+    }),
     getAllBookings: builder.query<IGetAllBookingsResponse, IGetBookingsQueryParams | void>({
       query: (params) => ({
         url: "/booking",
@@ -481,6 +513,17 @@ export const bookingApi = baseApi.injectEndpoints({
         body,
       }),
     }),
+    /** Suggested pickup = appointment − driving time (traffic) − arrival buffer. */
+    suggestPickup: builder.mutation<
+      { success: boolean; message?: string; data: IPickupSuggestion },
+      IPickupSuggestionBody
+    >({
+      query: (body) => ({
+        url: "/booking/suggest-pickup",
+        method: "POST",
+        body,
+      }),
+    }),
     calculateBookingPrice: builder.mutation<
       ICalculateBookingPriceResponse,
       ICalculateBookingPriceBody
@@ -498,9 +541,11 @@ export const bookingApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: [
+      invalidatesTags: (_r, _e, body) => [
         { type: "bookings", id: "LIST" },
         { type: "Riders", id: "LIST" },
+        // The passenger's recent addresses now include this trip's.
+        { type: "bookings", id: `recent-${body.userId}` },
       ],
     }),
 
@@ -562,6 +607,33 @@ export const bookingApi = baseApi.injectEndpoints({
   overrideExisting: false,
 });
 
+export interface IPickupSuggestionBody {
+  pickupLocation: [number, number];
+  dropOffLocation: [number, number];
+  stopAddress?: [number, number];
+  countyId?: string;
+  userId?: string;
+  serviceDate: string;
+  appointmentTime: string;
+}
+
+export interface IPickupSuggestion {
+  countyId: string;
+  zone: "inside" | "outside";
+  appointmentTime: string;
+  /** "1:30 PM" */
+  pickupTime: string;
+  /** "13:30" — value for <input type="time"> */
+  pickupTime24: string;
+  driveMinutes: number;
+  distanceMiles: number;
+  arrivalBufferMinutes: number;
+  minimumNoticeHours: number;
+  latestBookingAt: string | null;
+  latestBookingLabel: string | null;
+  meetsMinimumNotice: boolean;
+}
+
 export interface IBookingRulesCheckBody {
   pickupLocation: [number, number];
   dropOffLocation: [number, number];
@@ -597,11 +669,14 @@ export interface IBulkAssignResult {
 }
 
 export const {
+  useGetBookingByIdQuery,
+  useGetRecentAddressesQuery,
   useBulkAssignDriversMutation,
   useGetAllBookingsQuery,
   useGetAllPayersQuery,
   useCalculateBookingPriceMutation,
   useCheckBookingRulesMutation,
+  useSuggestPickupMutation,
   useManualCreateBookingMutation,
   useUpdateBookingMutation,
   useGetAllAssignedBookingsQuery,

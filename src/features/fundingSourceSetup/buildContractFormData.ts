@@ -183,6 +183,7 @@ export const buildCountyContractBody = ({
       companionCharge: draft.companionCharge,
       advanceBookingHoursInside: draft.advanceBookingHoursInside,
       advanceBookingHoursOutside: draft.advanceBookingHoursOutside,
+      arrivalBufferMinutes: draft.arrivalBufferMinutes,
       tripReasons: draft.tripReasons
         .filter((r) => r.name.trim())
         .map((r) => ({

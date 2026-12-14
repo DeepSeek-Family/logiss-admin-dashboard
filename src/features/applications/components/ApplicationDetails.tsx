@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  MessageSquareText,
   MapPin,
   Phone,
   Mail,
@@ -17,6 +18,25 @@ const APP_STATUS_CFG: Record<string, { label: string; color: string }> = {
   pending: { label: "Pending", color: "text-warning bg-warning/10" },
   approved: { label: "Approved", color: "text-accent bg-accent/10" },
   rejected: { label: "Rejected", color: "text-urgent bg-urgent/10" },
+  info_requested: { label: "Info requested", color: "text-primary bg-primary/10" },
+};
+
+/** Same limit as the server (APPLICATION_NOTE_MAX). */
+const NOTE_MAX = 1000;
+
+type NoteMode = "rejected" | "info_requested";
+
+const NOTE_FORM: Record<NoteMode, { label: string; placeholder: string; confirm: string }> = {
+  rejected: {
+    label: "Reason for rejection (sent to the driver)",
+    placeholder: "e.g. The driver's license has expired.",
+    confirm: "Reject application",
+  },
+  info_requested: {
+    label: "What the driver must add or fix (sent to the driver)",
+    placeholder: "e.g. Please upload a clear photo of the back of your license.",
+    confirm: "Send request",
+  },
 };
 
 const Field = ({ label, value }: { label: string; value?: string | number | boolean | null }) => {
@@ -35,7 +55,10 @@ const Field = ({ label, value }: { label: string; value?: string | number | bool
 
 interface ApplicationDetailsProps {
   selectedApp: MappedDriverApplication;
-  onReject?: () => void;
+  /** Called with the reason the driver will see. */
+  onReject?: (reason: string) => Promise<boolean> | boolean | void;
+  /** Called with what the driver must add; the application stays open. */
+  onRequestInfo?: (note: string) => Promise<boolean> | boolean | void;
   onApprove?: () => void;
   actionsDisabled?: boolean;
 }
@@ -43,14 +66,35 @@ interface ApplicationDetailsProps {
 export const ApplicationDetails = ({
   selectedApp,
   onReject,
+  onRequestInfo,
   onApprove,
   actionsDisabled = false,
 }: ApplicationDetailsProps) => {
   const appStatus = selectedApp.status || "pending";
   const isApproved = appStatus === "approved";
   const isRejected = appStatus === "rejected";
+  const isInfoRequested = appStatus === "info_requested";
   const isFrozen = isApproved || isRejected;
   const [viewUrl, setViewUrl] = useState<string | null>(null);
+  const [noteMode, setNoteMode] = useState<NoteMode | null>(null);
+  const [noteText, setNoteText] = useState("");
+
+  // Another applicant selected: drop a half-written note.
+  useEffect(() => {
+    setNoteMode(null);
+    setNoteText("");
+  }, [selectedApp.id]);
+
+  const submitNote = async () => {
+    const text = noteText.trim();
+    if (!noteMode || !text) return;
+    const handler = noteMode === "rejected" ? onReject : onRequestInfo;
+    const ok = await handler?.(text);
+    if (ok !== false) {
+      setNoteMode(null);
+      setNoteText("");
+    }
+  };
 
   const sc = APP_STATUS_CFG[appStatus] || APP_STATUS_CFG.pending;
 
@@ -137,7 +181,29 @@ export const ApplicationDetails = ({
           {isRejected && (
             <div className="mx-6 mt-4 flex items-center gap-2.5 px-4 py-3 bg-urgent/6 border border-urgent/20 rounded-xl">
               <XCircle size={15} className="text-urgent shrink-0" />
-              <p className="text-xs font-semibold text-urgent">Application rejected</p>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-urgent">Application rejected</p>
+                {selectedApp.rejectionReason && (
+                  <p className="mt-0.5 text-xs text-ink-3 break-words">
+                    Reason: {selectedApp.rejectionReason}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {isInfoRequested && (
+            <div className="mx-6 mt-4 flex items-start gap-2.5 px-4 py-3 bg-primary/5 border border-primary/20 rounded-xl">
+              <MessageSquareText size={15} className="text-primary shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-primary">
+                  Waiting for the driver to add information
+                </p>
+                {selectedApp.infoRequestNote && (
+                  <p className="mt-0.5 text-xs text-ink-3 break-words">
+                    Requested: {selectedApp.infoRequestNote}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -218,16 +284,71 @@ export const ApplicationDetails = ({
           </div>
         </div>
 
+        {noteMode && !isFrozen && (
+          <div className="px-6 pt-4 pb-1 bg-white border-t border-line-2">
+            <label
+              htmlFor="application-note"
+              className="mb-1.5 block text-xs font-semibold text-ink-3"
+            >
+              {NOTE_FORM[noteMode].label}
+            </label>
+            <textarea
+              id="application-note"
+              autoFocus
+              rows={3}
+              maxLength={NOTE_MAX}
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              placeholder={NOTE_FORM[noteMode].placeholder}
+              className="w-full resize-none rounded-lg border border-line-2 px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+            />
+            <p className="mt-1 text-right text-xs text-ink-4 tabular-nums">
+              {noteText.length}/{NOTE_MAX}
+            </p>
+          </div>
+        )}
+
         <div className="px-6 py-3 bg-white border-t border-line-2 flex items-center gap-3">
-          {!isFrozen ? (
+          {noteMode && !isFrozen ? (
             <>
               <button
                 type="button"
-                onClick={onReject}
+                onClick={() => {
+                  setNoteMode(null);
+                  setNoteText("");
+                }}
+                disabled={actionsDisabled}
+                className="text-sm font-semibold text-ink-3 hover:text-ink transition-colors disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <div className="flex-1" />
+              <Button
+                variant={noteMode === "rejected" ? "danger" : "primary"}
+                className="h-9 text-sm"
+                onClick={() => void submitNote()}
+                disabled={actionsDisabled || !noteText.trim()}
+              >
+                {NOTE_FORM[noteMode].confirm}
+              </Button>
+            </>
+          ) : !isFrozen ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setNoteMode("rejected")}
                 disabled={actionsDisabled}
                 className="flex items-center gap-1.5 text-sm font-semibold text-urgent hover:opacity-75 transition-opacity disabled:opacity-40"
               >
                 <XCircle size={16} /> Reject
+              </button>
+              <button
+                type="button"
+                onClick={() => setNoteMode("info_requested")}
+                disabled={actionsDisabled}
+                className="flex items-center gap-1.5 text-sm font-semibold text-primary hover:opacity-75 transition-opacity disabled:opacity-40"
+              >
+                <MessageSquareText size={16} /> Request info
               </button>
               <div className="flex-1" />
               <Button

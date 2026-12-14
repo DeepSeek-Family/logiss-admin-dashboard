@@ -175,6 +175,11 @@ export const mapCountyToDraft = (county: ICounty): FundingSourceDraft => {
     companionCharge: Number(program?.companionCharge) || 0,
     advanceBookingHoursInside: Number(program?.advanceBookingHoursInside) || 0,
     advanceBookingHoursOutside: Number(program?.advanceBookingHoursOutside) || 0,
+    // Missing on older funding sources → the server's default (5 min).
+    arrivalBufferMinutes:
+      program?.arrivalBufferMinutes == null || !Number.isFinite(Number(program.arrivalBufferMinutes))
+        ? 5
+        : Number(program.arrivalBufferMinutes),
     tripReasons: mapTripReasons(county),
     geofences: mapGeofenceEntries(county),
     geofenceFiles: [],

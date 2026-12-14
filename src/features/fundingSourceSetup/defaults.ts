@@ -14,7 +14,7 @@ export const newPricingRule =(): PricingRule => ({ id: makeId(), name: "", billi
 export const emptyFundingSourceDraft: FundingSourceDraft = {
   name: "", organizationType: "county", programName: "", effectiveFrom: "", effectiveUntil: "", description: "", isActive: true, isFullyCovered: false,
   authorizationRequired: true, monthlyTripLimit: 0, dailyTripLimit: 0, overrideAllowed: false, riderEligibilityNotes: "", extraStopsAllowed: false, companionsAllowed: false,
-  maximumCompanions: 0, companionCharge: 0, advanceBookingHoursInside: 0, advanceBookingHoursOutside: 0,tripReasons: [newTripReason()], geofences: [], geofenceFiles: [], mileageRounding: "none", mileagePrecision: 0, mileageRoundingRules: [newRoundingRule("none")], billingMileageSource: "calculated_route",
+  maximumCompanions: 0, companionCharge: 0, advanceBookingHoursInside: 0, advanceBookingHoursOutside: 0, arrivalBufferMinutes: 5,tripReasons: [newTripReason()], geofences: [], geofenceFiles: [], mileageRounding: "none", mileagePrecision: 0, mileageRoundingRules: [newRoundingRule("none")], billingMileageSource: "calculated_route",
   spaceTypes: [newSpaceType()], pricingRules: [newPricingRule()], insideCopay: 0, outsideCopay: 0, authorizeAtBooking: true, captureOnCompletion: true,
   freeCancellationHours: 2, lateCancellationPassengerCharge: 0, lateCancellationFundingCharge: 0, noShowPassengerCharge: 0, noShowFundingCharge: 0,
   reportName: "", reportFields: ["Passenger Name", "Authorization ID", "Trip ID", "Pickup", "Drop-off", "Mileage", "Inside/Outside", "Funding Source Charge"], complaintSlaHours: 72, incidentSlaHours: 24,

@@ -678,6 +678,17 @@ const FundingSourceSetupPage = () => {
         <p className="text-xs text-ink-4 md:col-span-2">
           How many hours before pickup a trip must be booked. 0 = no limit.
         </p>
+        <NumberField
+          label="Arrival buffer (minutes)"
+          value={draft.arrivalBufferMinutes}
+          onChange={(v) =>
+            set("arrivalBufferMinutes", Math.min(240, Math.max(0, Math.round(v || 0))))
+          }
+        />
+        <p className="text-xs text-ink-4 md:col-span-2">
+          Minutes the passenger should arrive before the appointment. Suggested pickup =
+          appointment time − driving time (with traffic) − this buffer.
+        </p>
       </div>
       <div className="flex items-center justify-between">
         <div>

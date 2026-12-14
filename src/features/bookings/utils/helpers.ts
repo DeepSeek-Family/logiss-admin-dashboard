@@ -79,7 +79,13 @@ export const parseTimeInputToMinutes = (value?: string): number | null => {
   return h * 60 + min;
 };
 
-export const MIN_PICKUP_BEFORE_APPOINTMENT_MIN = 30;
+/** 810 → "1:30 PM". */
+const to12h = (minutes: number) => {
+  const h = Math.floor(minutes / 60) % 24;
+  const m = minutes % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+};
+
 /** Soft cap — warn if pickup is unusually early. */
 export const MAX_PICKUP_BEFORE_APPOINTMENT_MIN = 240;
 export const MIN_RETURN_AFTER_APPOINTMENT_MIN = 30;
@@ -96,6 +102,8 @@ export function validateServiceScheduleTimes(input: {
   returnPickup?: string;
   tripType?: string;
   isWillCall?: boolean;
+  /** Suggested pickup ("HH:mm") from driving time + arrival buffer, if known. */
+  suggestedPickup?: string;
 }): ScheduleTimeValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -114,11 +122,14 @@ export function validateServiceScheduleTimes(input: {
 
   if (pickupMin != null && apptMin != null) {
     pickupLeadMinutes = apptMin - pickupMin;
+    // The gap is no longer a fixed 30 min: it is driving time + the funding
+    // source's arrival buffer (suggested pickup). Only "before" is a hard rule.
+    const suggestedMin = parseTimeInputToMinutes(input.suggestedPickup);
     if (pickupLeadMinutes <= 0) {
       errors.push("Pickup time cannot be at or after appointment time.");
-    } else if (pickupLeadMinutes < MIN_PICKUP_BEFORE_APPOINTMENT_MIN) {
-      errors.push(
-        `Pickup must be at least ${MIN_PICKUP_BEFORE_APPOINTMENT_MIN} minutes before appointment (currently ${pickupLeadMinutes} min).`,
+    } else if (suggestedMin != null && pickupMin > suggestedMin) {
+      warnings.push(
+        `Pickup is later than the suggested ${to12h(suggestedMin)} — the passenger may arrive late.`,
       );
     } else if (pickupLeadMinutes > MAX_PICKUP_BEFORE_APPOINTMENT_MIN) {
       warnings.push(

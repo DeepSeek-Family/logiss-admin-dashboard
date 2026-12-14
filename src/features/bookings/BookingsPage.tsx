@@ -32,6 +32,7 @@ import {
   useGetAllBookingsQuery,
   useGetAllAssignedBookingsQuery,
   useUpdateBookingMutation,
+  useGetBookingByIdQuery,
 } from "@/redux/api/bookingApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { mapApiDriver } from "@/features/drivers/utils/helpers";
@@ -312,6 +313,33 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const isError = activeTab === "pending" ? pendingError : assignedError;
 
   const editTrip = editTripId ? bookingsList.find((t: any) => t?.id === editTripId) : null;
+
+  // ?bookingId=… (from a notification): open that trip even when it is not
+  // on the current tab / page.
+  const linkedBookingId = searchParams.get("bookingId");
+  const {
+    data: linkedBookingResponse,
+    isError: linkedBookingError,
+  } = useGetBookingByIdQuery(linkedBookingId ?? "", { skip: !linkedBookingId });
+  const linkedTrip = useMemo(
+    () =>
+      linkedBookingId && linkedBookingResponse?.data
+        ? mapApiBooking(linkedBookingResponse.data)
+        : null,
+    [linkedBookingId, linkedBookingResponse],
+  );
+  const closeLinkedTrip = () =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("bookingId");
+      return next;
+    });
+  useEffect(() => {
+    if (!linkedBookingError) return;
+    toast.error("That booking could not be opened. It may have been removed.");
+    closeLinkedTrip();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedBookingError]);
 
   const mergedDrivers = useMemo(() => {
     const merged = [...apiDrivers];
@@ -770,6 +798,16 @@ const Bookings = ({ role }: { role?: string | null }) => {
           setDriverSearch={setDriverSearch}
           driversSearching={searchingDrivers}
           onEditDetails={(id) => setEditTripId(id)}
+        />
+      )}
+
+      {linkedTrip && !editTrip && (
+        <TripDetailsModal
+          key={`linked-${linkedTrip.id}`}
+          trip={linkedTrip}
+          drivers={mergedDrivers}
+          onClose={closeLinkedTrip}
+          onUpdate={handleUpdateBooking}
         />
       )}
 

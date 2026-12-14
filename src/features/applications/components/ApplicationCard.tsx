@@ -6,6 +6,7 @@ const STATUS_CFG: Record<string, { label: string; cls: string }> = {
   pending: { label: "Pending", cls: "text-warning bg-warning/10" },
   approved: { label: "Approved", cls: "text-accent bg-accent/10" },
   rejected: { label: "Rejected", cls: "text-urgent bg-urgent/10" },
+  info_requested: { label: "Info requested", cls: "text-primary bg-primary/10" },
 };
 
 interface ApplicationCardProps {
