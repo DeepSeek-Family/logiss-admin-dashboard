@@ -40,11 +40,11 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 6001,
       // Vite blocks unknown Host headers; allow the dev-tunnel and production domains.
-      allowedHosts: [".devtunnels.ms", "dashboard.logissllc.com", "admin.logissllc.com"],
+      allowedHosts: [".devtunnels.ms", "dashboard.logissllc.com"],
     },
     preview: {
       port: 6001,
-      allowedHosts: ["dashboard.logissllc.com", "admin.logissllc.com"],
+      allowedHosts: ["dashboard.logissllc.com"],
     },
   };
 });
