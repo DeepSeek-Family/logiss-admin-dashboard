@@ -181,6 +181,8 @@ export const mapCountyToDraft = (county: ICounty): FundingSourceDraft => {
       program?.arrivalBufferMinutes == null || !Number.isFinite(Number(program.arrivalBufferMinutes))
         ? 5
         : Number(program.arrivalBufferMinutes),
+    // Missing → the server's default (400 m).
+    gpsArrivalToleranceMeters: Number(program?.gpsArrivalToleranceMeters) || 400,
     tripReasons: mapTripReasons(county),
     geofences: mapGeofenceEntries(county),
     geofenceFiles: [],

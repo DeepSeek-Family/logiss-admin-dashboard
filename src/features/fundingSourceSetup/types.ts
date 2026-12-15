@@ -118,6 +118,8 @@ export interface FundingSourceDraft {
   advanceBookingHoursOutside: number;
   /** Minutes the passenger should arrive before the appointment (pickup suggestion). */
   arrivalBufferMinutes: number;
+  /** Meters the driver's GPS may be from pickup / drop-off for Arrived / Drop off. */
+  gpsArrivalToleranceMeters: number;
   tripReasons: TripReasonRule[];
   geofences: GeofenceEntry[];
   geofenceFiles: GeofenceFileChip[];

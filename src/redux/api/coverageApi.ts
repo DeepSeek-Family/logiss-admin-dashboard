@@ -132,6 +132,7 @@ export interface ICounty {
     advanceBookingHoursInside?: number;
     advanceBookingHoursOutside?: number;
     arrivalBufferMinutes?: number;
+    gpsArrivalToleranceMeters?: number;
     tripReasons?: Array<{
       name?: string;
       inside?: string;

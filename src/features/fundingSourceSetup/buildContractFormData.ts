@@ -185,6 +185,7 @@ export const buildCountyContractBody = ({
       advanceBookingHoursInside: draft.advanceBookingHoursInside,
       advanceBookingHoursOutside: draft.advanceBookingHoursOutside,
       arrivalBufferMinutes: draft.arrivalBufferMinutes,
+      gpsArrivalToleranceMeters: draft.gpsArrivalToleranceMeters,
       tripReasons: draft.tripReasons
         .filter((r) => r.name.trim())
         .map((r) => ({

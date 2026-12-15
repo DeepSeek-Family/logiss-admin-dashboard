@@ -719,6 +719,17 @@ const FundingSourceSetupPage = () => {
           Minutes the passenger should arrive before the appointment. Suggested pickup =
           appointment time − driving time (with traffic) − this buffer.
         </p>
+        <NumberField
+          label="Driver GPS tolerance (meters)"
+          value={draft.gpsArrivalToleranceMeters}
+          onChange={(v) =>
+            set("gpsArrivalToleranceMeters", Math.min(5000, Math.max(50, Math.round(v || 0))))
+          }
+        />
+        <p className="text-xs text-ink-4 md:col-span-2">
+          How close the driver's live GPS must be to the pickup / drop-off to mark Arrived / Drop
+          off. Without live GPS the step is allowed and flagged for review in the trip's audit trail.
+        </p>
       </div>
       <div className="flex items-center justify-between">
         <div>
