@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, BadgeCheck, Loader2, UserPlus, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, GoogleAddressInput, UsDateInput } from "@/shared/components/ui";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { useCreateRiderMutation, type IRider } from "@/redux/api/ridersApi";
+import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 import { getUserFacingApiError } from "@/utils/apiError";
 import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
 import { PhoneInput } from "@/shared/components/ui";
@@ -48,8 +49,23 @@ export const CreateRiderModal = ({
   onClose,
   onCreated,
   initialName,
-  countyOptions,
+  countyOptions: countyOptionsProp,
 }: CreateRiderModalProps) => {
+  // Opened from Riders / Quick actions there is no list passed in: load it
+  // here, so the rider is always saved with a funding source (QA-01: without
+  // it the Authorization ID could not be matched and approved IDs failed).
+  const { data: countyNamesResponse } = useGetCountyNamesQuery(undefined, {
+    skip: Boolean(countyOptionsProp?.length),
+  });
+  const countyOptions = useMemo(
+    () =>
+      countyOptionsProp?.length
+        ? countyOptionsProp
+        : (countyNamesResponse?.data || []).filter(
+            (c) => c.isActive !== false && /^[a-f\d]{24}$/i.test(String(c._id)),
+          ),
+    [countyOptionsProp, countyNamesResponse],
+  );
   const askCounty = Boolean(countyOptions?.length);
   const [countyId, setCountyId] = useState("");
   const [createRider, { isLoading }] = useCreateRiderMutation();

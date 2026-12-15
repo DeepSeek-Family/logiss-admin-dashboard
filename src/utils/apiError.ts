@@ -32,15 +32,23 @@ export const getUserFacingApiError = (error: unknown): string => {
     return "The server returned an unexpected response. Please try again.";
   }
 
+  const payload = "data" in queryError ? (queryError.data as ApiErrorPayload | undefined) : undefined;
+  const message = payload?.message;
+
   if (typeof queryError.status === "number") {
-    if (STATUS_MESSAGES[queryError.status]) return STATUS_MESSAGES[queryError.status];
     if (queryError.status >= 500) {
       return "The service is temporarily unavailable. Please try again later.";
     }
+    // A 4xx message is written for the user ("Authorization ID … is suspended",
+    // "Email already in use"): show it instead of a generic line, so staff can
+    // see why the request was refused. 401 keeps the sign-in message.
+    const serverText = typeof message === "string" ? message.trim() : "";
+    if (queryError.status !== 401 && serverText && serverText.length <= 300 && !/\bat \S+:\d+/.test(serverText)) {
+      return serverText;
+    }
+    if (STATUS_MESSAGES[queryError.status]) return STATUS_MESSAGES[queryError.status];
   }
 
-  const payload = "data" in queryError ? (queryError.data as ApiErrorPayload | undefined) : undefined;
-  const message = payload?.message;
   return typeof message === "string" && message.length <= 160
     ? message
     : "Something went wrong. Please try again.";
