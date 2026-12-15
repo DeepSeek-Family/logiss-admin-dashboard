@@ -1,3 +1,5 @@
+import { env, getAuthToken } from "@/config/env";
+
 export type LatLngPoint = { lat: number; lng: number };
 
 export type DrivingRouteDetails = {
@@ -6,7 +8,7 @@ export type DrivingRouteDetails = {
   durationSeconds: number | null;
   staticDurationSeconds: number | null;
   trafficAware: boolean;
-  source: "google" | "osrm" | "fallback";
+  source: "google" | "server" | "osrm" | "fallback";
 };
 
 type GoogleMapsNs = {
@@ -130,6 +132,40 @@ async function computeRouteViaMapsJs(
   };
 }
 
+/**
+ * Road line from our server (its Google key has the Routes API). Used when the
+ * browser key does not allow Routes; before, the map then fell to the free
+ * OSRM server and, when that was busy, to a straight line.
+ */
+async function routeLineViaServer(points: LatLngPoint[]): Promise<LatLngPoint[] | null> {
+  const token = getAuthToken();
+  if (!token || points.length < 2 || points.length > 5) return null;
+  const clean = token.startsWith("Bearer ") ? token.slice(7) : token;
+  const response = await fetch(`${env.apiBaseUrl}/booking/route-line`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${clean}` },
+    body: JSON.stringify({ points: points.map((p) => [p.lng, p.lat]) }),
+  });
+  if (!response.ok) return null;
+  const body = await response.json();
+  const line = body?.data;
+  if (!Array.isArray(line) || line.length < 2) return null;
+  const path = line
+    .map((pair: unknown) => {
+      const [lng, lat] = pair as [number, number];
+      return { lat: Number(lat), lng: Number(lng) };
+    })
+    .filter((p: LatLngPoint) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  return path.length >= 2 ? path : null;
+}
+
+/** Length of a path in metres. */
+function pathMeters(path: LatLngPoint[]): number {
+  let total = 0;
+  for (let i = 1; i < path.length; i += 1) total += metersBetween(path[i - 1], path[i]);
+  return total;
+}
+
 async function computeRouteViaOsrm(points: LatLngPoint[]): Promise<DrivingRouteDetails | null> {
   const coords = points.map((p) => `${p.lng},${p.lat}`).join(";");
   const response = await fetch(
@@ -168,7 +204,24 @@ async function computeDrivingRouteDetails(
       if (mapsRoute) return mapsRoute;
     } catch (err) {
       if (isRoutesPermissionDenied(err)) googleRoutesBlocked = true;
+      console.warn("[Maps] Google route (browser key) failed", formatRoutesError(err));
     }
+  }
+
+  try {
+    const serverPath = await routeLineViaServer(waypointPoints);
+    if (serverPath) {
+      return {
+        path: serverPath,
+        distanceMeters: pathMeters(serverPath),
+        durationSeconds: null,
+        staticDurationSeconds: null,
+        trafficAware: false,
+        source: "server",
+      };
+    }
+  } catch (err) {
+    console.warn("[Maps] Server route line failed", err);
   }
 
   try {
@@ -266,7 +319,7 @@ export type DrivingRouteOption = {
   distanceMeters: number;
   durationSeconds: number | null;
   description: string;
-  source: "google" | "osrm";
+  source: "google" | "server" | "osrm";
 };
 
 const METERS_PER_MILE = 1609.344;
@@ -376,6 +429,24 @@ export async function getDrivingRouteAlternatives(
     } catch (err) {
       if (isRoutesPermissionDenied(err)) googleRoutesBlocked = true;
       console.warn("[Maps] Route alternatives failed", formatRoutesError(err));
+    }
+  }
+  if (!options.length) {
+    try {
+      const serverPath = await routeLineViaServer(points);
+      if (serverPath) {
+        options = [
+          {
+            path: serverPath,
+            distanceMeters: pathMeters(serverPath),
+            durationSeconds: null,
+            description: "Route 1",
+            source: "server",
+          },
+        ];
+      }
+    } catch (err) {
+      console.warn("[Maps] Server route line failed", err);
     }
   }
   if (!options.length) {
