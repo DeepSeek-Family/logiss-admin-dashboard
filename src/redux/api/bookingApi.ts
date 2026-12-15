@@ -292,6 +292,8 @@ export interface IGetBookingsQueryParams {
   sort?: string;
   /** When true, only bookings without a driver (`/booking/approved?unassign=true`). */
   unassign?: boolean;
+  /** "pending": only Will Call returns dispatch has not scheduled yet. */
+  willCall?: "pending";
   [key: string]: any;
 }
 
@@ -338,6 +340,8 @@ const buildQueryParams = (params?: IGetBookingsQueryParams | void) => {
     if (params.sort) queryParams.sort = params.sort;
     if (params.unassign === true) queryParams.unassign = "true";
     else if (params.unassign === false) queryParams.unassign = "false";
+    // QA-10 "Will Call pending" filter (was dropped here, so the list showed every trip).
+    if (params.willCall) queryParams.willCall = params.willCall;
   }
   return queryParams;
 };

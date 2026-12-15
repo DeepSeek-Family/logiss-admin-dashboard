@@ -45,7 +45,10 @@ import {
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 import { ServiceDateFilter } from "./ServiceDateFilter";
-import { DriverAssignSelect } from "@/features/bookings/components/DriverAssignSelect";
+import {
+  DriverAssignSelect,
+  WILL_CALL_BEFORE_DRIVER_TOOLTIP,
+} from "@/features/bookings/components/DriverAssignSelect";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 
 // Values are the trip's status as mapped from the server (pending shows as
@@ -544,6 +547,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       allTrips={trips}
                       allowUnassign
                       placeholder="Unassigned"
+                      disabled={Boolean((trip as { awaitingWillCall?: boolean }).awaitingWillCall)}
+                      disabledTitle={WILL_CALL_BEFORE_DRIVER_TOOLTIP}
                       onAssign={(driverId) =>
                         updateTrip(
                           trip.id,

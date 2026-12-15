@@ -12,6 +12,8 @@ import {
 import { suggestDrivers } from "../utils/suggestDriver";
 
 const APPROVE_BEFORE_DRIVER_TOOLTIP = "Please approve this booking first";
+export const WILL_CALL_BEFORE_DRIVER_TOOLTIP =
+  "Will Call return: set its pickup time to activate it, then assign a driver";
 const MENU_WIDTH = 280;
 const MENU_MAX_HEIGHT = 320;
 

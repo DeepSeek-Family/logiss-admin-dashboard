@@ -22,7 +22,7 @@ import {
 import { Avatar, GoogleMapsRouteButton, Pagination, SearchInput } from "@/shared/components/ui";
 import { formatUsDate, formatTripId } from "@/utils/helpers";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
-import { DriverAssignSelect } from "./DriverAssignSelect";
+import { DriverAssignSelect, WILL_CALL_BEFORE_DRIVER_TOOLTIP } from "./DriverAssignSelect";
 import { isRoundTrip, resolveMediaUrl, type DriverAssignmentFilter } from "../utils/helpers";
 import {
   BookingZoneCell,
@@ -345,7 +345,10 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                   placeholder="Search driver…"
                   onAssign={(driverId) => {
                     if (!driverId) return;
-                    selectedTrips.forEach((id) => updateTrip(id, { driverId, status: "assigned" }));
+                    // A Will Call return gets a driver only after dispatch activates it.
+                    selectedTrips
+                      .filter((id) => !trips.find((t: any) => String(t.id) === String(id))?.awaitingWillCall)
+                      .forEach((id) => updateTrip(id, { driverId, status: "assigned" }));
                     setSelectedTrips([]);
                   }}
                   className="bg-white border border-line rounded-lg py-1.5 px-2.5 text-xs font-medium text-ink outline-none focus:ring-2 focus:ring-primary/15 min-w-[180px]"
@@ -684,8 +687,12 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                           trip={booking}
                           drivers={drivers}
                           allTrips={trips}
-                          disabled={activeTab === "pending"}
-                          disabledTitle={APPROVE_BEFORE_DRIVER_TOOLTIP}
+                          disabled={activeTab === "pending" || Boolean(booking.awaitingWillCall)}
+                          disabledTitle={
+                            booking.awaitingWillCall
+                              ? WILL_CALL_BEFORE_DRIVER_TOOLTIP
+                              : APPROVE_BEFORE_DRIVER_TOOLTIP
+                          }
                           onAssign={(driverId) =>
                             updateTrip(
                               booking.id,
