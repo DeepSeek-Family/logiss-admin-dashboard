@@ -97,6 +97,8 @@ export interface FundingSourceDraft {
   programName: string;
   effectiveFrom: string;
   effectiveUntil: string;
+  /** IANA time zone the program operates in ("" = server default). */
+  timezone: string;
   description: string;
   isActive: boolean;
   /** 100% free: riders under this source pay no co-pay. Stored on the Funding Source. */
@@ -114,6 +116,10 @@ export interface FundingSourceDraft {
   /** Hours before pickup a booking must be made (0 = no limit). */
   advanceBookingHoursInside: number;
   advanceBookingHoursOutside: number;
+  /** Minutes the passenger should arrive before the appointment (pickup suggestion). */
+  arrivalBufferMinutes: number;
+  /** Meters the driver's GPS may be from pickup / drop-off for Arrived / Drop off. */
+  gpsArrivalToleranceMeters: number;
   tripReasons: TripReasonRule[];
   geofences: GeofenceEntry[];
   geofenceFiles: GeofenceFileChip[];

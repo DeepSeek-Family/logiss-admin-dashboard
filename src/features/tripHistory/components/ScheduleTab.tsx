@@ -16,7 +16,7 @@ import {
   Loader2,
   List,
 } from "lucide-react";
-import { Card, Avatar, Badge } from "@/shared/components/ui";
+import { Card, Avatar, Badge, UsDateInput } from "@/shared/components/ui";
 import { formatTime } from "@/utils/helpers";
 import {
   assignFilterToUnassignQuery,
@@ -328,25 +328,17 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
             )}
           </div>
 
-          <input
-            type="date"
+          <UsDateInput
             value={formatLocalDateKey(selectedDate)}
-            onChange={(e) => {
-              if (e.target.value) {
-                const [y, m, d] = e.target.value.split("-").map(Number);
+            onChange={(v) => {
+              if (v) {
+                const [y, m, d] = v.split("-").map(Number);
                 initialized.current = true;
                 setSelectedDate(new Date(y, m - 1, d));
               }
             }}
-            onClick={(e) => {
-              try {
-                e.currentTarget.showPicker();
-              } catch {
-                /* noop */
-              }
-            }}
             className="bg-white border border-line-2 hover:border-primary/40 rounded-xl py-2 px-3 text-xs font-medium text-ink focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none h-9 cursor-pointer transition-colors"
-            title="Jump to date"
+            aria-label="Jump to date"
           />
 
           {isLoading && (

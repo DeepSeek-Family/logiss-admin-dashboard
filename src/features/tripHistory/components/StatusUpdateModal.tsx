@@ -1,5 +1,6 @@
 import { X, Truck, Users, Wrench, Coffee } from "lucide-react";
 import { Card, Button } from "@/shared/components/ui";
+import { formatUsDate } from "@/utils/helpers";
 
 export const StatusUpdateModal = ({
   item,
@@ -33,7 +34,7 @@ export const StatusUpdateModal = ({
             </div>
             <div>
               <p className="font-medium text-sm text-ink">{item.name || item.plate}</p>
-              <p className="text-xs text-ink-4 mt-0.5">{date.toDateString()}</p>
+              <p className="text-xs text-ink-4 mt-0.5">{formatUsDate(date)}</p>
             </div>
           </div>
 

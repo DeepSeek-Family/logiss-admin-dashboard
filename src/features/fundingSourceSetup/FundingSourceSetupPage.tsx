@@ -16,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Badge, Button, Card, NumberInput } from "@/shared/components/ui";
+import { Badge, Button, Card, NumberInput, UsDateInput } from "@/shared/components/ui";
 import { ROUTES } from "@/constants/routes";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import {
@@ -51,6 +51,8 @@ import {
 } from "./defaults";
 import { GeofenceUploadField, mergeGeoJsonFiles } from "./GeofenceUploadField";
 import { CreateMobilityModal } from "./CreateMobilityModal";
+import { RiderEligibilityPanel } from "./RiderEligibilityPanel";
+import { BUSINESS_TIME_ZONE, US_TIME_ZONES } from "@/features/bookings/utils/businessTime";
 import {
   extractExistingGeofences,
   mapCountyToDraft,
@@ -568,22 +570,41 @@ const FundingSourceSetupPage = () => {
       </label>
       <label className="block text-sm font-medium">
         Effective from *
-        <input
+        <UsDateInput
           className={input}
-          type="date"
           value={draft.effectiveFrom}
-          onChange={(e) => set("effectiveFrom", e.target.value)}
+          onChange={(v) => set("effectiveFrom", v)}
         />
         {errors.effectiveFrom && <p className="mt-1 text-xs text-urgent">{errors.effectiveFrom}</p>}
       </label>
       <label className="block text-sm font-medium">
         Effective until
-        <input
+        <UsDateInput
           className={input}
-          type="date"
           value={draft.effectiveUntil}
-          onChange={(e) => set("effectiveUntil", e.target.value)}
+          onChange={(v) => set("effectiveUntil", v)}
         />
+      </label>
+      <label className="block text-sm font-medium">
+        Time zone
+        <select
+          className={input}
+          value={draft.timezone}
+          onChange={(e) => set("timezone", e.target.value)}
+        >
+          <option value="">Default ({BUSINESS_TIME_ZONE})</option>
+          {US_TIME_ZONES.map((z) => (
+            <option key={z.id} value={z.id}>
+              {z.label}
+            </option>
+          ))}
+          {draft.timezone && !US_TIME_ZONES.some((z) => z.id === draft.timezone) ? (
+            <option value={draft.timezone}>{draft.timezone}</option>
+          ) : null}
+        </select>
+        <span className="mt-1 block text-xs font-normal text-ink-4">
+          Booking times, minimum notice and pickup suggestions use this time zone.
+        </span>
       </label>
       <label className="block text-sm font-medium md:col-span-2">
         Description
@@ -608,7 +629,7 @@ const FundingSourceSetupPage = () => {
         on={draft.authorizationRequired}
         setOn={(v) => set("authorizationRequired", v)}
         label="Authorization ID required"
-        note="Block bookings for riders who have no authorization ID."
+        note="Riders must be on this Funding Source's approved passenger list (active ID, matching name and date of birth) to register and book funded trips."
       />
       <NumberField
         label="Monthly trip limit (0 = unlimited)"
@@ -634,6 +655,13 @@ const FundingSourceSetupPage = () => {
           onChange={(e) => set("riderEligibilityNotes", e.target.value)}
         />
       </label>
+      {isEdit && editId ? (
+        <RiderEligibilityPanel countyId={editId} />
+      ) : (
+        <p className="rounded-xl bg-bg px-4 py-3 text-sm text-ink-4">
+          Save this Funding Source first, then open it again to upload the approved passenger list.
+        </p>
+      )}
     </div>
   );
   const programRules = (
@@ -677,6 +705,28 @@ const FundingSourceSetupPage = () => {
         />
         <p className="text-xs text-ink-4 md:col-span-2">
           How many hours before pickup a trip must be booked. 0 = no limit.
+        </p>
+        <NumberField
+          label="Arrival buffer (minutes)"
+          value={draft.arrivalBufferMinutes}
+          onChange={(v) =>
+            set("arrivalBufferMinutes", Math.min(240, Math.max(0, Math.round(v || 0))))
+          }
+        />
+        <p className="text-xs text-ink-4 md:col-span-2">
+          Minutes the passenger should arrive before the appointment. Suggested pickup =
+          appointment time − driving time (with traffic) − this buffer.
+        </p>
+        <NumberField
+          label="Driver GPS tolerance (meters)"
+          value={draft.gpsArrivalToleranceMeters}
+          onChange={(v) =>
+            set("gpsArrivalToleranceMeters", Math.min(5000, Math.max(50, Math.round(v || 0))))
+          }
+        />
+        <p className="text-xs text-ink-4 md:col-span-2">
+          How close the driver's live GPS must be to the pickup / drop-off to mark Arrived / Drop
+          off. Without live GPS the step is allowed and flagged for review in the trip's audit trail.
         </p>
       </div>
       <div className="flex items-center justify-between">

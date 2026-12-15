@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import { useEffect, useRef, useState } from "react";
 
 import { useSearchParams } from "react-router-dom";
@@ -252,7 +253,7 @@ const CMS = ({ role }: { role?: string | null }) => {
                       {page.label}
                     </p>
                     <p className="text-xs font-normal text-ink-4 mt-0.5">
-                      Updated {page.lastUpdate}
+                      Updated {formatUsDate(page.lastUpdate)}
                     </p>
                   </div>
                 </div>

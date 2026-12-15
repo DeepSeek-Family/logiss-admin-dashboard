@@ -48,14 +48,19 @@ import {
   useGetAllBookingsQuery,
   useCalculateBookingPriceMutation,
   useCheckBookingRulesMutation,
+  useSuggestPickupMutation,
   useManualCreateBookingMutation,
+  useGetRecentAddressesQuery,
   ICreateBookingPayload,
   ICalculatedBookingPrice,
   ICalculateBookingPriceBody,
   IBookingRulesCheckBody,
+  IPickupSuggestion,
+  IPickupSuggestionBody,
   ISelectedRouteMiles,
 } from "@/redux/api/bookingApi";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
+import { useGetRiderApprovedFundingSourcesQuery } from "@/redux/api/riderEligibilityApi";
 import { useGetRidersQuery } from "@/redux/api/ridersApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { useGetMobilitiesQuery } from "@/redux/api/mobilityApi";
@@ -89,6 +94,9 @@ import { BOOKING_PRICE_PERMISSION } from "@/features/userAccess/permissions";
 import { useAccessScope } from "@/features/userAccess/useAccessScope";
 import { FarePaymentSection } from "./FarePaymentSection";
 import { RouteSelectMap, type RouteSelection } from "./RouteSelectMap";
+import { RecentAddressChips } from "./RecentAddressChips";
+import { addressTextForBooking } from "../utils/recentAddresses";
+import { BUSINESS_TIME_ZONE, businessNow, minutesUntil, timeZoneLabel } from "../utils/businessTime";
 import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
 const inputClass =
@@ -208,6 +216,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     appointmentTime: "",
     requestedPickup: "",
     returnPickup: "",
+    /** Return pickup this many days after the trip (0 same day, 1 next day). */
+    returnDayOffset: 0,
     tripType: "one-way",
     isWillCall: false,
     mobility: "Ambulatory",
@@ -274,6 +284,23 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const riderDropdownRef = useRef<HTMLDivElement>(null);
   const [selectedDriver, setSelectedDriver] = useState<any>(null);
   const [selectedUserId, setSelectedUserId] = useState("");
+  // QA-02: the Funding Sources this passenger is approved under (referral list).
+  const { data: approvedSourcesResponse } = useGetRiderApprovedFundingSourcesQuery(selectedUserId, {
+    skip: !isMongoId(selectedUserId),
+  });
+  const approvedCountyIds = useMemo(
+    () => (isMongoId(selectedUserId) ? (approvedSourcesResponse?.data || []).map((a) => a.countyId) : []),
+    [approvedSourcesResponse, selectedUserId],
+  );
+  // Approved passenger: only their approved Funding Sources can be picked
+  // (the server refuses any other). Otherwise all, and the server decides.
+  const pickableCounties = useMemo(
+    () =>
+      approvedCountyIds.length
+        ? countyOptions.filter((c) => approvedCountyIds.includes(c._id))
+        : countyOptions,
+    [approvedCountyIds, countyOptions],
+  );
   const [riderCounty, setRiderCounty] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -313,6 +340,11 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     const [lng, lat] = toGeoJsonPosition(pair);
     return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
   };
+  // The chosen passenger's recent addresses (chips under pickup / dropoff).
+  const recentForUserId = selectedUserId || form.passengerId.trim();
+  const { data: recentAddresses } = useGetRecentAddressesQuery(recentForUserId, {
+    skip: !isMongoId(recentForUserId),
+  });
   const routePickupPair = tripGps.pickup || toLocationValue(form.pickup);
   const routeDropoffPair = tripGps.dropoff || toLocationValue(form.dropoff);
   const routeStopIdx = form.stops.findIndex((s) => s.trim());
@@ -382,13 +414,36 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     }
   }, [availableMobility, form.mobilityId, form.mobility]);
 
+  // On-screen boundary hint follows the trip's Funding Source, never simply
+  // the first service area in the list (QA-02). No Funding Source yet = the
+  // area is detected from the pickup address below.
   useEffect(() => {
-    if (!availableCounties.length) return;
-    setForm((prev) => {
-      if (prev.county && availableCounties.some((c) => c.name === prev.county)) return prev;
-      return { ...prev, county: availableCounties[0].name };
-    });
-  }, [availableCounties]);
+    if (!availableCounties.length || !quoteCounty?.name) return;
+    const match = availableCounties.find(
+      (c) => c.name.trim().toLowerCase() === quoteCounty.name.trim().toLowerCase(),
+    );
+    if (!match) return;
+    setForm((prev) => (prev.county === match.name ? prev : { ...prev, county: match.name }));
+  }, [availableCounties, quoteCounty?.name]);
+
+  // Approved under exactly one Funding Source and none on the profile: use it.
+  useEffect(() => {
+    if (form.countyId || approvedCountyIds.length !== 1) return;
+    const only = countyOptions.find((c) => c._id === approvedCountyIds[0]);
+    if (!only) return;
+    setForm((prev) =>
+      prev.countyId
+        ? prev
+        : {
+            ...prev,
+            countyId: only._id,
+            county: String(only.name || "").trim(),
+            payerSourceId: only.payersId || "",
+            fundingSource: String(only.name || "").trim(),
+            manualFareOverride: false,
+          },
+    );
+  }, [approvedCountyIds, countyOptions, form.countyId]);
 
   const fundingPolicies = (pricing.fundingPolicies || []).filter((p) => p.active);
   const selectedPolicy =
@@ -931,6 +986,75 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rulesCheckKey]);
 
+  // Pickup is suggested from the appointment (arrival) time: appointment −
+  // driving time with traffic − the funding source's arrival buffer. Filled
+  // in automatically until the dispatcher types their own pickup time.
+  const [suggestPickup] = useSuggestPickupMutation();
+  const [pickupSuggestion, setPickupSuggestion] = useState<
+    (IPickupSuggestion & { key: string }) | null
+  >(null);
+  const [pickupSuggestionError, setPickupSuggestionError] = useState("");
+  const [pickupEditedManually, setPickupEditedManually] = useState(false);
+  const pickupSuggestKey = JSON.stringify([
+    apiCountyId,
+    form.pickup.trim(),
+    form.dropoff.trim(),
+    tripGps.pickup,
+    tripGps.dropoff,
+    form.stops,
+    stopsGps,
+    rulesCheckUserId,
+    quoteServiceDate,
+    form.appointmentTime,
+  ]);
+  useEffect(() => {
+    setPickupSuggestionError("");
+    if (!form.appointmentTime || !quoteServiceDate || !form.pickup.trim() || !form.dropoff.trim()) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      let pickupRaw = tripGps.pickup || toLocationValue(form.pickup);
+      let dropoffRaw = tripGps.dropoff || toLocationValue(form.dropoff);
+      if (!pickupRaw) pickupRaw = await geocodeAddress(form.pickup);
+      if (!dropoffRaw) dropoffRaw = await geocodeAddress(form.dropoff);
+      if (cancelled || !pickupRaw || !dropoffRaw) return;
+      const stopIdx = form.stops.findIndex((st) => st.trim());
+      const stopRaw =
+        stopIdx >= 0 ? stopsGps[stopIdx] || toLocationValue(form.stops[stopIdx].trim()) : undefined;
+      const body: IPickupSuggestionBody = {
+        pickupLocation: toGeoJsonPosition(pickupRaw),
+        dropOffLocation: toGeoJsonPosition(dropoffRaw),
+        serviceDate: quoteServiceDate,
+        appointmentTime: toApiTime(form.appointmentTime),
+      };
+      if (isMongoId(apiCountyId)) body.countyId = apiCountyId;
+      if (stopRaw != null) body.stopAddress = toGeoJsonPosition(stopRaw);
+      if (isMongoId(rulesCheckUserId)) body.userId = rulesCheckUserId;
+      try {
+        const res = await suggestPickup(body).unwrap();
+        if (cancelled) return;
+        setPickupSuggestion({ ...res.data, key: pickupSuggestKey });
+        if (!pickupEditedManually) {
+          setForm((prev) => ({ ...prev, requestedPickup: res.data.pickupTime24 }));
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        setPickupSuggestion(null);
+        setPickupSuggestionError(
+          err?.data?.message || "Could not calculate the pickup time. Please enter it manually.",
+        );
+      }
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickupSuggestKey]);
+  const freshPickupSuggestion =
+    pickupSuggestion?.key === pickupSuggestKey ? pickupSuggestion : null;
+
   const serverRulesFresh = serverRules?.key === rulesCheckKey;
   // Fresh server result wins (it already includes stop/companion/limit checks);
   // until it arrives, show the instant local checks.
@@ -1059,17 +1183,76 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       ? serverRules!.zone === "inside"
       : boundaryEval.isInsideCounty;
 
-  const scheduleTimeValidation = useMemo(
-    () =>
-      validateServiceScheduleTimes({
-        requestedPickup: form.requestedPickup,
-        appointmentTime: form.appointmentTime,
-        returnPickup: form.returnPickup,
-        tripType: form.tripType,
-        isWillCall: form.isWillCall,
-      }),
-    [form.requestedPickup, form.appointmentTime, form.returnPickup, form.tripType, form.isWillCall],
+  // "Now" in the business time zone (Virginia), refreshed every 30 s so a
+  // pickup that runs out while the form is open turns red.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  // Times are wall clock in the trip's Funding Source time zone (per program).
+  const tripTimeZone = selectedCountyMeta?.timezone || BUSINESS_TIME_ZONE;
+  const tripTimeLabel = timeZoneLabel(tripTimeZone);
+  const bizNow = useMemo(
+    () => businessNow(new Date(nowTick), tripTimeZone),
+    [nowTick, tripTimeZone],
   );
+
+  // Earliest selected date + pickup time, compared with business "now".
+  const minutesToPickup = useMemo(() => {
+    if (!form.requestedPickup || selectedDates.length === 0) return null;
+    const values = selectedDates
+      .map((d) => minutesUntil(toYmd(d), form.requestedPickup, bizNow))
+      .filter((v): v is number => v != null);
+    return values.length ? Math.min(...values) : null;
+  }, [form.requestedPickup, selectedDates, bizNow]);
+
+  const noticeHours = freshPickupSuggestion?.minimumNoticeHours ?? 0;
+  const pickupTimeError =
+    minutesToPickup != null && minutesToPickup < 0
+      ? `This pickup time has already passed (${tripTimeLabel} now ${bizNow.label}). Choose a later time or date.`
+      : null;
+  const pickupNoticeWarning =
+    !pickupTimeError &&
+    minutesToPickup != null &&
+    noticeHours > 0 &&
+    minutesToPickup < noticeHours * 60
+      ? `Less than ${noticeHours} h before pickup: this funding source needs ${noticeHours} h notice${
+          freshPickupSuggestion?.latestBookingLabel &&
+          form.requestedPickup === freshPickupSuggestion.pickupTime24
+            ? ` (book by ${freshPickupSuggestion.latestBookingLabel})`
+            : ""
+        }, so saving will be refused unless an admin override is used.`
+      : null;
+
+  const scheduleTimeValidation = useMemo(() => {
+    const base = validateServiceScheduleTimes({
+      requestedPickup: form.requestedPickup,
+      appointmentTime: form.appointmentTime,
+      returnPickup: form.returnPickup,
+      tripType: form.tripType,
+      isWillCall: form.isWillCall,
+      suggestedPickup: freshPickupSuggestion?.pickupTime24,
+      returnDayOffset: form.returnDayOffset,
+      minReturnGapMinutes: selectedCountyMeta?.minReturnGapMinutes,
+    });
+    return {
+      ...base,
+      errors: pickupTimeError ? [pickupTimeError, ...base.errors] : base.errors,
+      warnings: pickupNoticeWarning ? [pickupNoticeWarning, ...base.warnings] : base.warnings,
+    };
+  }, [
+    form.requestedPickup,
+    form.appointmentTime,
+    form.returnPickup,
+    form.tripType,
+    form.isWillCall,
+    form.returnDayOffset,
+    selectedCountyMeta?.minReturnGapMinutes,
+    freshPickupSuggestion?.pickupTime24,
+    pickupTimeError,
+    pickupNoticeWarning,
+  ]);
 
   const scheduleHasErrors = scheduleTimeValidation.errors.length > 0;
 
@@ -1093,6 +1276,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const resetManualDispatchForm = () => {
     const defaultMobility = availableMobility.find((m: any) => isMongoId(m.id));
     const defaultPolicy = fundingPolicies[0];
+    setPickupEditedManually(false);
+    setPickupSuggestion(null);
     setForm({
       firstName: "",
       middleName: "",
@@ -1109,7 +1294,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       program: "",
       source: "",
       authNotes: "",
-      county: availableCounties[0]?.name || "",
+      county: "",
       insideCounty: true,
       pickup: "",
       dropoff: "",
@@ -1117,6 +1302,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       appointmentTime: "",
       requestedPickup: "",
       returnPickup: "",
+      returnDayOffset: 0,
       tripType: "one-way",
       isWillCall: false,
       mobility: defaultMobility?.name || "Ambulatory",
@@ -1260,6 +1446,13 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (driverId) payload.driverId = driverId;
       if (isMongoId(payerSource)) payload.payerSource = payerSource;
       if (stopAddress != null) payload.stopAddress = toGeoJsonPosition(stopAddress);
+      // Address text: shown on the trip and kept in the passenger's recent list.
+      const pickupText = addressTextForBooking(form.pickup);
+      const dropoffText = addressTextForBooking(form.dropoff);
+      const stopText = stopAddress != null ? addressTextForBooking(stopValue) : undefined;
+      if (pickupText) payload.pickupAddress = pickupText;
+      if (dropoffText) payload.dropOffAddress = dropoffText;
+      if (stopText) payload.stopAddressText = stopText;
       if (mobilityId) payload.mobilityRequirements = mobilityId;
       const routeMiles = selectedRouteMiles();
       if (routeMiles) payload.selectedRouteMiles = routeMiles;
@@ -1268,6 +1461,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (form.program.trim()) payload.programContext = form.program.trim();
       if (isRound && !form.isWillCall && form.returnPickup) {
         payload.returnTime = toApiTime(form.returnPickup);
+        // Next-day / multi-day return: the date follows each trip's date.
+        if (form.returnDayOffset > 0) {
+          const d = new Date(`${serviceDate}T12:00:00`);
+          d.setDate(d.getDate() + form.returnDayOffset);
+          (payload as any).returnDate = toYmd(d);
+        }
       }
       if (isRecurring) {
         payload.selectedDate = weekdayKeysToNames(recurringDays);
@@ -1601,6 +1800,14 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   placeholder="Search address, landmark or Google Maps..."
                   className={inputClass}
                 />
+                <RecentAddressChips
+                  rows={recentAddresses}
+                  current={form.pickup}
+                  onPick={(address, coords) => {
+                    setForm((prev) => ({ ...prev, pickup: address }));
+                    setTripGps((prev) => ({ ...prev, pickup: coords }));
+                  }}
+                />
               </div>
               {form.stops.map((stop, idx) => (
                 <div key={idx} className="relative pl-9">
@@ -1662,6 +1869,14 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   onSelectCoords={(coords) => setTripGps((prev) => ({ ...prev, dropoff: coords }))}
                   placeholder="Search address, landmark or Google Maps..."
                   className={inputClass}
+                />
+                <RecentAddressChips
+                  rows={recentAddresses}
+                  current={form.dropoff}
+                  onPick={(address, coords) => {
+                    setForm((prev) => ({ ...prev, dropoff: address }));
+                    setTripGps((prev) => ({ ...prev, dropoff: coords }));
+                  }}
                 />
               </div>
               <button
@@ -1929,20 +2144,25 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                       });
                     }}
                   >
-                    {countyOptions.length === 0 ? (
+                    {pickableCounties.length === 0 ? (
                       <option value="">No county contracts from API</option>
                     ) : (
                       <option value="" disabled>
                         Select funding source
                       </option>
                     )}
-                    {countyOptions.map((c) => (
+                    {pickableCounties.map((c) => (
                       <option key={c._id} value={c._id}>
                         {c.name || c._id}
                       </option>
                     ))}
                   </select>
                 </div>
+                {approvedCountyIds.length ? (
+                  <p className="text-xs text-ink-4">
+                    Only the Funding Sources this passenger is approved under.
+                  </p>
+                ) : null}
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-medium text-ink-3">Program Context</label>
@@ -1991,10 +2211,69 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   required
                   className={timeInputClass("pickup")}
                   value={form.requestedPickup}
-                  onChange={(e) => setForm({ ...form, requestedPickup: e.target.value })}
+                  onChange={(e) => {
+                    // Cleared → go back to the automatic suggestion.
+                    setPickupEditedManually(Boolean(e.target.value));
+                    setForm({
+                      ...form,
+                      requestedPickup:
+                        e.target.value || freshPickupSuggestion?.pickupTime24 || "",
+                    });
+                  }}
                 />
+                {freshPickupSuggestion ? (
+                  <p
+                    className={`text-xs leading-snug ${
+                      freshPickupSuggestion.pickupInPast ? "text-urgent" : "text-ink-4"
+                    }`}
+                  >
+                    Suggested {freshPickupSuggestion.pickupTime}
+                    {freshPickupSuggestion.pickupInPast ? " (already passed)" : ""} ·{" "}
+                    {freshPickupSuggestion.driveMinutes} min drive +{" "}
+                    {freshPickupSuggestion.arrivalBufferMinutes} min buffer
+                    {freshPickupSuggestion.minimumNoticeHours > 0 &&
+                      freshPickupSuggestion.latestBookingLabel && (
+                        <>
+                          {" "}·{" "}
+                          <span
+                            className={
+                              freshPickupSuggestion.meetsMinimumNotice === false
+                                ? "text-urgent font-medium"
+                                : undefined
+                            }
+                          >
+                            Book by {freshPickupSuggestion.latestBookingLabel}
+                            {freshPickupSuggestion.meetsMinimumNotice === false
+                              ? " (missed)"
+                              : ""}
+                          </span>
+                        </>
+                      )}
+                    {form.requestedPickup !== freshPickupSuggestion.pickupTime24 && (
+                      <>
+                        {" "}·{" "}
+                        <button
+                          type="button"
+                          className="text-primary font-medium hover:underline"
+                          onClick={() => {
+                            setPickupEditedManually(false);
+                            setForm({ ...form, requestedPickup: freshPickupSuggestion.pickupTime24 });
+                          }}
+                        >
+                          Use suggested
+                        </button>
+                      </>
+                    )}
+                  </p>
+                ) : pickupSuggestionError ? (
+                  <p className="text-xs text-ink-4 leading-snug">{pickupSuggestionError}</p>
+                ) : null}
               </div>
             </div>
+
+            <p className="mt-3 text-xs text-ink-4">
+              All times are {tripTimeLabel} · now {bizNow.label}
+            </p>
 
             {(scheduleTimeValidation.errors.length > 0 ||
               scheduleTimeValidation.warnings.length > 0) && (
@@ -2037,13 +2316,34 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     </button>
                   </div>
                 </div>
-                <input
-                  type="time"
-                  disabled={form.isWillCall}
-                  className={form.isWillCall ? disabledInputClass : timeInputClass("return")}
-                  value={form.isWillCall ? "" : form.returnPickup}
-                  onChange={(e) => setForm({ ...form, returnPickup: e.target.value })}
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    aria-label="Return date"
+                    disabled={form.isWillCall}
+                    className={form.isWillCall ? disabledInputClass : inputClass}
+                    value={form.returnDayOffset}
+                    onChange={(e) => setForm({ ...form, returnDayOffset: Number(e.target.value) })}
+                  >
+                    {[0, 1, 2, 3].map((n) => {
+                      const label = ["Same day", "Next day", "2 days later", "3 days later"][n];
+                      const base = selectedDates.length === 1 ? new Date(selectedDates[0]) : null;
+                      if (base) base.setDate(base.getDate() + n);
+                      return (
+                        <option key={n} value={n}>
+                          {base ? `${label} (${formatUsDate(toYmd(base))})` : label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <input
+                    type="time"
+                    aria-label="Return pickup time"
+                    disabled={form.isWillCall}
+                    className={form.isWillCall ? disabledInputClass : timeInputClass("return")}
+                    value={form.isWillCall ? "" : form.returnPickup}
+                    onChange={(e) => setForm({ ...form, returnPickup: e.target.value })}
+                  />
+                </div>
               </div>
             )}
 

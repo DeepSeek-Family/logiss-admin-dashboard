@@ -12,7 +12,8 @@ import {
   FileText,
   KeyRound,
 } from "lucide-react";
-import { Button, PhoneInput } from "@/shared/components/ui";
+import { Button, PhoneInput, UsDateInput } from "@/shared/components/ui";
+import { formatUsDate } from "@/utils/helpers";
 import { filterSafeUploadFiles } from "@/shared/utils/fileSecurity";
 import {
   DRIVER_EXPERIENCE_OPTIONS,
@@ -282,11 +283,10 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                   <label className="block text-xs font-semibold text-ink-3 mb-1.5">
                     Date of Birth *
                   </label>
-                  <input
-                    type="date"
+                  <UsDateInput
                     className="w-full bg-bg border border-line-2 rounded-xl px-4 py-3 text-sm text-ink outline-none focus:border-primary transition-colors focus:bg-white"
                     value={form.dob}
-                    onChange={(e) => set("dob", e.target.value)}
+                    onChange={(v) => set("dob", v)}
                   />
                 </div>
                 <div>
@@ -397,11 +397,10 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                 <label className="block text-xs font-semibold text-ink-3 mb-1.5">
                   Expiry date *
                 </label>
-                <input
-                  type="date"
+                <UsDateInput
                   className="w-full bg-bg border border-line-2 rounded-xl px-4 py-3 text-sm text-ink outline-none focus:border-primary transition-colors focus:bg-white"
                   value={form.licenseExpiry}
-                  onChange={(e) => set("licenseExpiry", e.target.value)}
+                  onChange={(v) => set("licenseExpiry", v)}
                 />
               </div>
 
@@ -503,7 +502,7 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                   <div>
                     <p className="text-ink-4">Date of birth</p>
                     <p className="font-semibold text-ink">
-                      {form.dob ? new Date(form.dob).toLocaleDateString() : "---"}
+                      {form.dob ? formatUsDate(form.dob) : "---"}
                     </p>
                   </div>
                   <div>
@@ -553,7 +552,7 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                     <p className="text-ink-4">Expiry</p>
                     <p className="font-semibold text-ink">
                       {form.licenseExpiry
-                        ? new Date(form.licenseExpiry).toLocaleDateString()
+                        ? formatUsDate(form.licenseExpiry)
                         : "---"}
                     </p>
                   </div>

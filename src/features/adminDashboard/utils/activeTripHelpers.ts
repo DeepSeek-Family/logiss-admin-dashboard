@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import type { IBooking, IBookingDriver, IBookingUser } from "@/redux/api/bookingApi";
 
 export const activeTripPassengerName = (trip: IBooking): string => {
@@ -33,7 +34,7 @@ export const activeTripBadgeStatus = (bookingStatus?: string): string => {
 };
 
 export const activeTripScheduleLabel = (trip: IBooking): string => {
-  const date = trip.serviceDate?.trim();
+  const date = trip.serviceDate?.trim() ? formatUsDate(trip.serviceDate.trim()) : "";
   const time = trip.pickupTime?.trim() || trip.appointmentTime?.trim();
   if (date && time) return `${date} · ${time}`;
   return date || time || "—";

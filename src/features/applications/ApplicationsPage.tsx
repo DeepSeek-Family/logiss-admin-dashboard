@@ -1,11 +1,14 @@
-import { useMemo, useState } from "react";
-import { CheckCircle2, FileCheck, X } from "lucide-react";
-import { Badge, EmptyState, Pagination, QueryFeedback } from "@/shared/components/ui";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { CheckCircle2, FileCheck, FolderCog, X } from "lucide-react";
+import { Badge, Button, EmptyState, Pagination, QueryFeedback } from "@/shared/components/ui";
 import { ApplicationCard, ApplicationDetails } from "@/features/applications";
+import { DocumentCategoriesModal } from "./components/DocumentCategoriesModal";
 import ApplicationsPageSkeleton from "./components/ApplicationsPageSkeleton";
 import {
   useGetDriverApplicationsQuery,
   useUpdateApplicationStatusMutation,
+  type ApplicationDecision,
 } from "@/redux/api/driversApi";
 import {
   mapApiDriverApplication,
@@ -13,13 +16,30 @@ import {
 } from "@/features/applications/utils/helpers";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 
-const Applications = ({ role: _role }: { role?: string | null }) => {
-  const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
+const Applications = ({ role }: { role?: string | null }) => {
+  const isAdmin = role === "admin";
+  const [showCategories, setShowCategories] = useState(false);
+  // ?applicationId=… (from a notification) opens that application.
+  const [searchParams] = useSearchParams();
+  const linkedAppId = searchParams.get("applicationId");
+  const [selectedAppId, setSelectedAppId] = useState<string | null>(linkedAppId);
+  useEffect(() => {
+    if (linkedAppId) setSelectedAppId(linkedAppId);
+  }, [linkedAppId]);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
   const [localStatusOverrides, setLocalStatusOverrides] = useState<
-    Record<string, { status?: string; applicationStatus?: string; isAdminVerifiedDriver?: boolean }>
+    Record<
+      string,
+      {
+        status?: string;
+        applicationStatus?: string;
+        isAdminVerifiedDriver?: boolean;
+        rejectionReason?: string;
+        infoRequestNote?: string;
+      }
+    >
   >({});
 
   const listParams = useMemo(
@@ -58,25 +78,36 @@ const Applications = ({ role: _role }: { role?: string | null }) => {
     window.setTimeout(() => setToast(null), 3500);
   };
 
+  /** Returns false when the server refused, so the note form stays open. */
   const patchStatus = async (
     app: MappedDriverApplication,
-    applicationStatus: "approved" | "rejected",
+    applicationStatus: ApplicationDecision,
     successMsg: string,
-  ) => {
+    text?: string,
+  ): Promise<boolean> => {
     const isAdminVerifiedDriver = applicationStatus === "approved";
     try {
       await updateApplicationStatus({
         id: app.id,
         applicationStatus,
-        isAdminVerifiedDriver,
+        ...(applicationStatus === "rejected" ? { reason: text } : {}),
+        ...(applicationStatus === "info_requested" ? { note: text } : {}),
       }).unwrap();
       setLocalStatusOverrides((previous) => ({
         ...previous,
-        [app.id]: { status: applicationStatus, applicationStatus, isAdminVerifiedDriver },
+        [app.id]: {
+          status: applicationStatus,
+          applicationStatus,
+          isAdminVerifiedDriver,
+          rejectionReason: applicationStatus === "rejected" ? text : "",
+          infoRequestNote: applicationStatus === "info_requested" ? text : "",
+        },
       }));
-      showToast(successMsg, isAdminVerifiedDriver ? "success" : "error");
+      showToast(successMsg, applicationStatus === "rejected" ? "error" : "success");
+      return true;
     } catch (requestError) {
       showToast(apiErrorMessage(requestError, "Failed to update application"), "error");
+      return false;
     }
   };
 
@@ -111,8 +142,16 @@ const Applications = ({ role: _role }: { role?: string | null }) => {
             Review and manage new driver onboarding requests.
           </p>
         </div>
-        {totalItems > 0 ? <Badge variant="primary">{totalItems} total</Badge> : null}
+        <div className="flex items-center gap-2">
+          {isAdmin ? (
+            <Button variant="outline" icon={FolderCog} className="h-9 text-sm" onClick={() => setShowCategories(true)}>
+              Document categories
+            </Button>
+          ) : null}
+          {totalItems > 0 ? <Badge variant="primary">{totalItems} total</Badge> : null}
+        </div>
       </div>
+      {showCategories ? <DocumentCategoriesModal onClose={() => setShowCategories(false)} /> : null}
 
       {applications.length === 0 ? (
         <section className="flex min-h-[460px] items-center justify-center rounded-xl border border-line-2 bg-white px-6 py-12">
@@ -165,10 +204,24 @@ const Applications = ({ role: _role }: { role?: string | null }) => {
             <ApplicationDetails
               selectedApp={selectedApp!}
               onApprove={() => patchStatus(selectedApp!, "approved", `${selectedApp!.name} approved`)}
-              onReject={() =>
-                patchStatus(selectedApp!, "rejected", `${selectedApp!.name}'s application rejected`)
+              onReject={(reason) =>
+                patchStatus(
+                  selectedApp!,
+                  "rejected",
+                  `${selectedApp!.name}'s application rejected`,
+                  reason,
+                )
+              }
+              onRequestInfo={(note) =>
+                patchStatus(
+                  selectedApp!,
+                  "info_requested",
+                  `More information requested from ${selectedApp!.name}`,
+                  note,
+                )
               }
               actionsDisabled={isUpdating}
+              onDocumentMessage={(msg, ok) => showToast(msg, ok ? "success" : "error")}
             />
           </section>
         </div>

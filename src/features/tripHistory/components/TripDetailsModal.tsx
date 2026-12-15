@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
 import { toast } from "react-hot-toast";
 import {
   X,
@@ -28,6 +29,7 @@ import {
   Button,
   GoogleAddressInput,
   loadGoogleMapsScript,
+  UsDateInput,
 } from "@/shared/components/ui";
 import {
   formatTime,
@@ -41,6 +43,7 @@ import {
   parseLatLng,
   extractBookingStopsCoords,
   fareTotal,
+  auditChangeLines,
 } from "../../bookings/utils/helpers";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import {
@@ -176,6 +179,8 @@ interface TripDetailsModalProps {
   startInEdit?: boolean;
   /** View-only — no edit, cancel, or save actions (Trip History archive). */
   readOnly?: boolean;
+  /** Approve a Pending Review trip (moves it to Ready to Assign). */
+  onApprove?: (id: string) => void;
 }
 
 const INPUT =
@@ -216,6 +221,7 @@ export const TripDetailsModal = ({
   onUpdate,
   startInEdit = false,
   readOnly = false,
+  onApprove,
 }: TripDetailsModalProps) => {
   const [editMode, setEditMode] = useState(!readOnly && startInEdit);
   const isEditing = editMode && !readOnly;
@@ -327,29 +333,21 @@ export const TripDetailsModal = ({
   const billingCopay = numF(trip?.passengerCopay ?? trip?.copay);
   const billingPayerCharge = numF(trip?.fundingSourceCharge ?? trip?.cost);
 
+  // Server trail (who, role, channel, when, what changed). Bookings made
+  // before tracking have none: show only the real submission time.
   const auditEvents: any[] =
     Array.isArray(trip?.auditTrail) && trip.auditTrail.length
       ? trip.auditTrail
-      : [
-          {
-            id: "legacy-created",
-            at: trip?.submittedTime || trip?.scheduledTime,
-            by: "Dispatcher Portal",
-            action: "created",
-            summary: "Trip submitted by Dispatcher Portal",
-          },
-          ...(driver
-            ? [
-                {
-                  id: "legacy-assign",
-                  at: trip?.submittedTime || trip?.scheduledTime,
-                  by: "System",
-                  action: "assigned",
-                  summary: `Assigned to ${driver.name}`,
-                },
-              ]
-            : []),
-        ];
+      : trip?.submittedTime
+        ? [
+            {
+              id: "legacy-created",
+              at: trip.submittedTime,
+              action: "submitted",
+              summary: "Trip submitted (channel not recorded for bookings made before tracking)",
+            },
+          ]
+        : [];
 
   const isRoundTripLeg =
     trip?.type === "round-trip" ||
@@ -366,20 +364,8 @@ export const TripDetailsModal = ({
         ? `${form.scheduledDate}T${scheduledTimeOfDayVal}:00`
         : trip?.scheduledTime || trip?.serviceDate;
 
-    const nowIso = new Date().toISOString();
-    const newAudit = [...auditEvents];
-
+    // The server writes the audit entry (who / channel / what changed).
     const driverChanged = String(form.driverId || "") !== String(initialDriverId || "");
-    if (driverChanged && form.driverId) {
-      const newDriver = (drivers || []).find((d) => String(d?.id) === String(form.driverId));
-      newAudit.push({
-        id: `evt-${Date.now()}-assign`,
-        at: nowIso,
-        by: "Admin Console",
-        action: "assigned",
-        summary: `Assigned to ${newDriver?.name || form.driverId}`,
-      });
-    }
 
     // No fare in the patch: the server re-prices the booking from its contract.
     const patch: Record<string, any> = {
@@ -413,13 +399,28 @@ export const TripDetailsModal = ({
       privateNotes: form.privateNotes,
       internalPrivateNote: form.privateNotes,
       phone: form.phone,
-      auditTrail: newAudit,
       rider: {
         ...(trip?.rider || {}),
         phone: form.phone,
         age: form.age === "" ? undefined : Number(form.age),
       },
     };
+    // Round-trip return leg: no appointment of its own; a Will Call keeps
+    // "WILL CALL" until dispatch gives it a real time (that activates it).
+    if (trip?.legRole === "return") {
+      delete patch.appointmentTime;
+      delete patch.returnTime;
+      const t = String(patch.pickupTime || "");
+      if (!/\d/.test(t)) {
+        delete patch.pickupTime;
+        delete patch.requestedPickup;
+      }
+    }
+    if (trip?.legRole) {
+      // A leg is one trip; it is not turned back into a round trip.
+      delete patch.type;
+      delete patch.tripType;
+    }
 
     if (driverChanged) {
       patch.driverId = form.driverId;
@@ -516,7 +517,12 @@ export const TripDetailsModal = ({
                   <Link2 size={12} />
                   Leg {legIndex} of {legTotal}
                   {trip.legLabel ? ` · ${trip.legLabel}` : ""}
-                  {trip.linkedLegId ? ` · linked ${trip.linkedLegId}` : ""}
+                  {trip.linkedLegId ? ` · linked ${formatTripId(trip.linkedLegId)}` : ""}
+                  {trip.awaitingWillCall
+                    ? trip.willCallStatus === "requested"
+                      ? " · Will Call: rider is ready, set a pickup time"
+                      : " · Awaiting Will Call"
+                    : ""}
                 </div>
               )}
             </div>
@@ -524,6 +530,11 @@ export const TripDetailsModal = ({
           <div className="flex items-center gap-3">
             {!readOnly && !isEditing && !cancelMode && !performMode && (
               <>
+                {onApprove && trip.status === "pending_review" && (
+                  <Button variant="primary" size="sm" onClick={() => onApprove(trip.id)}>
+                    Approve Trip
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" icon={Pencil} onClick={() => setEditMode(true)}>
                   Edit Details
                 </Button>
@@ -577,7 +588,6 @@ export const TripDetailsModal = ({
                       hoursBeforePickup: hours,
                       tripDate: trip.scheduledTime,
                     });
-                    const nowIso = new Date().toISOString();
                     onUpdate?.(trip.id, {
                       status: isNoShow ? "no_show" : "cancelled",
                       cancelReason,
@@ -586,19 +596,6 @@ export const TripDetailsModal = ({
                       fundingSourceCharge: penalty.fundingSourceCharge,
                       costToCounty: penalty.fundingSourceCharge,
                       cost: penalty.fundingSourceCharge,
-                      auditTrail: [
-                        ...auditEvents,
-                        {
-                          id: `evt-${Date.now()}-cancel`,
-                          at: nowIso,
-                          by: "Admin Console",
-                          action: isNoShow ? "no_show" : "cancelled",
-                          reason: cancelReason,
-                          summary: penalty.waived
-                            ? `${cancelReason} · no charge`
-                            : `${cancelReason} · ${penalty.reason}`,
-                        },
-                      ],
                     });
                     setCancelMode(false);
                     toast.success(isNoShow ? "Marked no-show" : "Trip cancelled");
@@ -637,7 +634,6 @@ export const TripDetailsModal = ({
                       pickup: form.pickup || trip.pickup,
                       dropoff: form.dropoff || trip.dropoff,
                     });
-                    const nowIso = new Date().toISOString();
                     const priorStatus = trip.status;
                     onUpdate?.(trip.id, {
                       status: "completed",
@@ -655,25 +651,6 @@ export const TripDetailsModal = ({
                       costToCounty: quoted.fundingSourceCharge,
                       cost: quoted.fundingSourceCharge,
                       pricingSnapshot: quoted.snapshot,
-                      auditTrail: [
-                        ...auditEvents,
-                        {
-                          id: `evt-${Date.now()}-manual-perform`,
-                          at: nowIso,
-                          by: "Admin Console",
-                          action: "manual_perform",
-                          reason: performNote.trim() || "Manual complete after prior status",
-                          summary: `Completed manually (was ${priorStatus})`,
-                          before: {
-                            passengerCopay: numF(trip?.passengerCopay ?? trip?.copay),
-                            fundingSourceCharge: numF(trip?.fundingSourceCharge ?? trip?.cost),
-                          },
-                          after: {
-                            passengerCopay: quoted.passengerCopay,
-                            fundingSourceCharge: quoted.fundingSourceCharge,
-                          },
-                        },
-                      ],
                     });
                     setPerformMode(false);
                     toast.success("Trip completed. Prior status kept in audit.");
@@ -754,10 +731,9 @@ export const TripDetailsModal = ({
                   <div className="mb-5 grid grid-cols-2 gap-4 p-4 bg-primary-tint/10 rounded-xl border border-primary/20">
                     <div>
                       <p className="text-xs text-ink-4 mb-1">Scheduled Date</p>
-                      <input
-                        type="date"
+                      <UsDateInput
                         value={form.scheduledDate}
-                        onChange={(e) => set("scheduledDate", e.target.value)}
+                        onChange={(v) => set("scheduledDate", v)}
                         className={INPUT}
                       />
                     </div>
@@ -884,9 +860,12 @@ export const TripDetailsModal = ({
                         </div>
                         <div className="flex-1">
                           <p className="text-xs text-ink-4 mb-0.5">Pickup Location</p>
-                          <p className="text-sm font-medium text-ink leading-snug max-w-lg">
-                            {trip.pickup}
-                          </p>
+                          <RouteLocationLabel
+                            wrap
+                            className="block text-sm font-medium text-ink leading-snug max-w-lg"
+                            locationRaw={trip.pickupLocationRaw}
+                            displayFallback={trip.pickupAddressText || trip.pickup}
+                          />
                         </div>
                       </div>
                       {(
@@ -915,7 +894,12 @@ export const TripDetailsModal = ({
                         <div className="flex-1">
                           <p className="text-xs text-ink-4 mb-0.5">Drop-off Location</p>
                           <p className="text-sm font-medium text-ink leading-snug max-w-lg">
-                            {trip.dropoff}
+                            <RouteLocationLabel
+                              wrap
+                              className="text-sm font-medium text-ink leading-snug"
+                              locationRaw={trip.dropOffLocationRaw}
+                              displayFallback={trip.dropoffAddressText || trip.dropoff}
+                            />
                           </p>
                         </div>
                       </div>
@@ -1170,6 +1154,11 @@ export const TripDetailsModal = ({
                             {money(evt.after.fundingSourceCharge)}
                           </p>
                         )}
+                        {auditChangeLines(evt.changes).map((line) => (
+                          <p key={line} className="text-xs text-ink-4 mt-0.5">
+                            {line}
+                          </p>
+                        ))}
                         <p className="text-xs text-ink-4">
                           {evt.at ? formatDateTime(evt.at) : "N/A"}
                         </p>

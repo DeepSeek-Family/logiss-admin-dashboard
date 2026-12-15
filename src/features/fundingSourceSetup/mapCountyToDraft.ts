@@ -162,6 +162,7 @@ export const mapCountyToDraft = (county: ICounty): FundingSourceDraft => {
     programName: county.programName || "",
     effectiveFrom: ymd(county.effectiveFrom),
     effectiveUntil: ymd(county.effectiveTo),
+    timezone: county.timezone || "",
     description: county.description || "",
     isActive: county.isActive !== false,
     authorizationRequired: eligibility?.authorizationIdRequired !== false,
@@ -175,6 +176,13 @@ export const mapCountyToDraft = (county: ICounty): FundingSourceDraft => {
     companionCharge: Number(program?.companionCharge) || 0,
     advanceBookingHoursInside: Number(program?.advanceBookingHoursInside) || 0,
     advanceBookingHoursOutside: Number(program?.advanceBookingHoursOutside) || 0,
+    // Missing on older funding sources → the server's default (5 min).
+    arrivalBufferMinutes:
+      program?.arrivalBufferMinutes == null || !Number.isFinite(Number(program.arrivalBufferMinutes))
+        ? 5
+        : Number(program.arrivalBufferMinutes),
+    // Missing → the server's default (400 m).
+    gpsArrivalToleranceMeters: Number(program?.gpsArrivalToleranceMeters) || 400,
     tripReasons: mapTripReasons(county),
     geofences: mapGeofenceEntries(county),
     geofenceFiles: [],

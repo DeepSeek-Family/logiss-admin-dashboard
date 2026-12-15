@@ -79,7 +79,13 @@ export const parseTimeInputToMinutes = (value?: string): number | null => {
   return h * 60 + min;
 };
 
-export const MIN_PICKUP_BEFORE_APPOINTMENT_MIN = 30;
+/** 810 → "1:30 PM". */
+const to12h = (minutes: number) => {
+  const h = Math.floor(minutes / 60) % 24;
+  const m = minutes % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+};
+
 /** Soft cap — warn if pickup is unusually early. */
 export const MAX_PICKUP_BEFORE_APPOINTMENT_MIN = 240;
 export const MIN_RETURN_AFTER_APPOINTMENT_MIN = 30;
@@ -96,6 +102,12 @@ export function validateServiceScheduleTimes(input: {
   returnPickup?: string;
   tripType?: string;
   isWillCall?: boolean;
+  /** Suggested pickup ("HH:mm") from driving time + arrival buffer, if known. */
+  suggestedPickup?: string;
+  /** Return pickup is this many days after the trip date (0 = same day). */
+  returnDayOffset?: number;
+  /** Funding Source's least minutes between appointment and return (default 30). */
+  minReturnGapMinutes?: number;
 }): ScheduleTimeValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -114,11 +126,14 @@ export function validateServiceScheduleTimes(input: {
 
   if (pickupMin != null && apptMin != null) {
     pickupLeadMinutes = apptMin - pickupMin;
+    // The gap is no longer a fixed 30 min: it is driving time + the funding
+    // source's arrival buffer (suggested pickup). Only "before" is a hard rule.
+    const suggestedMin = parseTimeInputToMinutes(input.suggestedPickup);
     if (pickupLeadMinutes <= 0) {
       errors.push("Pickup time cannot be at or after appointment time.");
-    } else if (pickupLeadMinutes < MIN_PICKUP_BEFORE_APPOINTMENT_MIN) {
-      errors.push(
-        `Pickup must be at least ${MIN_PICKUP_BEFORE_APPOINTMENT_MIN} minutes before appointment (currently ${pickupLeadMinutes} min).`,
+    } else if (suggestedMin != null && pickupMin > suggestedMin) {
+      warnings.push(
+        `Pickup is later than the suggested ${to12h(suggestedMin)} — the passenger may arrive late.`,
       );
     } else if (pickupLeadMinutes > MAX_PICKUP_BEFORE_APPOINTMENT_MIN) {
       warnings.push(
@@ -135,12 +150,15 @@ export function validateServiceScheduleTimes(input: {
     } else if (returnMin == null) {
       errors.push("Return time is not valid.");
     } else if (apptMin != null) {
-      const afterAppt = returnMin - apptMin;
-      if (afterAppt <= 0) {
-        errors.push("Return pickup must be after appointment time.");
-      } else if (afterAppt < MIN_RETURN_AFTER_APPOINTMENT_MIN) {
-        warnings.push(
-          `Return is only ${afterAppt} min after appointment — allow time for the visit or adjust return time.`,
+      // Full date + time: 10 PM appointment, 8 AM return next day is fine.
+      const days = Math.max(0, Math.round(input.returnDayOffset ?? 0));
+      const afterAppt = days * 1440 + returnMin - apptMin;
+      const gap = Math.max(0, input.minReturnGapMinutes ?? MIN_RETURN_AFTER_APPOINTMENT_MIN);
+      if (afterAppt < gap) {
+        errors.push(
+          days === 0 && returnMin <= apptMin
+            ? "Return pickup must be after the appointment time. For a next-day return, set the return date."
+            : `Return pickup must be at least ${gap} minutes after the appointment time.`,
         );
       }
     }
@@ -478,6 +496,9 @@ export const mapApiBooking = (b: IBooking) => {
       email: (userObj as any)?.email,
     },
     pickup: formatLocationString(b.pickupLocation),
+    /** Street address as booked (shown instead of coordinates). */
+    pickupAddressText: (b as any).pickupAddress as string | undefined,
+    dropoffAddressText: (b as any).dropOffAddress as string | undefined,
     pickupLocationRaw: b.pickupLocation,
     dropoff: formatLocationString(b.dropOffLocation),
     dropOffLocationRaw: b.dropOffLocation,
@@ -511,6 +532,18 @@ export const mapApiBooking = (b: IBooking) => {
     driverName,
     tripType,
     type: tripType,
+    // Round trip = two linked trips (QA-09/10): which leg this is.
+    reservationId: (b as any).reservationId,
+    legRole: (b as any).legRole as "outbound" | "return" | undefined,
+    legIndex: (b as any).legRole === "return" ? 2 : (b as any).legRole === "outbound" ? 1 : undefined,
+    legLabel: (b as any).legRole === "return" ? "Return" : (b as any).legRole === "outbound" ? "Outbound" : undefined,
+    linkedLegId: (b as any).linkedLegId ? String((b as any).linkedLegId) : undefined,
+    returnDate: (b as any).returnDate,
+    willCall: Boolean((b as any).willCall),
+    willCallStatus: (b as any).willCallStatus as "awaiting" | "requested" | "activated" | undefined,
+    /** Will Call not yet scheduled by dispatch (no pickup time, no driver). */
+    awaitingWillCall:
+      Boolean((b as any).willCall) && (b as any).willCallStatus !== "activated",
     tripReason: b.tripReason,
     reason: b.tripReason,
     passengerSeats: b.passengerSeats || 1,
@@ -552,10 +585,98 @@ export const mapApiBooking = (b: IBooking) => {
     billingMileageSource: b.billingMileageSource,
     insideCounty: primaryZone === "inside" ? true : primaryZone === "outside" ? false : undefined,
     recurringBatchId: b.recurringBatchId,
+    // Submission time and origin come from the server (QA-07).
+    submittedTime: (b as any).createdAt,
+    bookingChannel: (b as any).bookingChannel,
+    auditTrail: mapAuditTrail((b as any).auditTrail),
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
   };
 };
+
+/** How each booking channel reads (server values, see booking.channel.ts). */
+export const BOOKING_CHANNEL_LABELS: Record<string, string> = {
+  customer_app: "Customer App",
+  dispatcher_portal: "Dispatcher Portal",
+  admin_dashboard: "Admin Dashboard",
+  driver_app: "Driver App",
+  facility_portal: "Facility Portal",
+  website: "Website",
+  external_api: "External API",
+  system: "System",
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  USER: "Rider",
+  DISPATCHER: "Dispatcher",
+  SUPER_ADMIN: "Admin",
+  DRIVER: "Driver",
+};
+
+/** Server trail -> rows the trip popup shows ("Ann Lee (Rider) · Customer App"). */
+export const mapAuditTrail = (raw: unknown) => {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.map((e: any, i: number) => {
+    const who = [e?.name, e?.role ? `(${ROLE_LABELS[e.role] ?? e.role})` : ""]
+      .filter(Boolean)
+      .join(" ");
+    const channel = BOOKING_CHANNEL_LABELS[e?.channel] ?? "";
+    return {
+      id: `srv-${i}-${e?.at ?? ""}`,
+      at: e?.at,
+      action: e?.action,
+      summary: e?.summary,
+      reason: e?.reason,
+      by: [who, channel].filter(Boolean).join(" · ") || undefined,
+      changes: Array.isArray(e?.changes) ? e.changes : undefined,
+    };
+  });
+};
+
+const AUDIT_FIELD_LABELS: Record<string, string> = {
+  serviceDate: "Date",
+  pickupTime: "Pickup time",
+  appointmentTime: "Appointment",
+  returnTime: "Return time",
+  pickupAddress: "Pickup",
+  dropOffAddress: "Drop-off",
+  stopAddressText: "Stop",
+  pickupLocation: "Pickup point",
+  dropOffLocation: "Drop-off point",
+  tripReason: "Trip reason",
+  tripType: "Trip type",
+  passengerSeats: "Passengers",
+  mobilityRequirements: "Mobility",
+  countyId: "Funding Source",
+  payerSource: "Payer",
+  driverId: "Driver",
+  bookingStatus: "Status",
+  isApproved: "Approval",
+  paymentStatus: "Payment",
+  tripNote: "Trip note",
+  internalPrivateNote: "Private note",
+  noShowReason: "No-show reason",
+};
+
+const auditValue = (v: unknown): string => {
+  if (v === null || v === undefined || v === "") return "—";
+  if (Array.isArray(v)) return v.map((x) => auditValue(x)).join(", ");
+  if (typeof v === "object") return "…";
+  const text = String(v);
+  if (/^[0-9a-f]{24}$/i.test(text)) return `…${text.slice(-6)}`;
+  return text.length > 60 ? `${text.slice(0, 57)}…` : text;
+};
+
+/** "Pickup time: 09:00 AM → 08:45 AM" lines for one audit entry. */
+export const auditChangeLines = (changes: unknown): string[] =>
+  Array.isArray(changes)
+    ? changes
+        .filter((c: any) => c && typeof c.field === "string")
+        .map(
+          (c: any) =>
+            `${AUDIT_FIELD_LABELS[c.field] ?? c.field}: ${auditValue(c.from)} → ${auditValue(c.to)}`,
+        )
+    : [];
 
 export const extractBookingPeople = (bookings: IBooking[]) => {
   const users = new Map<string, IBookingUser>();
@@ -731,6 +852,12 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     } else {
       payload.bookingStatus = patch.status;
     }
+  }
+
+  // Cancel reason: the server keeps it in the trip audit trail.
+  const cancelReasonVal = patch.cancelReason ?? patch.cancellationReason;
+  if (typeof cancelReasonVal === "string" && cancelReasonVal.trim()) {
+    payload.cancellationReason = cancelReasonVal.trim().slice(0, 500);
   }
 
   // 18. Trip timestamps staff can correct ("yyyy-MM-dd HH:mm:ss", "" clears).

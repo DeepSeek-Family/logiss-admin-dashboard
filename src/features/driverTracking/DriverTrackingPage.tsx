@@ -18,6 +18,7 @@ import {
   Card,
   EntitySearchSelect,
   StatCard,
+  UsDateInput,
   type EntitySearchSelectItem,
 } from "@/shared/components/ui";
 import { useGetDriverDutyLogsQuery, useGetDriversQuery } from "@/redux/api/driversApi";
@@ -228,11 +229,10 @@ export default function DriverTrackingPage() {
               >
                 <ChevronLeft size={16} />
               </button>
-              <input
-                type="date"
+              <UsDateInput
                 value={date}
                 max={today}
-                onChange={(e) => changeDate(e.target.value)}
+                onChange={(v) => changeDate(v)}
                 className={inputClass}
               />
               <button

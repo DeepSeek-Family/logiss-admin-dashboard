@@ -57,6 +57,8 @@ export const mapApiDriverApplication = (driver: IDriverUser) => {
     licenseClass: driver.driverData?.licenseClass?.trim() || "",
     licenseExpires: displayDate(driver.driverData?.expirationDate),
     licenseImages: licenseImageUrls(driver.driverData?.licenseImage),
+    rejectionReason: driver.rejectionReason?.trim() || "",
+    infoRequestNote: driver.infoRequestNote?.trim() || "",
   };
 };
 

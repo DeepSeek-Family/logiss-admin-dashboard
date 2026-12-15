@@ -32,6 +32,7 @@ import {
   useGetAllBookingsQuery,
   useGetAllAssignedBookingsQuery,
   useUpdateBookingMutation,
+  useGetBookingByIdQuery,
 } from "@/redux/api/bookingApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { mapApiDriver } from "@/features/drivers/utils/helpers";
@@ -58,6 +59,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
   );
   const [countyFilter, setCountyFilter] = useState("all");
   const [assignFilter, setAssignFilter] = useState<DriverAssignmentFilter>("");
+  // Only Will Call returns dispatch still has to schedule (QA-10).
+  const [willCallOnly, setWillCallOnly] = useState(false);
   const [driverSearch, setDriverSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -74,8 +77,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
     if (countyFilter && countyFilter !== "all") {
       params.countyId = countyFilter;
     }
+    if (willCallOnly) params.willCall = "pending";
     return params;
-  }, [currentPage, itemsPerPage, bookingSearch, countyFilter]);
+  }, [currentPage, itemsPerPage, bookingSearch, countyFilter, willCallOnly]);
 
   const confirmedListParams = useMemo(() => {
     const params = { ...baseListParams };
@@ -312,6 +316,33 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const isError = activeTab === "pending" ? pendingError : assignedError;
 
   const editTrip = editTripId ? bookingsList.find((t: any) => t?.id === editTripId) : null;
+
+  // ?bookingId=… (from a notification): open that trip even when it is not
+  // on the current tab / page.
+  const linkedBookingId = searchParams.get("bookingId");
+  const {
+    data: linkedBookingResponse,
+    isError: linkedBookingError,
+  } = useGetBookingByIdQuery(linkedBookingId ?? "", { skip: !linkedBookingId });
+  const linkedTrip = useMemo(
+    () =>
+      linkedBookingId && linkedBookingResponse?.data
+        ? mapApiBooking(linkedBookingResponse.data)
+        : null,
+    [linkedBookingId, linkedBookingResponse],
+  );
+  const closeLinkedTrip = () =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("bookingId");
+      return next;
+    });
+  useEffect(() => {
+    if (!linkedBookingError) return;
+    toast.error("That booking could not be opened. It may have been removed.");
+    closeLinkedTrip();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedBookingError]);
 
   const mergedDrivers = useMemo(() => {
     const merged = [...apiDrivers];
@@ -705,6 +736,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
               setCountyFilter(v);
               setCurrentPage(1);
             }}
+            willCallOnly={willCallOnly}
+            setWillCallOnly={(v: boolean) => {
+              setWillCallOnly(v);
+              setCurrentPage(1);
+            }}
             assignFilter={assignFilter}
             setAssignFilter={(v: DriverAssignmentFilter) => {
               setAssignFilter(v);
@@ -770,6 +806,17 @@ const Bookings = ({ role }: { role?: string | null }) => {
           setDriverSearch={setDriverSearch}
           driversSearching={searchingDrivers}
           onEditDetails={(id) => setEditTripId(id)}
+        />
+      )}
+
+      {linkedTrip && !editTrip && (
+        <TripDetailsModal
+          key={`linked-${linkedTrip.id}`}
+          trip={linkedTrip}
+          drivers={mergedDrivers}
+          onClose={closeLinkedTrip}
+          onUpdate={handleUpdateBooking}
+          onApprove={(id) => handleApprove(id)}
         />
       )}
 

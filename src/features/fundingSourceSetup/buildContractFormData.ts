@@ -166,6 +166,7 @@ export const buildCountyContractBody = ({
     description: draft.description.trim() || undefined,
     effectiveFrom: draft.effectiveFrom || undefined,
     effectiveTo: draft.effectiveUntil || undefined,
+    timezone: draft.timezone || undefined,
     isActive: draft.isActive,
     ...topLevel,
     geofences,
@@ -183,6 +184,8 @@ export const buildCountyContractBody = ({
       companionCharge: draft.companionCharge,
       advanceBookingHoursInside: draft.advanceBookingHoursInside,
       advanceBookingHoursOutside: draft.advanceBookingHoursOutside,
+      arrivalBufferMinutes: draft.arrivalBufferMinutes,
+      gpsArrivalToleranceMeters: draft.gpsArrivalToleranceMeters,
       tripReasons: draft.tripReasons
         .filter((r) => r.name.trim())
         .map((r) => ({

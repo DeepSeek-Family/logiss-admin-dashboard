@@ -59,7 +59,7 @@ export const formatActivityTime = (iso?: string): string => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? "—"
-    : date.toLocaleString(undefined, {
+    : date.toLocaleString("en-US", {
         month: "short",
         day: "numeric",
         hour: "numeric",

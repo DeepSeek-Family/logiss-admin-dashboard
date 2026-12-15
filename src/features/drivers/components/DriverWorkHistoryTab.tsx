@@ -1,6 +1,7 @@
+import { formatUsDate } from "@/utils/helpers";
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, Clock, Loader2, RefreshCw } from "lucide-react";
-import { Badge, Button, EmptyState, Pagination } from "@/shared/components/ui";
+import { Badge, Button, EmptyState, Pagination, UsDateInput } from "@/shared/components/ui";
 import { useGetDriverDutyLogsQuery } from "@/redux/api/driversApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { defaultDutyLogRange, formatDutyTime, mapDutyLogRow } from "../utils/dutyLogHelpers";
@@ -40,19 +41,17 @@ export const DriverWorkHistoryTab: React.FC<DriverWorkHistoryTabProps> = ({ driv
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-line-2 bg-white p-4">
         <div>
           <label className="mb-1 block text-xs font-medium text-ink-4">From</label>
-          <input
-            type="date"
+          <UsDateInput
             value={draftFrom}
-            onChange={(e) => setDraftFrom(e.target.value)}
+            onChange={(v) => setDraftFrom(v)}
             className="h-9 rounded-lg border border-line-2 bg-bg px-3 text-sm text-ink"
           />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-ink-4">To</label>
-          <input
-            type="date"
+          <UsDateInput
             value={draftTo}
-            onChange={(e) => setDraftTo(e.target.value)}
+            onChange={(v) => setDraftTo(v)}
             className="h-9 rounded-lg border border-line-2 bg-bg px-3 text-sm text-ink"
           />
         </div>
@@ -125,7 +124,7 @@ export const DriverWorkHistoryTab: React.FC<DriverWorkHistoryTabProps> = ({ driv
                     <tr key={log.id} className="hover:bg-bg/40">
                       <td className="px-4 py-3">
                         <p className="text-xs font-semibold text-ink">{log.dateLabel}</p>
-                        <p className="text-xs text-ink-4 tabular-nums">{log.date}</p>
+                        <p className="text-xs text-ink-4 tabular-nums">{formatUsDate(log.date)}</p>
                       </td>
                       <td className="px-4 py-3">
                         <Badge

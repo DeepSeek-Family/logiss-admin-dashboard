@@ -25,6 +25,7 @@ import {
   TRIP_STATUS_VARIANT,
 } from "@/features/riders/components/RouteTimeline";
 import { VehicleSearchPicker, type AssignableVehicle } from "./VehicleSearchPicker";
+import { DriverDocumentsPanel } from "@/features/applications/components/DriverDocumentsPanel";
 
 interface DriverProfileProps {
   selectedDriver: any;
@@ -120,7 +121,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
     { id: "overview", label: "Overview", icon: User },
     { id: "trips", label: "Trip history", icon: Repeat },
     { id: "work", label: "Work history", icon: Clock },
-    { id: "docs", label: "License", icon: ShieldCheck },
+    { id: "docs", label: "Documents", icon: ShieldCheck },
   ];
 
   return (
@@ -548,6 +549,12 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
               <FileText size={16} /> N/A
             </div>
           )}
+        </div>
+      )}
+      {profileTab === "docs" && selectedDriver?.id && (
+        <div className="mt-4 bg-white border border-line-2 rounded-2xl p-6 max-w-2xl">
+          <h3 className="mb-4 text-base font-bold text-ink">Documents</h3>
+          <DriverDocumentsPanel driverId={String(selectedDriver.id)} />
         </div>
       )}
 

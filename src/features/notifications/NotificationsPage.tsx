@@ -1,41 +1,27 @@
 import { useMemo, useState } from "react";
-import { Megaphone, Loader2, AlertTriangle } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Loader2, AlertTriangle } from "lucide-react";
 import { Pagination } from "@/shared/components/ui";
 import { NotificationList } from "@/features/notifications";
 import {
   useGetNotificationsQuery,
   useGetUnreadNotificationCountQuery,
   useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
 } from "@/redux/api/notificationsApi";
+import {
+  mapApiNotification,
+  type MappedNotification,
+} from "@/features/notifications/utils/mapNotification";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { toast } from "react-hot-toast";
-import { useNotifications } from "@/hooks/useNotifications";
-const mapApiNotification = (n: {
-  _id: string;
-  title?: string;
-  message?: string;
-  text?: string;
-  type?: string;
-  category?: string;
-  read?: boolean;
-  createdAt?: string;
-}) => ({
-  id: n._id,
-  type: n.type || "info",
-  read: Boolean(n.read),
-  icon: Megaphone,
-  color: "text-primary",
-  bg: "bg-primary-light",
-  category: n.category || "",
-  title: n.title || "",
-  message: n.message || n.text || "",
-  time: n.createdAt || new Date().toISOString(),
-  action: null as string | null,
-});
 
 const Notifications = ({ role: _role }: { role?: string | null }) => {
+  const navigate = useNavigate();
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
+  /** Marked read here; shown at once, before the list refetches. */
+  const [readNow, setReadNow] = useState<Set<string>>(() => new Set());
 
   const { data, isLoading, isError, refetch } = useGetNotificationsQuery(
     { page: currentPage, limit: itemsPerPage },
@@ -47,40 +33,18 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
   });
   const [markAllNotificationsRead, { isLoading: isMarkingAllRead }] =
     useMarkAllNotificationsReadMutation();
+  const [markNotificationRead] = useMarkNotificationReadMutation();
 
-  const {
-    notifications: liveBroadcasts,
-    markAllRead: markAllLiveRead,
-    clear: clearLive,
-  } = useNotifications();
-
-  const apiItems = useMemo(() => (data?.data ?? []).map(mapApiNotification), [data]);
-
-  const liveItems = useMemo(
+  const combined = useMemo(
     () =>
-      liveBroadcasts.map((n) => ({
-        ...n,
-        icon: Megaphone,
-        color: "text-primary",
-        bg: "bg-primary-light",
-        time: n.time || new Date().toISOString(),
-      })),
-    [liveBroadcasts],
+      (data?.data ?? [])
+        .map(mapApiNotification)
+        .map((n) => (readNow.has(String(n.id)) ? { ...n, read: true } : n))
+        .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()),
+    [data, readNow],
   );
 
-  const combined = useMemo(() => {
-    const seen = new Set<string>();
-    const merged = [...liveItems, ...apiItems].filter((n) => {
-      const key = String(n.id);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    return merged.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
-  }, [liveItems, apiItems]);
-
-  const localUnread = combined.filter((n) => !n.read).length;
-  const unreadCount = Math.max(apiUnreadCount, localUnread);
+  const unreadCount = apiUnreadCount;
   const pagination = data?.pagination;
   const totalPages = pagination?.totalPage ?? 1;
   const totalItems = pagination?.total ?? combined.length;
@@ -88,7 +52,6 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
   const markAllRead = async () => {
     try {
       await markAllNotificationsRead().unwrap();
-      markAllLiveRead();
       toast.success("All notifications marked as read");
       refetch();
     } catch (e: unknown) {
@@ -96,7 +59,23 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
     }
   };
 
-  const clearAll = () => clearLive();
+  /** Click: mark this one read, then open its record (if it has one). */
+  const openNotification = (n: MappedNotification) => {
+    const id = String(n.id);
+    if (!n.read) {
+      setReadNow((prev) => new Set(prev).add(id));
+      markNotificationRead(id)
+        .unwrap()
+        .catch(() =>
+          setReadNow((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          }),
+        );
+    }
+    if (n.link) navigate(n.link);
+  };
 
   if (isLoading && combined.length === 0) {
     return (
@@ -121,7 +100,7 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
           <p className="text-sm text-ink-4 mt-0.5">Fleet, trip, and system alerts</p>
         </div>
         <div className="flex gap-2">
-          {(apiUnreadCount > 0 || localUnread > 0) && (
+          {unreadCount > 0 && (
             <button
               type="button"
               onClick={() => void markAllRead()}
@@ -129,15 +108,6 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
               className="text-xs text-primary hover:underline font-semibold disabled:opacity-50"
             >
               {isMarkingAllRead ? "Marking…" : "Mark all as read"}
-            </button>
-          )}
-          {liveBroadcasts.length > 0 && (
-            <button
-              type="button"
-              onClick={clearAll}
-              className="text-xs text-ink-4 hover:text-ink font-semibold"
-            >
-              Clear broadcasts
             </button>
           )}
         </div>
@@ -157,7 +127,7 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
         </div>
       )}
 
-      <NotificationList filtered={combined} />
+      <NotificationList filtered={combined} onOpen={openNotification} />
 
       {totalItems > 0 && (
         <Pagination

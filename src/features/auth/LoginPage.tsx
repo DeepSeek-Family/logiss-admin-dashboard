@@ -4,11 +4,22 @@ import toast from "react-hot-toast";
 import { useLoginMutation } from "@/redux/api/authApi";
 import { useAppDispatch } from "@/redux/hooks";
 import { setCredentials } from "@/redux/slice/authSlice";
-import { getFcmToken } from "@/config/firebase";
+import { DEFAULT_FCM_TOKEN, getFcmToken } from "@/config/firebase";
 import { REDIRECT_AFTER_LOGIN_KEY } from "@/constants/auth-storage";
 import { ROUTES } from "@/constants/routes";
 import { AuthLayout } from "./components/AuthLayout";
 import { RoleSelector, LoginForm } from "@/features/auth";
+
+/**
+ * The browser's notification prompt can stay open forever: don't let it hold
+ * up the login. Push is optional, so after FCM_WAIT_MS we go on without it.
+ */
+const FCM_WAIT_MS = 8000;
+const fcmTokenOrSkip = () =>
+  Promise.race([
+    getFcmToken(),
+    new Promise<string>((resolve) => setTimeout(() => resolve(DEFAULT_FCM_TOKEN), FCM_WAIT_MS)),
+  ]);
 
 const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
   const [step, setStep] = useState(1);
@@ -16,6 +27,9 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [login, { isLoading }] = useLoginMutation();
+  // True from the click until the dashboard opens (or an error), so the
+  // spinner also covers the notification-permission step before the request.
+  const [submitting, setSubmitting] = useState(false);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
@@ -49,8 +63,11 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return; // ignore a second click while logging in
+    setSubmitting(true);
+    let navigated = false;
     try {
-      const fcmToken = await getFcmToken();
+      const fcmToken = await fcmTokenOrSkip();
       const response = await login({ email, password, fcmToken, deviceToken: fcmToken }).unwrap();
       if (response && (response.success || response.data)) {
         const data = response.data;
@@ -114,6 +131,7 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
         setRole(loggedInRole);
 
         const destination = getPostLoginDestination(loggedInRole);
+        navigated = true;
         navigate(destination, { replace: true });
         return;
       } else {
@@ -128,6 +146,9 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
       }
 
       toast.error(errorMsg || "Login failed. Please check your credentials and try again.");
+    } finally {
+      // On success the page is leaving: keep the spinner until it does.
+      if (!navigated) setSubmitting(false);
     }
   };
 
@@ -143,7 +164,7 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
           password={password}
           setPassword={setPassword}
           onSubmit={handleAuth}
-          isLoading={isLoading}
+          isLoading={submitting || isLoading}
           onBack={() => {
             setEmail("");
             setPassword("");

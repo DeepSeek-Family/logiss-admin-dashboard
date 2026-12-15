@@ -17,7 +17,7 @@ const formatClock = (value: string) => {
   const d = new Date(value);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 };
 
 interface TransactionsTableProps {

@@ -1,5 +1,6 @@
 import React from "react";
 import { MapPin } from "lucide-react";
+import { UsDateInput } from "@/shared/components/ui";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 
 const DATE_INPUT =
@@ -32,22 +33,20 @@ export const TripHistoryRangeFilters: React.FC<TripHistoryRangeFiltersProps> = (
     <div className="flex items-center gap-2 flex-wrap">
       <div className="flex items-center gap-2">
         <span className="text-xs text-ink-4 whitespace-nowrap">Start Date</span>
-        <input
-          type="date"
+        <UsDateInput
           value={startDate}
           max={endDate || undefined}
-          onChange={(e) => onStartDateChange(e.target.value)}
+          onChange={(v) => onStartDateChange(v)}
           className={`${DATE_INPUT} ${dateRangeError ? "border-urgent" : "border-line"}`}
           aria-invalid={Boolean(dateRangeError)}
         />
       </div>
       <div className="flex items-center gap-2">
         <span className="text-xs text-ink-4 whitespace-nowrap">End Date</span>
-        <input
-          type="date"
+        <UsDateInput
           value={endDate}
           min={startDate || undefined}
-          onChange={(e) => onEndDateChange(e.target.value)}
+          onChange={(v) => onEndDateChange(v)}
           className={`${DATE_INPUT} ${dateRangeError ? "border-urgent" : "border-line"}`}
           aria-invalid={Boolean(dateRangeError)}
         />

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowLeft, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Badge, Button, Card, Pagination, QueryFeedback } from "@/shared/components/ui";
+import { Badge, Button, Card, Pagination, QueryFeedback, UsDateInput } from "@/shared/components/ui";
 import {
   useGetTripActivitiesQuery,
   type TripActivitiesQueryParams,
@@ -146,19 +146,17 @@ const RecentActivitiesPage = () => {
             </label>
             <label className="space-y-1">
               <span className="text-xs font-semibold text-ink-4">From</span>
-              <input
-                type="date"
+              <UsDateInput
                 value={from}
-                onChange={(e) => updateFilters({ from: e.target.value, page: 1 })}
+                onChange={(v) => updateFilters({ from: v, page: 1 })}
                 className={selectClass}
               />
             </label>
             <label className="space-y-1">
               <span className="text-xs font-semibold text-ink-4">To</span>
-              <input
-                type="date"
+              <UsDateInput
                 value={to}
-                onChange={(e) => updateFilters({ to: e.target.value, page: 1 })}
+                onChange={(v) => updateFilters({ to: v, page: 1 })}
                 className={selectClass}
               />
             </label>

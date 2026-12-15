@@ -46,6 +46,9 @@ export interface IDriverUser {
   email?: string;
   contact?: string;
   applicationStatus?: string;
+  rejectionReason?: string;
+  infoRequestNote?: string;
+  applicationReviewedAt?: string;
   isOnDuty?: boolean;
   trip?: number;
   profile?: string;
@@ -72,12 +75,17 @@ export interface IDriverListResponse {
   data: IDriverUser[];
 }
 
-export type ApplicationStatus = "pending" | "approved" | "rejected";
+export type ApplicationStatus = "pending" | "approved" | "rejected" | "info_requested";
+/** What a reviewer can decide (the server sets the verified flag itself). */
+export type ApplicationDecision = Exclude<ApplicationStatus, "pending">;
 
 export interface IUpdateApplicationStatusPayload {
   id: string;
-  applicationStatus: ApplicationStatus;
-  isAdminVerifiedDriver: boolean;
+  applicationStatus: ApplicationDecision;
+  /** Required by the server when rejecting; shown to the driver. */
+  reason?: string;
+  /** Required by the server when asking for more information. */
+  note?: string;
 }
 
 export interface IUpdateApplicationStatusResponse {
@@ -365,10 +373,14 @@ export const driversApi = baseApi.injectEndpoints({
       IUpdateApplicationStatusResponse,
       IUpdateApplicationStatusPayload
     >({
-      query: ({ id, applicationStatus, isAdminVerifiedDriver }) => ({
+      query: ({ id, applicationStatus, reason, note }) => ({
         url: `/applications/${id}`,
         method: "PATCH",
-        body: { applicationStatus, isAdminVerifiedDriver },
+        body: {
+          applicationStatus,
+          ...(applicationStatus === "rejected" ? { reason } : {}),
+          ...(applicationStatus === "info_requested" ? { note } : {}),
+        },
       }),
       invalidatesTags: (_result, _error, arg) => [
         { type: "Applications", id: arg.id },
