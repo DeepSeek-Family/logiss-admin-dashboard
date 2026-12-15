@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Avatar, Button } from "@/shared/components/ui";
 import type { MappedDriverApplication } from "../utils/helpers";
+import { DriverDocumentsPanel } from "./DriverDocumentsPanel";
 
 const APP_STATUS_CFG: Record<string, { label: string; color: string }> = {
   pending: { label: "Pending", color: "text-warning bg-warning/10" },
@@ -61,6 +62,8 @@ interface ApplicationDetailsProps {
   onRequestInfo?: (note: string) => Promise<boolean> | boolean | void;
   onApprove?: () => void;
   actionsDisabled?: boolean;
+  /** Result of a document review (toast). */
+  onDocumentMessage?: (msg: string, ok: boolean) => void;
 }
 
 export const ApplicationDetails = ({
@@ -69,6 +72,7 @@ export const ApplicationDetails = ({
   onRequestInfo,
   onApprove,
   actionsDisabled = false,
+  onDocumentMessage,
 }: ApplicationDetailsProps) => {
   const appStatus = selectedApp.status || "pending";
   const isApproved = appStatus === "approved";
@@ -241,6 +245,13 @@ export const ApplicationDetails = ({
               <Field label="License class" value={selectedApp.licenseClass} />
               <Field label="Expiration" value={selectedApp.licenseExpires} />
             </div>
+          </div>
+
+          <div className="px-6 py-5 border-b border-line-2">
+            <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-ink-3">
+              Documents
+            </p>
+            <DriverDocumentsPanel driverId={selectedApp.id} onMessage={onDocumentMessage} />
           </div>
 
           <div className="px-6 py-5">

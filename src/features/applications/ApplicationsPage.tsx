@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CheckCircle2, FileCheck, X } from "lucide-react";
-import { Badge, EmptyState, Pagination, QueryFeedback } from "@/shared/components/ui";
+import { CheckCircle2, FileCheck, FolderCog, X } from "lucide-react";
+import { Badge, Button, EmptyState, Pagination, QueryFeedback } from "@/shared/components/ui";
 import { ApplicationCard, ApplicationDetails } from "@/features/applications";
+import { DocumentCategoriesModal } from "./components/DocumentCategoriesModal";
 import ApplicationsPageSkeleton from "./components/ApplicationsPageSkeleton";
 import {
   useGetDriverApplicationsQuery,
@@ -15,7 +16,9 @@ import {
 } from "@/features/applications/utils/helpers";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 
-const Applications = ({ role: _role }: { role?: string | null }) => {
+const Applications = ({ role }: { role?: string | null }) => {
+  const isAdmin = role === "admin";
+  const [showCategories, setShowCategories] = useState(false);
   // ?applicationId=… (from a notification) opens that application.
   const [searchParams] = useSearchParams();
   const linkedAppId = searchParams.get("applicationId");
@@ -139,8 +142,16 @@ const Applications = ({ role: _role }: { role?: string | null }) => {
             Review and manage new driver onboarding requests.
           </p>
         </div>
-        {totalItems > 0 ? <Badge variant="primary">{totalItems} total</Badge> : null}
+        <div className="flex items-center gap-2">
+          {isAdmin ? (
+            <Button variant="outline" icon={FolderCog} className="h-9 text-sm" onClick={() => setShowCategories(true)}>
+              Document categories
+            </Button>
+          ) : null}
+          {totalItems > 0 ? <Badge variant="primary">{totalItems} total</Badge> : null}
+        </div>
       </div>
+      {showCategories ? <DocumentCategoriesModal onClose={() => setShowCategories(false)} /> : null}
 
       {applications.length === 0 ? (
         <section className="flex min-h-[460px] items-center justify-center rounded-xl border border-line-2 bg-white px-6 py-12">
@@ -210,6 +221,7 @@ const Applications = ({ role: _role }: { role?: string | null }) => {
                 )
               }
               actionsDisabled={isUpdating}
+              onDocumentMessage={(msg, ok) => showToast(msg, ok ? "success" : "error")}
             />
           </section>
         </div>
