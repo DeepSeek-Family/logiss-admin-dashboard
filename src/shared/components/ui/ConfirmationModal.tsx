@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, X } from "lucide-react";
 import { Button } from "./Button";
 
@@ -10,7 +10,11 @@ export interface ConfirmationModalProps {
   cancelText?: string;
   variant?: "primary" | "urgent" | "accent" | "warning";
   isLoading?: boolean;
-  onConfirm: () => void | Promise<void>;
+  /** Shows a reason box; its text is passed to onConfirm (audit trail). */
+  reasonLabel?: string;
+  /** Confirm stays disabled until a reason is typed. */
+  reasonRequired?: boolean;
+  onConfirm: (reason?: string) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -22,9 +26,17 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   cancelText = "Cancel",
   variant = "primary",
   isLoading = false,
+  reasonLabel,
+  reasonRequired = false,
   onConfirm,
   onClose,
 }) => {
+  const [reason, setReason] = useState("");
+  // A fresh, empty reason every time the dialog opens.
+  useEffect(() => {
+    if (isOpen) setReason("");
+  }, [isOpen]);
+  const missingReason = Boolean(reasonLabel) && reasonRequired && !reason.trim();
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen && !isLoading) {
@@ -89,6 +101,23 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           </div>
         </div>
 
+        {reasonLabel && (
+          <label className="block mt-4">
+            <span className="text-xs font-semibold text-ink-3">
+              {reasonLabel}
+              {reasonRequired && " *"}
+            </span>
+            <textarea
+              value={reason}
+              maxLength={500}
+              rows={3}
+              disabled={isLoading}
+              onChange={(e) => setReason(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-line-2 bg-bg px-3 py-2 text-sm text-ink outline-none focus:border-primary focus:bg-white"
+            />
+          </label>
+        )}
+
         <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-line-2">
           <Button type="button" variant="outline" size="sm" disabled={isLoading} onClick={onClose}>
             {cancelText}
@@ -97,8 +126,8 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             type="button"
             variant={currentVariant.btnVariant}
             size="sm"
-            disabled={isLoading}
-            onClick={onConfirm}
+            disabled={isLoading || missingReason}
+            onClick={() => onConfirm(reasonLabel ? reason.trim() || undefined : undefined)}
           >
             {isLoading ? (
               <span className="flex items-center gap-2">

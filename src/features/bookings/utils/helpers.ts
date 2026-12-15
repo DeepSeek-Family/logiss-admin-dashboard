@@ -719,6 +719,42 @@ export const isVehicleMatch = (driver: any, booking: any) => {
 };
 
 /** Convert front-end edit patch objects to the exact backend IBooking schema payload structure. */
+/**
+ * Dashboard status words -> the server's bookingStatus values. The server
+ * knows only: pending, assigned, in-progress (en route), confirmed (arrived),
+ * trip-started (picked up), trip-completed (dropped off), completed,
+ * cancelled, no-show. Sending anything else failed with an enum error.
+ */
+const DASHBOARD_TO_API_STATUS: Record<string, string> = {
+  pending_review: "pending",
+  pending: "pending",
+  dispatched: "assigned",
+  en_route: "in-progress",
+  arrived: "confirmed",
+  in_trip: "trip-started",
+  picked_up: "trip-started",
+  dropped_off: "trip-completed",
+  no_show: "no-show",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  pending_review: "Pending Review",
+  pending: "Pending Review",
+  confirmed: "Confirmed",
+  assigned: "Assigned",
+  "in-progress": "En Route",
+  "trip-started": "Picked Up",
+  "trip-completed": "Dropped Off",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  "no-show": "No Show",
+  no_show: "No Show",
+};
+
+/** Human label for a trip status value ("in-progress" -> "En Route"). */
+export const statusLabel = (status: string): string =>
+  STATUS_LABELS[String(status).toLowerCase()] ?? status;
+
 export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string, any> => {
   const payload: Record<string, any> = {};
 
@@ -843,7 +879,9 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     payload.bookingStatus = patch.bookingStatus;
   } else if ("status" in patch) {
     const s = String(patch.status).toLowerCase();
-    if (s === "approved") {
+    if (DASHBOARD_TO_API_STATUS[s]) {
+      payload.bookingStatus = DASHBOARD_TO_API_STATUS[s];
+    } else if (s === "approved") {
       payload.isApproved = "approved";
       payload.bookingStatus = "confirmed";
     } else if (s === "rejected" || s === "cancelled") {

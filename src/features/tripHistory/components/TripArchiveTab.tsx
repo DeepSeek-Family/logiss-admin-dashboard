@@ -48,18 +48,18 @@ import { ServiceDateFilter } from "./ServiceDateFilter";
 import { DriverAssignSelect } from "@/features/bookings/components/DriverAssignSelect";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 
+// Values are the trip's status as mapped from the server (pending shows as
+// pending_review); mapPatchToApiPayload turns them back into bookingStatus.
 const TRIP_STATUS_OPTIONS = [
   { value: "pending_review", label: "Pending Review" },
   { value: "confirmed", label: "Confirmed" },
   { value: "assigned", label: "Assigned" },
-  { value: "dispatched", label: "Dispatched" },
-  { value: "en_route", label: "En Route" },
-  { value: "arrived", label: "Arrived" },
-  { value: "in_trip", label: "In Trip" },
-  { value: "in-progress", label: "In Progress" },
-  { value: "cancelled", label: "Cancelled" },
-  { value: "no_show", label: "No Show" },
+  { value: "in-progress", label: "En Route" },
+  { value: "trip-started", label: "Picked Up" },
+  { value: "trip-completed", label: "Dropped Off" },
   { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "no-show", label: "No Show" },
 ];
 
 const TRIP_STATUS_STYLE: Record<string, string> = {
@@ -70,10 +70,13 @@ const TRIP_STATUS_STYLE: Record<string, string> = {
   en_route: "text-amber-700 bg-amber-50",
   arrived: "text-amber-700 bg-amber-50",
   in_trip: "text-urgent bg-urgent/5",
-  "in-progress": "text-urgent bg-urgent/5",
+  "in-progress": "text-amber-700 bg-amber-50",
+  "trip-started": "text-urgent bg-urgent/5",
+  "trip-completed": "text-accent-dark bg-accent/10",
   completed: "text-accent-dark bg-accent/10",
   cancelled: "text-ink-3 bg-bg",
   no_show: "text-urgent bg-urgent/5",
+  "no-show": "text-urgent bg-urgent/5",
 };
 
 interface TripArchiveTabProps {

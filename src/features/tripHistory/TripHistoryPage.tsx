@@ -20,6 +20,7 @@ import {
   mapApiBooking,
   mapPatchToApiPayload,
   apiErrorMessage,
+  statusLabel,
   assignFilterToUnassignQuery,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
@@ -180,7 +181,9 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     confirmText?: string;
     variant?: "primary" | "urgent" | "accent" | "warning";
     isLoading?: boolean;
-    onConfirm: () => void | Promise<void>;
+    reasonLabel?: string;
+    reasonRequired?: boolean;
+    onConfirm: (reason?: string) => void | Promise<void>;
   }>({
     isOpen: false,
     title: "",
@@ -193,7 +196,9 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     message: string;
     confirmText?: string;
     variant?: "primary" | "urgent" | "accent" | "warning";
-    onConfirm: () => void | Promise<void>;
+    reasonLabel?: string;
+    reasonRequired?: boolean;
+    onConfirm: (reason?: string) => void | Promise<void>;
   }) => {
     setConfirmModal({
       isOpen: true,
@@ -202,10 +207,12 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       confirmText: params.confirmText || "Confirm",
       variant: params.variant || "primary",
       isLoading: false,
-      onConfirm: async () => {
+      reasonLabel: params.reasonLabel,
+      reasonRequired: params.reasonRequired,
+      onConfirm: async (reason?: string) => {
         setConfirmModal((prev) => ({ ...prev, isLoading: true }));
         try {
-          await params.onConfirm();
+          await params.onConfirm(reason);
         } finally {
           setConfirmModal((prev) => ({ ...prev, isOpen: false, isLoading: false }));
         }
@@ -294,8 +301,14 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     const isStatusUpdate =
       patchStatus !== undefined && String(patchStatus) !== String(existingStatus);
 
-    const executeUpdate = async () => {
+    const executeUpdate = async (reason?: string) => {
       const payload = mapPatchToApiPayload(patch);
+      // Staff status changes are corrections: the reason goes to the audit trail.
+      if (reason) {
+        if (payload.bookingStatus === "cancelled") payload.cancellationReason = reason;
+        else if (payload.bookingStatus === "no-show") payload.noShowReason = reason;
+        else payload.reason = reason;
+      }
       try {
         await updateBookingMutation({ id, payload }).unwrap();
         toast.success("Trip updated successfully");
@@ -327,14 +340,16 @@ const TripHistory = ({ role }: { role?: string | null }) => {
 
     if (isStatusUpdate) {
       const statusVal = patch.status || patch.bookingStatus || patch.isApproved;
-      const isUrgent = ["cancelled", "rejected", "no_show"].includes(
-        String(statusVal).toLowerCase(),
-      );
+      const statusKey = String(statusVal).toLowerCase();
+      const isUrgent = ["cancelled", "rejected", "no_show", "no-show"].includes(statusKey);
+      const isNoShow = statusKey === "no_show" || statusKey === "no-show";
       openConfirm({
         title: "Confirm Status Change",
-        message: `Are you sure you want to change status of Trip #${id} to "${statusVal}"?`,
+        message: `Change the status of Trip #${id} to "${statusLabel(String(statusVal))}"?`,
         confirmText: "Update Status",
         variant: isUrgent ? "urgent" : "warning",
+        reasonLabel: isNoShow ? "No-show reason" : "Reason for this change",
+        reasonRequired: true,
         onConfirm: executeUpdate,
       });
       return;
