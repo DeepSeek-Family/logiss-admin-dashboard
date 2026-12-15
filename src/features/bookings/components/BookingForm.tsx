@@ -216,6 +216,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     appointmentTime: "",
     requestedPickup: "",
     returnPickup: "",
+    /** Return pickup this many days after the trip (0 same day, 1 next day). */
+    returnDayOffset: 0,
     tripType: "one-way",
     isWillCall: false,
     mobility: "Ambulatory",
@@ -1231,6 +1233,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       tripType: form.tripType,
       isWillCall: form.isWillCall,
       suggestedPickup: freshPickupSuggestion?.pickupTime24,
+      returnDayOffset: form.returnDayOffset,
+      minReturnGapMinutes: selectedCountyMeta?.minReturnGapMinutes,
     });
     return {
       ...base,
@@ -1243,6 +1247,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     form.returnPickup,
     form.tripType,
     form.isWillCall,
+    form.returnDayOffset,
+    selectedCountyMeta?.minReturnGapMinutes,
     freshPickupSuggestion?.pickupTime24,
     pickupTimeError,
     pickupNoticeWarning,
@@ -1296,6 +1302,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       appointmentTime: "",
       requestedPickup: "",
       returnPickup: "",
+      returnDayOffset: 0,
       tripType: "one-way",
       isWillCall: false,
       mobility: defaultMobility?.name || "Ambulatory",
@@ -1454,6 +1461,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (form.program.trim()) payload.programContext = form.program.trim();
       if (isRound && !form.isWillCall && form.returnPickup) {
         payload.returnTime = toApiTime(form.returnPickup);
+        // Next-day / multi-day return: the date follows each trip's date.
+        if (form.returnDayOffset > 0) {
+          const d = new Date(`${serviceDate}T12:00:00`);
+          d.setDate(d.getDate() + form.returnDayOffset);
+          (payload as any).returnDate = toYmd(d);
+        }
       }
       if (isRecurring) {
         payload.selectedDate = weekdayKeysToNames(recurringDays);
@@ -2303,13 +2316,34 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     </button>
                   </div>
                 </div>
-                <input
-                  type="time"
-                  disabled={form.isWillCall}
-                  className={form.isWillCall ? disabledInputClass : timeInputClass("return")}
-                  value={form.isWillCall ? "" : form.returnPickup}
-                  onChange={(e) => setForm({ ...form, returnPickup: e.target.value })}
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    aria-label="Return date"
+                    disabled={form.isWillCall}
+                    className={form.isWillCall ? disabledInputClass : inputClass}
+                    value={form.returnDayOffset}
+                    onChange={(e) => setForm({ ...form, returnDayOffset: Number(e.target.value) })}
+                  >
+                    {[0, 1, 2, 3].map((n) => {
+                      const label = ["Same day", "Next day", "2 days later", "3 days later"][n];
+                      const base = selectedDates.length === 1 ? new Date(selectedDates[0]) : null;
+                      if (base) base.setDate(base.getDate() + n);
+                      return (
+                        <option key={n} value={n}>
+                          {base ? `${label} (${formatUsDate(toYmd(base))})` : label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <input
+                    type="time"
+                    aria-label="Return pickup time"
+                    disabled={form.isWillCall}
+                    className={form.isWillCall ? disabledInputClass : timeInputClass("return")}
+                    value={form.isWillCall ? "" : form.returnPickup}
+                    onChange={(e) => setForm({ ...form, returnPickup: e.target.value })}
+                  />
+                </div>
               </div>
             )}
 

@@ -131,6 +131,9 @@ interface BookingsListProps {
   setCountyFilter: (val: string) => void;
   assignFilter?: DriverAssignmentFilter;
   setAssignFilter?: (val: DriverAssignmentFilter) => void;
+  /** Show only Will Call returns not yet scheduled. */
+  willCallOnly?: boolean;
+  setWillCallOnly?: (val: boolean) => void;
   pendingCount?: number;
   confirmedCount?: number;
   filteredTrips: any[];
@@ -169,6 +172,8 @@ export const BookingsList: React.FC<BookingsListProps> = ({
   setCountyFilter,
   assignFilter = "",
   setAssignFilter,
+  willCallOnly = false,
+  setWillCallOnly,
   pendingCount,
   confirmedCount,
 
@@ -296,6 +301,20 @@ export const BookingsList: React.FC<BookingsListProps> = ({
               <option value="assigned">Assigned</option>
             </select>
           </div>
+        )}
+        {setWillCallOnly && (
+          <button
+            type="button"
+            onClick={() => setWillCallOnly(!willCallOnly)}
+            aria-pressed={willCallOnly}
+            className={`h-9 px-3 text-xs font-medium border rounded-xl transition-colors ${
+              willCallOnly
+                ? "bg-amber-50 border-amber-300 text-amber-700"
+                : "bg-white border-line text-ink-3 hover:border-amber-300 hover:text-amber-700"
+            }`}
+          >
+            Will Call pending
+          </button>
         )}
         {activeTab === "confirmed" && (
           <RandomAssignButton
@@ -487,6 +506,24 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                           <span className="text-xs text-ink-3 whitespace-nowrap">
                             {formatTripId(booking?.id || booking?._id)}
                           </span>
+                          {booking.legLabel && (
+                            <span className="text-xs font-medium text-ink-4 whitespace-nowrap">
+                              Round trip · {booking.legLabel}
+                            </span>
+                          )}
+                          {booking.awaitingWillCall && (
+                            <span
+                              className={`text-xs font-semibold px-1.5 py-0.5 rounded whitespace-nowrap ${
+                                booking.willCallStatus === "requested"
+                                  ? "bg-urgent/10 text-urgent"
+                                  : "bg-amber-50 text-amber-700"
+                              }`}
+                            >
+                              {booking.willCallStatus === "requested"
+                                ? "Will Call · rider ready"
+                                : "Awaiting Will Call"}
+                            </span>
+                          )}
                           {booking.isUrgent && (
                             <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded uppercase shadow-sm shadow-urgent/30">
                               URGENT
@@ -508,18 +545,34 @@ export const BookingsList: React.FC<BookingsListProps> = ({
 
                       {/* Pickup Time (editable) */}
                       <td className="px-3.5 py-3 whitespace-nowrap min-w-[105px]">
-                        <InlineTime
-                          value={booking?.pickupTime || booking?.requestedPickup || ""}
-                          onCommit={(v) => updateTrip(booking.id, { requestedPickup: v })}
-                        />
+                        {booking.awaitingWillCall ? (
+                          // Setting a time here activates the Will Call return.
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-xs font-semibold text-amber-700">WILL CALL</span>
+                            <InlineTime
+                              value=""
+                              onCommit={(v) => updateTrip(booking.id, { requestedPickup: v })}
+                            />
+                          </div>
+                        ) : (
+                          <InlineTime
+                            value={booking?.pickupTime || booking?.requestedPickup || ""}
+                            onCommit={(v) => updateTrip(booking.id, { requestedPickup: v })}
+                          />
+                        )}
                       </td>
 
                       {/* Appt (editable) */}
                       <td className="px-3.5 py-3 whitespace-nowrap min-w-[95px]">
-                        <InlineTime
-                          value={booking?.appointmentTime}
-                          onCommit={(v) => updateTrip(booking.id, { appointmentTime: v })}
-                        />
+                        {booking.legRole === "return" ? (
+                          // A return leg has no appointment.
+                          <span className="text-xs text-ink-4">—</span>
+                        ) : (
+                          <InlineTime
+                            value={booking?.appointmentTime}
+                            onCommit={(v) => updateTrip(booking.id, { appointmentTime: v })}
+                          />
+                        )}
                       </td>
 
                       {/* Rider */}
@@ -654,7 +707,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                           <div className="w-2.5 h-2.5 rounded-full border-2 border-primary shrink-0" />
                           <RouteLocationLabel
                             locationRaw={booking.pickupLocationRaw}
-                            displayFallback={booking?.pickup}
+                            displayFallback={booking?.pickupAddressText || booking?.pickup}
                           />
 
                           {/* Intermediate Stop Indicator */}
@@ -674,7 +727,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                           <MapPin size={13} className="text-urgent shrink-0" />
                           <RouteLocationLabel
                             locationRaw={booking.dropOffLocationRaw}
-                            displayFallback={booking?.dropoff}
+                            displayFallback={booking?.dropoffAddressText || booking?.dropoff}
                             className="text-ink-2"
                           />
                         </div>

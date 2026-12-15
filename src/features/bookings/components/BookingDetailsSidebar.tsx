@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { RouteLocationLabel } from "./RouteLocationLabel";
 import { XCircle, Navigation, Users, Edit2, Search, MapPin, Loader2 } from "lucide-react";
 import {
   Avatar,
@@ -296,7 +297,12 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                   <div className="w-2.5 h-2.5 rounded-full border-2 border-primary shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-ink-4 mb-0.5">Pickup</p>
-                    <p className="text-xs font-medium text-ink">{selectedBooking.pickup}</p>
+                    <RouteLocationLabel
+                      wrap
+                      className="text-xs font-medium text-ink"
+                      locationRaw={selectedBooking.pickupLocationRaw}
+                      displayFallback={selectedBooking.pickupAddressText || selectedBooking.pickup}
+                    />
                   </div>
                 </div>
                 {selectedBooking.stop && !Array.isArray(selectedBooking.stop) && (
@@ -322,7 +328,12 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                   <MapPin size={13} className="text-urgent shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-ink-4 mb-0.5">Drop-off</p>
-                    <p className="text-xs font-medium text-ink">{selectedBooking.dropoff}</p>
+                    <RouteLocationLabel
+                      wrap
+                      className="text-xs font-medium text-ink"
+                      locationRaw={selectedBooking.dropOffLocationRaw}
+                      displayFallback={selectedBooking.dropoffAddressText || selectedBooking.dropoff}
+                    />
                   </div>
                 </div>
               </div>

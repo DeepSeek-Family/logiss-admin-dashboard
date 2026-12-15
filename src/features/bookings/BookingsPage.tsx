@@ -59,6 +59,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
   );
   const [countyFilter, setCountyFilter] = useState("all");
   const [assignFilter, setAssignFilter] = useState<DriverAssignmentFilter>("");
+  // Only Will Call returns dispatch still has to schedule (QA-10).
+  const [willCallOnly, setWillCallOnly] = useState(false);
   const [driverSearch, setDriverSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -75,8 +77,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
     if (countyFilter && countyFilter !== "all") {
       params.countyId = countyFilter;
     }
+    if (willCallOnly) params.willCall = "pending";
     return params;
-  }, [currentPage, itemsPerPage, bookingSearch, countyFilter]);
+  }, [currentPage, itemsPerPage, bookingSearch, countyFilter, willCallOnly]);
 
   const confirmedListParams = useMemo(() => {
     const params = { ...baseListParams };
@@ -731,6 +734,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
             countyFilter={countyFilter}
             setCountyFilter={(v: string) => {
               setCountyFilter(v);
+              setCurrentPage(1);
+            }}
+            willCallOnly={willCallOnly}
+            setWillCallOnly={(v: boolean) => {
+              setWillCallOnly(v);
               setCurrentPage(1);
             }}
             assignFilter={assignFilter}

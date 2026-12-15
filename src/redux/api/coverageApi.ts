@@ -133,6 +133,7 @@ export interface ICounty {
     advanceBookingHoursOutside?: number;
     arrivalBufferMinutes?: number;
     gpsArrivalToleranceMeters?: number;
+    minReturnGapMinutes?: number;
     tripReasons?: Array<{
       name?: string;
       inside?: string;
@@ -189,6 +190,8 @@ export interface ICountyName {
   extraStopsAllowed?: boolean;
   companionsAllowed?: boolean;
   maximumCompanions?: number | null;
+  /** Least minutes between appointment and return pickup (default 30). */
+  minReturnGapMinutes?: number;
 }
 
 export interface ICountyTripReasonRule {
@@ -442,6 +445,8 @@ export const coverageApi = baseApi.injectEndpoints({
             companionsAllowed: program.companionsAllowed,
             maximumCompanions:
               typeof program.maximumCompanions === "number" ? program.maximumCompanions : null,
+            minReturnGapMinutes:
+              typeof program.minReturnGapMinutes === "number" ? program.minReturnGapMinutes : undefined,
           };
         }),
       }),

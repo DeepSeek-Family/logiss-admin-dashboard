@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
 import { toast } from "react-hot-toast";
 import {
   X,
@@ -403,6 +404,22 @@ export const TripDetailsModal = ({
         age: form.age === "" ? undefined : Number(form.age),
       },
     };
+    // Round-trip return leg: no appointment of its own; a Will Call keeps
+    // "WILL CALL" until dispatch gives it a real time (that activates it).
+    if (trip?.legRole === "return") {
+      delete patch.appointmentTime;
+      delete patch.returnTime;
+      const t = String(patch.pickupTime || "");
+      if (!/\d/.test(t)) {
+        delete patch.pickupTime;
+        delete patch.requestedPickup;
+      }
+    }
+    if (trip?.legRole) {
+      // A leg is one trip; it is not turned back into a round trip.
+      delete patch.type;
+      delete patch.tripType;
+    }
 
     if (driverChanged) {
       patch.driverId = form.driverId;
@@ -499,7 +516,12 @@ export const TripDetailsModal = ({
                   <Link2 size={12} />
                   Leg {legIndex} of {legTotal}
                   {trip.legLabel ? ` · ${trip.legLabel}` : ""}
-                  {trip.linkedLegId ? ` · linked ${trip.linkedLegId}` : ""}
+                  {trip.linkedLegId ? ` · linked ${formatTripId(trip.linkedLegId)}` : ""}
+                  {trip.awaitingWillCall
+                    ? trip.willCallStatus === "requested"
+                      ? " · Will Call: rider is ready, set a pickup time"
+                      : " · Awaiting Will Call"
+                    : ""}
                 </div>
               )}
             </div>
@@ -838,9 +860,12 @@ export const TripDetailsModal = ({
                         </div>
                         <div className="flex-1">
                           <p className="text-xs text-ink-4 mb-0.5">Pickup Location</p>
-                          <p className="text-sm font-medium text-ink leading-snug max-w-lg">
-                            {trip.pickup}
-                          </p>
+                          <RouteLocationLabel
+                            wrap
+                            className="block text-sm font-medium text-ink leading-snug max-w-lg"
+                            locationRaw={trip.pickupLocationRaw}
+                            displayFallback={trip.pickupAddressText || trip.pickup}
+                          />
                         </div>
                       </div>
                       {(
@@ -869,7 +894,12 @@ export const TripDetailsModal = ({
                         <div className="flex-1">
                           <p className="text-xs text-ink-4 mb-0.5">Drop-off Location</p>
                           <p className="text-sm font-medium text-ink leading-snug max-w-lg">
-                            {trip.dropoff}
+                            <RouteLocationLabel
+                              wrap
+                              className="text-sm font-medium text-ink leading-snug"
+                              locationRaw={trip.dropOffLocationRaw}
+                              displayFallback={trip.dropoffAddressText || trip.dropoff}
+                            />
                           </p>
                         </div>
                       </div>

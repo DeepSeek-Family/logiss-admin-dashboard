@@ -104,6 +104,10 @@ export function validateServiceScheduleTimes(input: {
   isWillCall?: boolean;
   /** Suggested pickup ("HH:mm") from driving time + arrival buffer, if known. */
   suggestedPickup?: string;
+  /** Return pickup is this many days after the trip date (0 = same day). */
+  returnDayOffset?: number;
+  /** Funding Source's least minutes between appointment and return (default 30). */
+  minReturnGapMinutes?: number;
 }): ScheduleTimeValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -146,12 +150,15 @@ export function validateServiceScheduleTimes(input: {
     } else if (returnMin == null) {
       errors.push("Return time is not valid.");
     } else if (apptMin != null) {
-      const afterAppt = returnMin - apptMin;
-      if (afterAppt <= 0) {
-        errors.push("Return pickup must be after appointment time.");
-      } else if (afterAppt < MIN_RETURN_AFTER_APPOINTMENT_MIN) {
-        warnings.push(
-          `Return is only ${afterAppt} min after appointment — allow time for the visit or adjust return time.`,
+      // Full date + time: 10 PM appointment, 8 AM return next day is fine.
+      const days = Math.max(0, Math.round(input.returnDayOffset ?? 0));
+      const afterAppt = days * 1440 + returnMin - apptMin;
+      const gap = Math.max(0, input.minReturnGapMinutes ?? MIN_RETURN_AFTER_APPOINTMENT_MIN);
+      if (afterAppt < gap) {
+        errors.push(
+          days === 0 && returnMin <= apptMin
+            ? "Return pickup must be after the appointment time. For a next-day return, set the return date."
+            : `Return pickup must be at least ${gap} minutes after the appointment time.`,
         );
       }
     }
@@ -489,6 +496,9 @@ export const mapApiBooking = (b: IBooking) => {
       email: (userObj as any)?.email,
     },
     pickup: formatLocationString(b.pickupLocation),
+    /** Street address as booked (shown instead of coordinates). */
+    pickupAddressText: (b as any).pickupAddress as string | undefined,
+    dropoffAddressText: (b as any).dropOffAddress as string | undefined,
     pickupLocationRaw: b.pickupLocation,
     dropoff: formatLocationString(b.dropOffLocation),
     dropOffLocationRaw: b.dropOffLocation,
@@ -522,6 +532,18 @@ export const mapApiBooking = (b: IBooking) => {
     driverName,
     tripType,
     type: tripType,
+    // Round trip = two linked trips (QA-09/10): which leg this is.
+    reservationId: (b as any).reservationId,
+    legRole: (b as any).legRole as "outbound" | "return" | undefined,
+    legIndex: (b as any).legRole === "return" ? 2 : (b as any).legRole === "outbound" ? 1 : undefined,
+    legLabel: (b as any).legRole === "return" ? "Return" : (b as any).legRole === "outbound" ? "Outbound" : undefined,
+    linkedLegId: (b as any).linkedLegId ? String((b as any).linkedLegId) : undefined,
+    returnDate: (b as any).returnDate,
+    willCall: Boolean((b as any).willCall),
+    willCallStatus: (b as any).willCallStatus as "awaiting" | "requested" | "activated" | undefined,
+    /** Will Call not yet scheduled by dispatch (no pickup time, no driver). */
+    awaitingWillCall:
+      Boolean((b as any).willCall) && (b as any).willCallStatus !== "activated",
     tripReason: b.tripReason,
     reason: b.tripReason,
     passengerSeats: b.passengerSeats || 1,

@@ -15,12 +15,15 @@ interface RouteLocationLabelProps {
   locationRaw?: unknown;
   displayFallback?: string;
   className?: string;
+  /** Full address on several lines (detail panels) instead of one cut line. */
+  wrap?: boolean;
 }
 
 export const RouteLocationLabel = ({
   locationRaw,
   displayFallback = "",
   className = "",
+  wrap = false,
 }: RouteLocationLabelProps) => {
   const parsed = useMemo(() => parseLatLng(locationRaw), [locationRaw]);
   const fallback = displayFallback?.trim() || "";
@@ -62,11 +65,15 @@ export const RouteLocationLabel = ({
     };
   }, [parsed?.lat, parsed?.lng, fallback]);
 
-  const widthClass = /\bmax-w-/.test(className) ? "" : "max-w-[120px]";
+  const widthClass = wrap || /\bmax-w-/.test(className) ? "" : "max-w-[120px]";
 
   return (
     <span
-      className={`text-xs font-semibold text-ink truncate block ${widthClass} ${className}`}
+      className={
+        wrap
+          ? `block break-words ${className || "text-xs font-semibold text-ink"}`
+          : `text-xs font-semibold text-ink truncate block ${widthClass} ${className}`
+      }
       title={text}
     >
       {text}
