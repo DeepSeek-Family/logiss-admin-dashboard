@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import { useState } from "react";
 import {
   useGetDispatchersQuery,
@@ -42,7 +43,7 @@ export const useUsers = () => {
     contact: d.contact,
     role: (d.role || "dispatcher").toLowerCase(),
     status: d.isBanned ? "inactive" : "active",
-    lastLogin: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : "Active",
+    lastLogin: d.createdAt ? formatUsDate(d.createdAt) : "Active",
     permissions: d.accessScope || [],
   }));
 

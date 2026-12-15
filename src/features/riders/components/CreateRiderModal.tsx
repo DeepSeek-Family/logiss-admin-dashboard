@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, BadgeCheck, Loader2, UserPlus, X } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, GoogleAddressInput } from "@/shared/components/ui";
+import { Button, GoogleAddressInput, UsDateInput } from "@/shared/components/ui";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { useCreateRiderMutation, type IRider } from "@/redux/api/ridersApi";
 import { getUserFacingApiError } from "@/utils/apiError";
@@ -246,13 +246,15 @@ export const CreateRiderModal = ({
                 <label className={labelClass} htmlFor="rider-dob">
                   Date of birth
                 </label>
-                <input
+                <UsDateInput
                   id="rider-dob"
-                  type="date"
                   max={todayYmd()}
                   className={inputClass}
                   value={form.dateOfBirth}
-                  onChange={set("dateOfBirth")}
+                  onChange={(v) => {
+                    setForm((prev) => ({ ...prev, dateOfBirth: v }));
+                    if (error) setError("");
+                  }}
                 />
               </div>
               <div>

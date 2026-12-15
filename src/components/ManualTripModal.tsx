@@ -17,7 +17,7 @@ import {
   HeartPulse,
   Activity,
 } from "lucide-react";
-import { Avatar, Button } from "@/shared/components/ui";
+import { Avatar, Button, UsDateTimeInput } from "@/shared/components/ui";
 import { usePricing, quoteFares, findFundingPolicy } from "@/hooks/usePricing";
 import { useGetMobilitiesQuery } from "@/redux/api/mobilityApi";
 import { resolveMediaUrl } from "@/features/bookings/utils/helpers";
@@ -504,23 +504,21 @@ export const ManualTripModal: React.FC<ManualTripModalProps> = ({
                 <div className="space-y-4">
                   <div className="relative">
                     <p className="mb-1 ml-1 text-xs font-medium uppercase text-ink-4">Pickup</p>
-                    <input
+                    <UsDateTimeInput
                       required
-                      type="datetime-local"
                       className={inputClass}
                       value={form.requestedPickup}
-                      onChange={(e) => setForm({ ...form, requestedPickup: e.target.value })}
+                      onChange={(v) => setForm((prev) => ({ ...prev, requestedPickup: v }))}
                     />
                   </div>
                   <div className="relative">
                     <p className="mb-1 ml-1 text-xs font-medium uppercase text-ink-4">
                       Appointment Time
                     </p>
-                    <input
-                      type="datetime-local"
+                    <UsDateTimeInput
                       className={inputClass}
                       value={form.appointmentTime}
-                      onChange={(e) => setForm({ ...form, appointmentTime: e.target.value })}
+                      onChange={(v) => setForm((prev) => ({ ...prev, appointmentTime: v }))}
                     />
                   </div>
                   <div className="flex p-1 border bg-bg rounded-xl border-line-2">

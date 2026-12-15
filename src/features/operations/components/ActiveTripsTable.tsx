@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 import { Card, Avatar, Badge, Button, Pagination } from "@/shared/components/ui";
 import type { ActiveDriverDuty, PaginationMeta } from "@/redux/api/driversApi";
@@ -110,7 +111,7 @@ export const ActiveTripsTable = ({
                       </td>
                       <td className="hidden xl:table-cell px-6 py-4 whitespace-nowrap">
                         <p className="text-sm font-medium text-ink">{formatDutyDate(duty.date)}</p>
-                        <p className="text-xs text-ink-4 tabular-nums">{duty.date}</p>
+                        <p className="text-xs text-ink-4 tabular-nums">{formatUsDate(duty.date)}</p>
                       </td>
                       <td className="px-3 xl:px-6 py-3 xl:py-4 whitespace-nowrap">
                         <Badge variant="accent" dot className="whitespace-nowrap">

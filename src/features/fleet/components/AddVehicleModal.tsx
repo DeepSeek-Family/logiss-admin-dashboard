@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Plus, X, Check, Wrench, ShieldCheck } from "lucide-react";
-import { Button } from "@/shared/components/ui";
+import { Button, UsDateInput } from "@/shared/components/ui";
 import { FleetForm, EMPTY_FLEET_FORM } from "../types";
 
 export const AddVehicleModal = ({
@@ -127,11 +127,10 @@ export const AddVehicleModal = ({
                     <label className="block text-xs font-medium text-ink-4 mb-2 ml-1">
                       Next Service Date
                     </label>
-                    <input
+                    <UsDateInput
                       className="w-full h-11 px-4 rounded-xl bg-white border border-line-2 focus:border-primary/30 text-sm text-ink outline-none"
-                      type="date"
                       value={form.nextService}
-                      onChange={(e) => set("nextService", e.target.value)}
+                      onChange={(v) => set("nextService", v)}
                     />
                   </div>
                 </div>
@@ -167,11 +166,10 @@ export const AddVehicleModal = ({
                     <label className="block text-xs font-medium text-ink-4 mb-2 ml-1">
                       Expiration Date
                     </label>
-                    <input
+                    <UsDateInput
                       className="w-full h-11 px-4 rounded-xl bg-white border border-line-2 focus:border-primary/30 text-sm text-ink outline-none"
-                      type="date"
                       value={form.insuranceExpiry}
-                      onChange={(e) => set("insuranceExpiry", e.target.value)}
+                      onChange={(v) => set("insuranceExpiry", v)}
                     />
                   </div>
                 </div>

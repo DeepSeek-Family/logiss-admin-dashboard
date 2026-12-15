@@ -29,6 +29,7 @@ import {
   Button,
   GoogleAddressInput,
   loadGoogleMapsScript,
+  UsDateInput,
 } from "@/shared/components/ui";
 import {
   formatTime,
@@ -730,10 +731,9 @@ export const TripDetailsModal = ({
                   <div className="mb-5 grid grid-cols-2 gap-4 p-4 bg-primary-tint/10 rounded-xl border border-primary/20">
                     <div>
                       <p className="text-xs text-ink-4 mb-1">Scheduled Date</p>
-                      <input
-                        type="date"
+                      <UsDateInput
                         value={form.scheduledDate}
-                        onChange={(e) => set("scheduledDate", e.target.value)}
+                        onChange={(v) => set("scheduledDate", v)}
                         className={INPUT}
                       />
                     </div>

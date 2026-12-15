@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { UsDateTimeInput } from "./UsDateInput";
 
 export const INLINE_EDIT_INPUT_CLASS =
   "bg-transparent border border-transparent hover:bg-bg/70 focus:bg-white focus:ring-2 focus:ring-primary/15 rounded-lg px-1.5 py-1 text-xs font-medium text-ink outline-none transition-colors cursor-pointer";
@@ -121,31 +122,55 @@ export const InlineDateTimeInput = ({
 }: InlineDateTimeInputProps) => {
   const initial = toDateTimeLocal(value);
   const [draftValue, setDraftValue] = useState(initial);
+  const cancelled = useRef(false);
 
   useEffect(() => setDraftValue(toDateTimeLocal(value)), [value]);
 
-  const commit = () => {
+  // Date (MM/DD/YYYY) and time are two fields: save when focus leaves both.
+  const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    const box = event.currentTarget;
+    if (box.contains(event.relatedTarget as Node | null)) return;
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     if (draftValue === initial) return;
+    if (!draftValue) {
+      // Half-typed date or time: keep the saved value. Clear only when both
+      // fields were emptied on purpose.
+      const allEmpty = Array.from(box.querySelectorAll("input:not([aria-hidden])")).every(
+        (el) => !(el as HTMLInputElement).value,
+      );
+      if (!allEmpty) {
+        setDraftValue(initial);
+        return;
+      }
+    }
     onCommit(draftValue ? `${draftValue.replace("T", " ")}:00` : "");
   };
 
   return (
-    <input
-      type="datetime-local"
-      value={draftValue}
-      aria-label={ariaLabel}
+    <div
+      className={`w-[230px] ${className}`}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-      onChange={(event) => setDraftValue(event.target.value)}
-      onBlur={commit}
+      onBlur={handleBlur}
       onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
+        const target = event.target as HTMLElement;
+        if (event.key === "Enter") target.blur();
         if (event.key === "Escape") {
+          cancelled.current = true;
           setDraftValue(initial);
-          event.currentTarget.blur();
+          target.blur();
         }
       }}
-      className={`${INLINE_EDIT_INPUT_CLASS} w-[188px] ${className}`}
-    />
+    >
+      <UsDateTimeInput
+        value={draftValue}
+        aria-label={ariaLabel}
+        onChange={setDraftValue}
+        className={`${INLINE_EDIT_INPUT_CLASS} w-full`}
+      />
+    </div>
   );
 };

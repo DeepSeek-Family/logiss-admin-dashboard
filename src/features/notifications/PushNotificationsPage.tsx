@@ -57,7 +57,7 @@ const timeAgo = (iso: string) => {
 };
 
 const formatSentAt = (iso: string) =>
-  new Date(iso).toLocaleString([], {
+  new Date(iso).toLocaleString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",

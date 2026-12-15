@@ -16,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Badge, Button, Card, NumberInput } from "@/shared/components/ui";
+import { Badge, Button, Card, NumberInput, UsDateInput } from "@/shared/components/ui";
 import { ROUTES } from "@/constants/routes";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import {
@@ -570,21 +570,19 @@ const FundingSourceSetupPage = () => {
       </label>
       <label className="block text-sm font-medium">
         Effective from *
-        <input
+        <UsDateInput
           className={input}
-          type="date"
           value={draft.effectiveFrom}
-          onChange={(e) => set("effectiveFrom", e.target.value)}
+          onChange={(v) => set("effectiveFrom", v)}
         />
         {errors.effectiveFrom && <p className="mt-1 text-xs text-urgent">{errors.effectiveFrom}</p>}
       </label>
       <label className="block text-sm font-medium">
         Effective until
-        <input
+        <UsDateInput
           className={input}
-          type="date"
           value={draft.effectiveUntil}
-          onChange={(e) => set("effectiveUntil", e.target.value)}
+          onChange={(v) => set("effectiveUntil", v)}
         />
       </label>
       <label className="block text-sm font-medium">
