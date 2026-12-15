@@ -808,6 +808,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           drivers={mergedDrivers}
           onClose={closeLinkedTrip}
           onUpdate={handleUpdateBooking}
+          onApprove={(id) => handleApprove(id)}
         />
       )}
 

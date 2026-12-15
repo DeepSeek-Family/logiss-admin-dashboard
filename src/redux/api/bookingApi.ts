@@ -558,8 +558,10 @@ export const bookingApi = baseApi.injectEndpoints({
         method: "PATCH",
         body: payload,
       }),
-      invalidatesTags: [
+      // The single booking too, so an open popup shows the new status.
+      invalidatesTags: (_result, _error, { id }) => [
         { type: "bookings", id: "LIST" },
+        { type: "bookings", id },
         { type: "Riders", id: "LIST" },
       ],
     }),
