@@ -928,7 +928,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     key: string;
     zone: "inside" | "outside";
     violations: string[];
+    allowAdminOverride: boolean;
   } | null>(null);
+  // Admin override of a funding-source rule (minimum notice, etc.): only when
+  // the Funding Source allows it, and always with a reason (kept in the audit).
+  const [overrideOn, setOverrideOn] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
   const rulesCheckUserId = selectedUserId || form.passengerId.trim();
   const rulesCheckKey = JSON.stringify([
     apiCountyId,
@@ -974,6 +979,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
           key: rulesCheckKey,
           zone: res.data.zone,
           violations: res.data.violations || [],
+          allowAdminOverride: Boolean(res.data.allowAdminOverride),
         });
       } catch {
         // Network / county errors surface on Show Price; keep the local checks.
@@ -1074,7 +1080,17 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [violationKey]);
 
-  const canCalculatePrice = priceBlockers.length === 0 && contractViolations.length === 0;
+  const overrideAllowed =
+    serverRulesFresh && Boolean(serverRules?.allowAdminOverride) && contractViolations.length > 0;
+  const overrideActive = overrideAllowed && overrideOn && overrideReason.trim().length > 0;
+  /** Rule problems that still stop pricing / saving (none once an override with a reason is on). */
+  const blockingViolations = overrideActive ? [] : contractViolations;
+  const withOverride = <T extends object>(payload: T): T =>
+    overrideActive
+      ? { ...payload, adminOverride: true, adminOverrideReason: overrideReason.trim() }
+      : payload;
+
+  const canCalculatePrice = priceBlockers.length === 0 && blockingViolations.length === 0;
 
   const buildCalculatePricePayload = (
     pickupRaw: [number, number],
@@ -1106,12 +1122,16 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     if (form.requestedPickup) payload.pickupTime = toApiTime(form.requestedPickup);
     const routeMiles = selectedRouteMiles();
     if (routeMiles) payload.selectedRouteMiles = routeMiles;
-    return payload;
+    return withOverride(payload);
   };
 
   const handleShowPrice = async () => {
-    if (contractViolations.length) {
-      toast.error(contractViolations[0]);
+    if (blockingViolations.length) {
+      toast.error(
+        overrideAllowed
+          ? `${blockingViolations[0]} Tick "Admin override" and give a reason to continue.`
+          : blockingViolations[0],
+      );
       return;
     }
     if (priceBlockers.length) {
@@ -1339,8 +1359,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (contractViolations.length) {
-      toast.error(contractViolations[0]);
+    if (blockingViolations.length) {
+      toast.error(
+        overrideAllowed
+          ? `${blockingViolations[0]} Tick "Admin override" and give a reason to continue.`
+          : blockingViolations[0],
+      );
       return;
     }
     const userId = selectedUserId || form.passengerId.trim();
@@ -1472,7 +1496,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         payload.selectedDate = weekdayKeysToNames(recurringDays);
         payload.endDate = recurringEndDate;
       }
-      return payload;
+      return withOverride(payload);
     };
 
     const datesToSend = isRecurring ? [selectedDates[0]] : selectedDates;
@@ -2090,6 +2114,28 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                         {v}
                       </p>
                     ))}
+                    {overrideAllowed && (
+                      <div className="pt-2 space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-medium text-ink-2">
+                          <input
+                            type="checkbox"
+                            checked={overrideOn}
+                            onChange={(e) => setOverrideOn(e.target.checked)}
+                          />
+                          Admin override
+                        </label>
+                        {overrideOn && (
+                          <input
+                            type="text"
+                            className={inputClass}
+                            value={overrideReason}
+                            maxLength={500}
+                            placeholder="Reason for the override (required, saved in the audit trail)"
+                            onChange={(e) => setOverrideReason(e.target.value)}
+                          />
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -245,6 +245,9 @@ export interface IRecentAddress {
 
 export interface ICreateBookingPayload {
   userId: string;
+  /** Staff only: book past a funding-source rule (e.g. minimum notice); needs a reason. */
+  adminOverride?: boolean;
+  adminOverrideReason?: string;
   pickupLocation: number[] | number;
   dropOffLocation: number[] | number;
   stopAddress?: number[] | number;
