@@ -44,7 +44,9 @@ import {
   extractBookingStopsCoords,
   fareTotal,
   auditChangeLines,
+  to2NumArrayLoc,
 } from "../../bookings/utils/helpers";
+import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import {
   PRICING_METHOD_LABELS,
@@ -272,7 +274,7 @@ export const TripDetailsModal = ({
     type: isRound ? "round-trip" : "one-way",
     reason: trip?.tripReason || trip?.reason || "",
     source: trip?.programContext || trip?.source || "",
-    pickup: formatLocField(trip?.pickupLocation || trip?.pickup),
+    pickup: trip?.pickupAddressText || formatLocField(trip?.pickupLocation || trip?.pickup),
     stops: (Array.isArray(trip?.stops)
       ? trip.stops.map((s: any) => formatLocField(s))
       : trip?.stopAddress
@@ -282,7 +284,7 @@ export const TripDetailsModal = ({
         : trip?.stop
           ? [formatLocField(trip.stop)]
           : []) as string[],
-    dropoff: formatLocField(trip?.dropOffLocation || trip?.dropoff),
+    dropoff: trip?.dropoffAddressText || formatLocField(trip?.dropOffLocation || trip?.dropoff),
     phone: initialPhone,
     age: trip?.rider?.age ?? "",
     mobility:
@@ -316,11 +318,33 @@ export const TripDetailsModal = ({
       }
       return updated;
     });
-  const setStop = (i: number, v: string) =>
+  // Which places the staff member changed, and the point Google gave for each.
+  // Untouched places are not sent: the saved coordinates stay as they are
+  // (before, the shown text was sent back and re-read as numbers, swapping
+  // lat/lng, so the server could not find a route).
+  const placeEdits = useRef<{
+    pickup?: [number, number] | null;
+    dropoff?: [number, number] | null;
+    stops?: Record<number, [number, number]>;
+    stopsTouched?: boolean;
+  }>({});
+  const setStop = (i: number, v: string) => {
+    placeEdits.current.stopsTouched = true;
+    if (placeEdits.current.stops) delete placeEdits.current.stops[i];
     setForm((f) => ({ ...f, stops: f.stops.map((s, idx) => (idx === i ? v : s)) }));
-  const addStop = () => setForm((f) => ({ ...f, stops: [...f.stops, ""] }));
-  const removeStop = (i: number) =>
+  };
+  const addStop = () => {
+    placeEdits.current.stopsTouched = true;
+    setForm((f) => ({ ...f, stops: [...f.stops, ""] }));
+  };
+  const removeStop = (i: number) => {
+    placeEdits.current.stopsTouched = true;
+    placeEdits.current.stops = {};
     setForm((f) => ({ ...f, stops: f.stops.filter((_, idx) => idx !== i) }));
+  };
+  /** Point for an edited place: the picked suggestion, a typed "lat, lng", or a lookup. */
+  const resolvePlace = async (text: string, picked?: [number, number] | null) =>
+    picked || to2NumArrayLoc(text) || (text.trim() ? await geocodeAddress(text) : null);
 
   const driver = (drivers || []).find((d) => String(d?.id) === String(form.driverId));
 
@@ -357,7 +381,7 @@ export const TripDetailsModal = ({
   const legIndex = trip?.legIndex || 1;
   const legTotal = trip?.linkedLegId || isRoundTripLeg ? 2 : 1;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const scheduledTimeOfDayVal = form.scheduledTimeOfDay || form.requestedPickup;
     const scheduledTime =
       form.scheduledDate && scheduledTimeOfDayVal
@@ -434,7 +458,34 @@ export const TripDetailsModal = ({
       }
     }
 
+    // Places: only the ones that were changed, as real points + their text.
+    const edits = placeEdits.current;
+    for (const k of ["pickup", "pickupLocation", "dropoff", "dropOffLocation", "stops", "stopAddress"])
+      delete patch[k];
+    if (edits.pickup !== undefined) {
+      const point = await resolvePlace(form.pickup, edits.pickup);
+      if (!point) return void toast.error("Pick the pickup address from the Google suggestions.");
+      patch.pickupLocation = point;
+      patch.pickupAddress = form.pickup.trim();
+    }
+    if (edits.dropoff !== undefined) {
+      const point = await resolvePlace(form.dropoff, edits.dropoff);
+      if (!point) return void toast.error("Pick the drop-off address from the Google suggestions.");
+      patch.dropOffLocation = point;
+      patch.dropOffAddress = form.dropoff.trim();
+    }
+    if (edits.stopsTouched) {
+      const idx = form.stops.findIndex((s) => s.trim());
+      if (idx >= 0) {
+        const point = await resolvePlace(form.stops[idx], edits.stops?.[idx]);
+        if (!point) return void toast.error("Pick the stop address from the Google suggestions.");
+        patch.stopAddress = point;
+        patch.stopAddressText = form.stops[idx].trim();
+      }
+    }
+
     onUpdate?.(trip.id || trip._id, patch);
+    placeEdits.current = {};
     setEditMode(false);
   };
 
@@ -785,7 +836,13 @@ export const TripDetailsModal = ({
                       <p className="text-xs text-ink-4 mb-1">Pickup Location (Google Maps)</p>
                       <GoogleAddressInput
                         value={form.pickup}
-                        onChange={(address) => set("pickup", address)}
+                        onChange={(address) => {
+                          placeEdits.current.pickup = null;
+                          set("pickup", address);
+                        }}
+                        onSelectCoords={(coords) => {
+                          placeEdits.current.pickup = coords;
+                        }}
                         className={INPUT}
                         placeholder="Search address or Google Maps..."
                       />
@@ -813,6 +870,12 @@ export const TripDetailsModal = ({
                             <GoogleAddressInput
                               value={s}
                               onChange={(val) => setStop(i, val)}
+                              onSelectCoords={(coords) => {
+                                placeEdits.current.stops = {
+                                  ...(placeEdits.current.stops || {}),
+                                  [i]: coords,
+                                };
+                              }}
                               className={INPUT}
                               placeholder="Search stop address..."
                             />
@@ -831,7 +894,13 @@ export const TripDetailsModal = ({
                       <p className="text-xs text-ink-4 mb-1">Drop-off Location (Google Maps)</p>
                       <GoogleAddressInput
                         value={form.dropoff}
-                        onChange={(address) => set("dropoff", address)}
+                        onChange={(address) => {
+                          placeEdits.current.dropoff = null;
+                          set("dropoff", address);
+                        }}
+                        onSelectCoords={(coords) => {
+                          placeEdits.current.dropoff = coords;
+                        }}
                         className={INPUT}
                         placeholder="Search address or Google Maps..."
                       />

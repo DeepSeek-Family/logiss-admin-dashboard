@@ -1372,8 +1372,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       toast.error("Please select an existing passenger");
       return;
     }
-    const pickupLocation = tripGps.pickup || toLocationValue(form.pickup);
-    const dropOffLocation = tripGps.dropoff || toLocationValue(form.dropoff);
+    // Typed address text (no suggestion picked) is looked up, never read as numbers.
+    let pickupLocation = tripGps.pickup || toLocationValue(form.pickup);
+    let dropOffLocation = tripGps.dropoff || toLocationValue(form.dropoff);
+    if (!pickupLocation && form.pickup.trim()) pickupLocation = await geocodeAddress(form.pickup);
+    if (!dropOffLocation && form.dropoff.trim())
+      dropOffLocation = await geocodeAddress(form.dropoff);
     if (pickupLocation == null || dropOffLocation == null) {
       toast.error("Please enter or select valid pickup and dropoff locations from Google Maps");
       return;
@@ -1435,7 +1439,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     const stopIdx = form.stops.findIndex((s) => s.trim());
     const stopValue = stopIdx >= 0 ? form.stops[stopIdx].trim() : "";
     const stopAddress =
-      (stopIdx >= 0 && stopsGps[stopIdx]) || (stopValue ? toLocationValue(stopValue) : undefined);
+      (stopIdx >= 0 && stopsGps[stopIdx]) ||
+      (stopValue ? toLocationValue(stopValue) || (await geocodeAddress(stopValue)) : undefined);
     if (stopValue && stopAddress == null) {
       toast.error("Please enter a valid stop address location");
       return;

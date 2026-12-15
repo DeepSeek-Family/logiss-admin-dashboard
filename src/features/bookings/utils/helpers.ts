@@ -237,7 +237,7 @@ const personName = (
     .trim();
 };
 
-import { detectCountyFromAddress, extractGpsFromAddress } from "@/utils/geofenceEngine";
+import { extractGpsFromAddress } from "@/utils/geofenceEngine";
 import { normalizeAddressText } from "@/utils/addressText";
 
 const personInitials = (person?: Pick<IBookingUser, "firstName" | "lastName"> | null): string => {
@@ -245,6 +245,18 @@ const personInitials = (person?: Pick<IBookingUser, "firstName" | "lastName"> | 
   return `${person.firstName?.[0] || ""}${person.lastName?.[0] || ""}`.toUpperCase();
 };
 
+const inCoordRange = (a: number, b: number) =>
+  Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 180 && Math.abs(b) <= 180 &&
+  (Math.abs(a) <= 90 || Math.abs(b) <= 90);
+
+/**
+ * A coordinate pair from an array or a "lat, lng" string. Address text is NOT
+ * a coordinate: before, the first two numbers of "7201 Stafford Park Dr, VA
+ * 23234" became [7201, 23234], and text with no numbers fell back to a fixed
+ * Richmond point, so rules / prices / routes ran on a wrong place (Google:
+ * "Longitude must be in the range [-180, 180]"). Address text returns
+ * undefined, and callers geocode it.
+ */
 export const to2NumArrayLoc = (val: any): [number, number] | undefined => {
   if (val == null || val === "") return undefined;
 
@@ -252,42 +264,23 @@ export const to2NumArrayLoc = (val: any): [number, number] | undefined => {
     if (val.length >= 2) {
       const n1 = Number(val[0]);
       const n2 = Number(val[1]);
-      if (Number.isFinite(n1) && Number.isFinite(n2)) {
-        return [n1, n2];
-      }
-    } else if (val.length === 1) {
-      const n1 = Number(val[0]);
-      if (Number.isFinite(n1)) return [n1, 0];
+      if (inCoordRange(n1, n2)) return [n1, n2];
     }
+    return undefined;
   }
 
   const strVal = String(val).trim();
   if (!strVal) return undefined;
 
-  const nums = strVal.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
-  if (nums && nums.length >= 2) {
-    if (Number.isFinite(nums[0]) && Number.isFinite(nums[1])) {
-      return [nums[0], nums[1]];
-    }
+  // Only a bare pair: "37.40, -77.73" / "[-77.73, 37.40]".
+  const pair = /^\[?\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*\]?$/.exec(strVal);
+  if (pair) {
+    const n1 = Number(pair[1]);
+    const n2 = Number(pair[2]);
+    if (inCoordRange(n1, n2)) return [n1, n2];
   }
 
-  const extracted = extractGpsFromAddress(strVal);
-  if (extracted) return extracted;
-
-  const detected = detectCountyFromAddress(strVal);
-  if (
-    detected.matchedBy !== "fallback" &&
-    detected.gpsEstimate &&
-    detected.gpsEstimate.length === 2
-  ) {
-    return detected.gpsEstimate;
-  }
-
-  if (nums && nums.length === 1 && Number.isFinite(nums[0])) {
-    return [nums[0], 0];
-  }
-
-  return [37.5407, -77.436];
+  return extractGpsFromAddress(strVal);
 };
 
 export const parseLatLng = (val: any): { lat: number; lng: number } | null => {
@@ -806,6 +799,12 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
   if (stopAddressVal !== undefined && stopAddressVal !== null && stopAddressVal !== "") {
     const locArr = to2NumArrayLoc(stopAddressVal);
     if (locArr) payload.stopAddress = toGeoJsonPosition(locArr);
+  }
+
+  // Address text of a changed place (shown on the trip instead of coordinates).
+  for (const key of ["pickupAddress", "dropOffAddress", "stopAddressText"] as const) {
+    const text = typeof patch[key] === "string" ? patch[key].trim() : "";
+    if (text) payload[key] = text;
   }
 
   // 8. Mobility Requirements (mobilityRequirements) -> Mongo ObjectId string
