@@ -97,6 +97,8 @@ export interface FundingSourceDraft {
   programName: string;
   effectiveFrom: string;
   effectiveUntil: string;
+  /** IANA time zone the program operates in ("" = server default). */
+  timezone: string;
   description: string;
   isActive: boolean;
   /** 100% free: riders under this source pay no co-pay. Stored on the Funding Source. */

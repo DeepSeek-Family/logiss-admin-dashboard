@@ -130,6 +130,7 @@ export const baseApi = createApi({
     "Payments",
     "Dispatchers",
     "ActiveTrips",
+    "RiderEligibility",
   ],
   endpoints: () => ({}),
 });

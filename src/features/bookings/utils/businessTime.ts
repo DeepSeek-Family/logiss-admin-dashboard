@@ -7,8 +7,24 @@
 export const BUSINESS_TIME_ZONE: string =
   (import.meta.env?.VITE_BUSINESS_TIME_ZONE as string | undefined)?.trim() || "America/New_York";
 
-export const BUSINESS_TIME_LABEL =
-  BUSINESS_TIME_ZONE === "America/New_York" ? "Virginia time" : BUSINESS_TIME_ZONE;
+/** Time zones a Funding Source can operate in (Funding Source setup). */
+export const US_TIME_ZONES: { id: string; label: string }[] = [
+  { id: "America/New_York", label: "Eastern (New York)" },
+  { id: "America/Chicago", label: "Central (Chicago)" },
+  { id: "America/Denver", label: "Mountain (Denver)" },
+  { id: "America/Phoenix", label: "Mountain, no DST (Phoenix)" },
+  { id: "America/Los_Angeles", label: "Pacific (Los Angeles)" },
+  { id: "America/Anchorage", label: "Alaska (Anchorage)" },
+  { id: "Pacific/Honolulu", label: "Hawaii (Honolulu)" },
+];
+
+/** "Eastern time", "Central time"… for a booking's Funding Source time zone. */
+export const timeZoneLabel = (zone: string = BUSINESS_TIME_ZONE): string => {
+  const known = US_TIME_ZONES.find((z) => z.id === zone);
+  return known ? `${known.label.split(" (")[0].split(",")[0]} time` : zone;
+};
+
+export const BUSINESS_TIME_LABEL = timeZoneLabel(BUSINESS_TIME_ZONE);
 
 export interface BusinessNow {
   /** Calendar day in the business zone, "YYYY-MM-DD". */

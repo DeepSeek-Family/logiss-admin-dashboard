@@ -154,6 +154,7 @@ export interface ICounty {
   };
   effectiveFrom?: string | null;
   effectiveTo?: string | null;
+  timezone?: string | null;
   isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -170,6 +171,8 @@ export interface ICountyName {
   _id: string;
   name?: string;
   isActive?: boolean;
+  /** IANA time zone of the program (empty = server default). */
+  timezone?: string;
   /** Linked payer — needed for booking create/quote without loading the payer list. */
   payersId?: string;
   /**
@@ -407,7 +410,7 @@ export const coverageApi = baseApi.injectEndpoints({
         url: "/counties",
         method: "GET",
         // `v` busts RTK cache from older name-only responses that lacked tripReasons.
-        params: { fields: "name,isActive,payersId,programRules", v: 3 },
+        params: { fields: "name,isActive,payersId,programRules,timezone", v: 4 },
       }),
       transformResponse: (response: any): ICountyNamesResponse => ({
         success: response?.success !== false,
@@ -431,6 +434,7 @@ export const coverageApi = baseApi.injectEndpoints({
             isActive: county.isActive,
             payersId: countyPayerId(county) || undefined,
             tripReasonsLoaded: Array.isArray(rawReasons),
+            timezone: county.timezone || undefined,
             tripReasons: reasonRules?.map((r) => r.name),
             tripReasonRules: reasonRules,
             extraStopsAllowed: program.extraStopsAllowed,

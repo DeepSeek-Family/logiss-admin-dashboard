@@ -162,6 +162,7 @@ export const mapCountyToDraft = (county: ICounty): FundingSourceDraft => {
     programName: county.programName || "",
     effectiveFrom: ymd(county.effectiveFrom),
     effectiveUntil: ymd(county.effectiveTo),
+    timezone: county.timezone || "",
     description: county.description || "",
     isActive: county.isActive !== false,
     authorizationRequired: eligibility?.authorizationIdRequired !== false,

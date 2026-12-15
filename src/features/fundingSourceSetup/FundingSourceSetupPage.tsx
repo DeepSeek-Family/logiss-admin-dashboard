@@ -51,6 +51,8 @@ import {
 } from "./defaults";
 import { GeofenceUploadField, mergeGeoJsonFiles } from "./GeofenceUploadField";
 import { CreateMobilityModal } from "./CreateMobilityModal";
+import { RiderEligibilityPanel } from "./RiderEligibilityPanel";
+import { BUSINESS_TIME_ZONE, US_TIME_ZONES } from "@/features/bookings/utils/businessTime";
 import {
   extractExistingGeofences,
   mapCountyToDraft,
@@ -585,6 +587,27 @@ const FundingSourceSetupPage = () => {
           onChange={(e) => set("effectiveUntil", e.target.value)}
         />
       </label>
+      <label className="block text-sm font-medium">
+        Time zone
+        <select
+          className={input}
+          value={draft.timezone}
+          onChange={(e) => set("timezone", e.target.value)}
+        >
+          <option value="">Default ({BUSINESS_TIME_ZONE})</option>
+          {US_TIME_ZONES.map((z) => (
+            <option key={z.id} value={z.id}>
+              {z.label}
+            </option>
+          ))}
+          {draft.timezone && !US_TIME_ZONES.some((z) => z.id === draft.timezone) ? (
+            <option value={draft.timezone}>{draft.timezone}</option>
+          ) : null}
+        </select>
+        <span className="mt-1 block text-xs font-normal text-ink-4">
+          Booking times, minimum notice and pickup suggestions use this time zone.
+        </span>
+      </label>
       <label className="block text-sm font-medium md:col-span-2">
         Description
         <textarea
@@ -608,7 +631,7 @@ const FundingSourceSetupPage = () => {
         on={draft.authorizationRequired}
         setOn={(v) => set("authorizationRequired", v)}
         label="Authorization ID required"
-        note="Block bookings for riders who have no authorization ID."
+        note="Riders must be on this Funding Source's approved passenger list (active ID, matching name and date of birth) to register and book funded trips."
       />
       <NumberField
         label="Monthly trip limit (0 = unlimited)"
@@ -634,6 +657,13 @@ const FundingSourceSetupPage = () => {
           onChange={(e) => set("riderEligibilityNotes", e.target.value)}
         />
       </label>
+      {isEdit && editId ? (
+        <RiderEligibilityPanel countyId={editId} />
+      ) : (
+        <p className="rounded-xl bg-bg px-4 py-3 text-sm text-ink-4">
+          Save this Funding Source first, then open it again to upload the approved passenger list.
+        </p>
+      )}
     </div>
   );
   const programRules = (

@@ -166,6 +166,7 @@ export const buildCountyContractBody = ({
     description: draft.description.trim() || undefined,
     effectiveFrom: draft.effectiveFrom || undefined,
     effectiveTo: draft.effectiveUntil || undefined,
+    timezone: draft.timezone || undefined,
     isActive: draft.isActive,
     ...topLevel,
     geofences,

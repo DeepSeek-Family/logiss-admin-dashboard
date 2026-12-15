@@ -60,6 +60,7 @@ import {
   ISelectedRouteMiles,
 } from "@/redux/api/bookingApi";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
+import { useGetRiderApprovedFundingSourcesQuery } from "@/redux/api/riderEligibilityApi";
 import { useGetRidersQuery } from "@/redux/api/ridersApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { useGetMobilitiesQuery } from "@/redux/api/mobilityApi";
@@ -95,7 +96,7 @@ import { FarePaymentSection } from "./FarePaymentSection";
 import { RouteSelectMap, type RouteSelection } from "./RouteSelectMap";
 import { RecentAddressChips } from "./RecentAddressChips";
 import { addressTextForBooking } from "../utils/recentAddresses";
-import { BUSINESS_TIME_LABEL, businessNow, minutesUntil } from "../utils/businessTime";
+import { BUSINESS_TIME_ZONE, businessNow, minutesUntil, timeZoneLabel } from "../utils/businessTime";
 import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
 const inputClass =
@@ -281,6 +282,23 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const riderDropdownRef = useRef<HTMLDivElement>(null);
   const [selectedDriver, setSelectedDriver] = useState<any>(null);
   const [selectedUserId, setSelectedUserId] = useState("");
+  // QA-02: the Funding Sources this passenger is approved under (referral list).
+  const { data: approvedSourcesResponse } = useGetRiderApprovedFundingSourcesQuery(selectedUserId, {
+    skip: !isMongoId(selectedUserId),
+  });
+  const approvedCountyIds = useMemo(
+    () => (isMongoId(selectedUserId) ? (approvedSourcesResponse?.data || []).map((a) => a.countyId) : []),
+    [approvedSourcesResponse, selectedUserId],
+  );
+  // Approved passenger: only their approved Funding Sources can be picked
+  // (the server refuses any other). Otherwise all, and the server decides.
+  const pickableCounties = useMemo(
+    () =>
+      approvedCountyIds.length
+        ? countyOptions.filter((c) => approvedCountyIds.includes(c._id))
+        : countyOptions,
+    [approvedCountyIds, countyOptions],
+  );
   const [riderCounty, setRiderCounty] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -394,13 +412,36 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     }
   }, [availableMobility, form.mobilityId, form.mobility]);
 
+  // On-screen boundary hint follows the trip's Funding Source, never simply
+  // the first service area in the list (QA-02). No Funding Source yet = the
+  // area is detected from the pickup address below.
   useEffect(() => {
-    if (!availableCounties.length) return;
-    setForm((prev) => {
-      if (prev.county && availableCounties.some((c) => c.name === prev.county)) return prev;
-      return { ...prev, county: availableCounties[0].name };
-    });
-  }, [availableCounties]);
+    if (!availableCounties.length || !quoteCounty?.name) return;
+    const match = availableCounties.find(
+      (c) => c.name.trim().toLowerCase() === quoteCounty.name.trim().toLowerCase(),
+    );
+    if (!match) return;
+    setForm((prev) => (prev.county === match.name ? prev : { ...prev, county: match.name }));
+  }, [availableCounties, quoteCounty?.name]);
+
+  // Approved under exactly one Funding Source and none on the profile: use it.
+  useEffect(() => {
+    if (form.countyId || approvedCountyIds.length !== 1) return;
+    const only = countyOptions.find((c) => c._id === approvedCountyIds[0]);
+    if (!only) return;
+    setForm((prev) =>
+      prev.countyId
+        ? prev
+        : {
+            ...prev,
+            countyId: only._id,
+            county: String(only.name || "").trim(),
+            payerSourceId: only.payersId || "",
+            fundingSource: String(only.name || "").trim(),
+            manualFareOverride: false,
+          },
+    );
+  }, [approvedCountyIds, countyOptions, form.countyId]);
 
   const fundingPolicies = (pricing.fundingPolicies || []).filter((p) => p.active);
   const selectedPolicy =
@@ -1147,7 +1188,13 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     const timer = setInterval(() => setNowTick(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  const bizNow = useMemo(() => businessNow(new Date(nowTick)), [nowTick]);
+  // Times are wall clock in the trip's Funding Source time zone (per program).
+  const tripTimeZone = selectedCountyMeta?.timezone || BUSINESS_TIME_ZONE;
+  const tripTimeLabel = timeZoneLabel(tripTimeZone);
+  const bizNow = useMemo(
+    () => businessNow(new Date(nowTick), tripTimeZone),
+    [nowTick, tripTimeZone],
+  );
 
   // Earliest selected date + pickup time, compared with business "now".
   const minutesToPickup = useMemo(() => {
@@ -1161,7 +1208,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const noticeHours = freshPickupSuggestion?.minimumNoticeHours ?? 0;
   const pickupTimeError =
     minutesToPickup != null && minutesToPickup < 0
-      ? `This pickup time has already passed (${BUSINESS_TIME_LABEL} now ${bizNow.label}). Choose a later time or date.`
+      ? `This pickup time has already passed (${tripTimeLabel} now ${bizNow.label}). Choose a later time or date.`
       : null;
   const pickupNoticeWarning =
     !pickupTimeError &&
@@ -1241,7 +1288,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       program: "",
       source: "",
       authNotes: "",
-      county: availableCounties[0]?.name || "",
+      county: "",
       insideCounty: true,
       pickup: "",
       dropoff: "",
@@ -2084,20 +2131,25 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                       });
                     }}
                   >
-                    {countyOptions.length === 0 ? (
+                    {pickableCounties.length === 0 ? (
                       <option value="">No county contracts from API</option>
                     ) : (
                       <option value="" disabled>
                         Select funding source
                       </option>
                     )}
-                    {countyOptions.map((c) => (
+                    {pickableCounties.map((c) => (
                       <option key={c._id} value={c._id}>
                         {c.name || c._id}
                       </option>
                     ))}
                   </select>
                 </div>
+                {approvedCountyIds.length ? (
+                  <p className="text-xs text-ink-4">
+                    Only the Funding Sources this passenger is approved under.
+                  </p>
+                ) : null}
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-medium text-ink-3">Program Context</label>
@@ -2207,7 +2259,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
             </div>
 
             <p className="mt-3 text-xs text-ink-4">
-              All times are {BUSINESS_TIME_LABEL} · now {bizNow.label}
+              All times are {tripTimeLabel} · now {bizNow.label}
             </p>
 
             {(scheduleTimeValidation.errors.length > 0 ||
