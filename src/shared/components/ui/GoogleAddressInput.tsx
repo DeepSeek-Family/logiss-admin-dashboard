@@ -7,8 +7,23 @@ let googleMapsScriptPromise: Promise<void> | null = null;
 const mapsApiReady = () =>
   Boolean((window as any).google?.maps?.Map || (window as any).google?.maps?.places);
 
+/** Fired when Google rejects the key for this website (QA-15). */
+export const MAPS_AUTH_FAILURE_EVENT = "logiss:maps-auth-failure";
+export const mapsAuthFailed = () => Boolean((window as any).__logissMapsAuthFailed);
+
 export const loadGoogleMapsScript = (): Promise<void> => {
   if (typeof window === "undefined") return Promise.resolve();
+  // Google calls this when the key is not allowed here (referrer, billing,
+  // API not enabled): the map stays grey with no streets. Say so instead.
+  if (!(window as any).gm_authFailure) {
+    (window as any).gm_authFailure = () => {
+      (window as any).__logissMapsAuthFailed = true;
+      console.error(
+        `[Maps] Google rejected the Maps API key for ${window.location.origin}. Allow this domain in the key's HTTP referrers and enable Maps JavaScript API + Routes API (billing on).`,
+      );
+      window.dispatchEvent(new Event(MAPS_AUTH_FAILURE_EVENT));
+    };
+  }
   if (mapsApiReady()) return Promise.resolve();
   if (googleMapsScriptPromise) return googleMapsScriptPromise;
 

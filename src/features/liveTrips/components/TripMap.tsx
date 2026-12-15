@@ -1,166 +1,191 @@
-import React from "react";
-import { Plus, Minus } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { loadGoogleMapsScript } from "@/shared/components/ui";
+import { MAPS_AUTH_FAILURE_EVENT, mapsAuthFailed } from "@/shared/components/ui/GoogleAddressInput";
+import { useGetLiveDriversQuery, type ILiveDriver } from "@/redux/api/driverTrackingApi";
+import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
+import { parseRouteCoordinate } from "@/utils/googleMaps";
+
+/**
+ * QA-15: the dispatch map. Was a drawing (grid + one curved line, drivers at
+ * made-up spots). Now the Google map with every working driver at their real
+ * last position (live = green / blue, older = grey "last known" with its
+ * time), and the selected trip's pickup, drop-off and driving route.
+ */
 
 interface TripMapProps {
   drivers: any[];
   trips: any[];
   selectedDriver: any;
+  selectedTrip?: any;
   setSelectedTripId: (id: string) => void;
 }
 
-export const TripMap: React.FC<TripMapProps> = ({
-  drivers,
-  trips,
-  selectedDriver,
-  setSelectedTripId,
-}) => {
+/** Positions refresh this often (the driver app shares about every 15 s). */
+const POLL_MS = 15_000;
+const DEFAULT_CENTER = { lat: 37.5407, lng: -77.436 };
+
+const ageText = (seconds: number) =>
+  seconds < 60
+    ? `${seconds}s ago`
+    : seconds < 3600
+      ? `${Math.round(seconds / 60)} min ago`
+      : `${Math.round(seconds / 3600)} h ago`;
+
+const markerColor = (d: ILiveDriver) =>
+  !d.location?.live ? "#9CA3AF" : d.trip ? "#0F6E56" : "#2969CD";
+
+export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripId }) => {
+  const mapDivRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<any>(null);
+  const driverMarkersRef = useRef<any[]>([]);
+  const tripLayerRef = useRef<any[]>([]);
+  const fittedRef = useRef(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const { data } = useGetLiveDriversQuery(undefined, { pollingInterval: POLL_MS });
+  const liveDrivers = data?.drivers ?? [];
+
+  // Google refused the key on this website: say it, not a grey box.
+  useEffect(() => {
+    const KEY_ERROR = `Google Maps refused the API key for ${window.location.host}. The key owner must allow this domain and enable Maps JavaScript + Routes API.`;
+    if (mapsAuthFailed()) setMapError(KEY_ERROR);
+    const onFail = () => setMapError(KEY_ERROR);
+    window.addEventListener(MAPS_AUTH_FAILURE_EVENT, onFail);
+    return () => window.removeEventListener(MAPS_AUTH_FAILURE_EVENT, onFail);
+  }, []);
+
+  // Map once.
+  useEffect(() => {
+    let active = true;
+    loadGoogleMapsScript()
+      .then(() => {
+        const google = (window as any).google;
+        if (!active || !mapDivRef.current) return;
+        if (!google?.maps) {
+          setMapError("Google Maps did not load (check the Maps API key for this website).");
+          return;
+        }
+        mapRef.current = new google.maps.Map(mapDivRef.current, {
+          center: DEFAULT_CENTER,
+          zoom: 10,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+        });
+      })
+      .catch(() => active && setMapError("Google Maps did not load (check the Maps API key for this website)."));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Drivers.
+  useEffect(() => {
+    const google = (window as any).google;
+    const map = mapRef.current;
+    if (!google?.maps || !map) return;
+    driverMarkersRef.current.forEach((m) => m.setMap(null));
+    driverMarkersRef.current = [];
+    const bounds = new google.maps.LatLngBounds();
+    for (const d of liveDrivers) {
+      if (!d.location) continue;
+      const position = { lat: d.location.lat, lng: d.location.lng };
+      bounds.extend(position);
+      const marker = new google.maps.Marker({
+        position,
+        map,
+        title: `${d.name} · ${d.location.live ? "live" : "last known"} ${ageText(d.location.ageSeconds)}${d.trip ? ` · trip ${d.trip.status}` : d.onDuty ? " · available" : ""}`,
+        label: {
+          text: d.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase(),
+          color: "#FFFFFF",
+          fontSize: "10px",
+          fontWeight: "600",
+        },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 13,
+          fillColor: markerColor(d),
+          fillOpacity: 1,
+          strokeColor: "#FFFFFF",
+          strokeWeight: 2,
+        },
+        zIndex: d.location.live ? 2 : 1,
+      });
+      if (d.trip) marker.addListener("click", () => setSelectedTripId(d.trip!.bookingId));
+      driverMarkersRef.current.push(marker);
+    }
+    // First data: show every driver; later refreshes keep the dispatcher's view.
+    if (!fittedRef.current && !bounds.isEmpty()) {
+      fittedRef.current = true;
+      map.fitBounds(bounds, 40);
+    }
+  }, [liveDrivers, setSelectedTripId]);
+
+  // Selected trip: pickup, drop-off, driving route.
+  const pickupKey = JSON.stringify(selectedTrip?.pickupLocationRaw ?? null);
+  const dropKey = JSON.stringify(selectedTrip?.dropOffLocationRaw ?? null);
+  useEffect(() => {
+    const google = (window as any).google;
+    const map = mapRef.current;
+    tripLayerRef.current.forEach((l) => l?.setMap(null));
+    tripLayerRef.current = [];
+    if (!google?.maps || !map || !selectedTrip) return;
+    const pickup = parseRouteCoordinate(selectedTrip.pickupLocationRaw);
+    const drop = parseRouteCoordinate(selectedTrip.dropOffLocationRaw);
+    if (!pickup || !drop) return;
+    let active = true;
+    const dot = (position: { lat: number; lng: number }, color: string, title: string) =>
+      new google.maps.Marker({
+        position,
+        map,
+        title,
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 8,
+          fillColor: color,
+          fillOpacity: 1,
+          strokeColor: "#FFFFFF",
+          strokeWeight: 2,
+        },
+      });
+    tripLayerRef.current.push(
+      dot(pickup, "#2969CD", `Pickup: ${selectedTrip.pickup || ""}`),
+      dot(drop, "#EF4444", `Drop-off: ${selectedTrip.dropoff || ""}`),
+    );
+    void getDrivingRoutePath(google, [pickup, drop]).then((path) => {
+      if (!active) return;
+      const line = createDirectionalRoutePolyline(google, map, path, "#2969CD");
+      tripLayerRef.current.push(line);
+      const bounds = new google.maps.LatLngBounds();
+      path.forEach((p) => bounds.extend(p));
+      map.fitBounds(bounds, 40);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTrip?.id, pickupKey, dropKey]);
+
+  const live = liveDrivers.filter((d) => d.location?.live).length;
+  const lastKnown = liveDrivers.filter((d) => d.location && !d.location.live).length;
+  const noFix = liveDrivers.filter((d) => !d.location).length;
+
   return (
     <div className="relative bg-bg rounded-xl border border-line-2 overflow-hidden min-h-[260px]">
-      <svg
-        className="absolute inset-0 w-full h-full"
-        viewBox="0 0 800 500"
-        preserveAspectRatio="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path
-              d="M 40 0 L 0 0 0 40"
-              fill="none"
-              stroke="rgba(41, 105, 205, 0.05)"
-              strokeWidth="1"
-            />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid)" />
-        <line
-          x1="0"
-          y1="175"
-          x2="800"
-          y2="175"
-          stroke="white"
-          strokeWidth="4"
-          strokeOpacity="0.4"
-        />
-        <line
-          x1="0"
-          y1="325"
-          x2="800"
-          y2="325"
-          stroke="white"
-          strokeWidth="4"
-          strokeOpacity="0.4"
-        />
-        <line
-          x1="240"
-          y1="0"
-          x2="240"
-          y2="500"
-          stroke="white"
-          strokeWidth="4"
-          strokeOpacity="0.4"
-        />
-        <line
-          x1="560"
-          y1="0"
-          x2="560"
-          y2="500"
-          stroke="white"
-          strokeWidth="4"
-          strokeOpacity="0.4"
-        />
-        <rect x="40" y="50" width="120" height="75" rx="4" fill="rgba(255,255,255,0.1)" />
-        <rect x="360" y="200" width="80" height="50" rx="4" fill="rgba(255,255,255,0.1)" />
-        <rect x="600" y="75" width="160" height="150" rx="4" fill="rgba(255,255,255,0.1)" />
-        <rect x="80" y="350" width="96" height="90" rx="4" fill="rgba(255,255,255,0.1)" />
-        <rect x="320" y="375" width="120" height="50" rx="4" fill="rgba(255,255,255,0.1)" />
-        <path
-          d="M 240 175 Q 400 50 560 325"
-          fill="none"
-          stroke="#0F6E56"
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeOpacity="0.3"
-        />
-        <path
-          d="M 240 175 Q 400 50 560 325"
-          fill="none"
-          stroke="white"
-          strokeWidth="2"
-          strokeDasharray="4 4"
-          strokeLinecap="round"
-        />
-        <g transform="translate(560, 325)">
-          <circle r="8" fill="#A32D2D" />
-          <circle r="12" fill="none" stroke="#A32D2D" strokeWidth="2" strokeOpacity="0.3">
-            <animate attributeName="r" from="8" to="16" dur="1.5s" repeatCount="indefinite" />
-            <animate
-              attributeName="opacity"
-              from="0.3"
-              to="0"
-              dur="1.5s"
-              repeatCount="indefinite"
-            />
-          </circle>
-        </g>
-      </svg>
-
-      <div className="absolute inset-0 pointer-events-none">
-        {(drivers || [])
-          .filter((d: any) => d?.onDuty)
-          .map((driver: any, index: number) => {
-            const isSelected = selectedDriver?.id === driver?.id;
-            const left =
-              driver?.id === "DRV-2024-8421"
-                ? "30%"
-                : index === 1
-                  ? "70%"
-                  : index === 2
-                    ? "15%"
-                    : "85%";
-            const top =
-              driver?.id === "DRV-2024-8421"
-                ? "35%"
-                : index === 1
-                  ? "20%"
-                  : index === 2
-                    ? "80%"
-                    : "75%";
-            const status =
-              driver?.id === "DRV-2024-8421" ? "in_trip" : index === 3 ? "break" : "available";
-            const statusColor = (s: string) =>
-              s === "in_trip" ? "bg-accent" : s === "break" ? "bg-warning" : "bg-primary";
-            return (
-              <div
-                key={driver?.id || index}
-                className={`absolute w-8 h-8 -translate-x-1/2 -translate-y-1/2 ${statusColor(status)} rounded-full border-2 border-white shadow-lg flex items-center justify-center text-xs font-medium text-white pointer-events-auto cursor-pointer group transition-colors duration-300 ${isSelected ? "scale-125 ring-4 ring-white z-10" : ""}`}
-                style={{ left, top }}
-                onClick={() => {
-                  const t = (trips || []).find(
-                    (tr: any) =>
-                      tr?.driverId === driver?.id &&
-                      ["in_trip", "en_route", "arrived", "assigned"].includes(tr?.status),
-                  );
-                  if (t) setSelectedTripId(t.id);
-                }}
-              >
-                {driver?.initials || "?"}
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-ink text-white px-2 py-1 rounded text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-20 shadow-md">
-                  {driver?.name || "Unknown"} ·{" "}
-                  {status === "in_trip" ? "In Trip" : status === "break" ? "Break" : "Available"}
-                </div>
-              </div>
-            );
-          })}
-      </div>
-
-      <div className="absolute top-3 right-3 flex flex-col gap-1">
-        <button className="w-7 h-7 bg-white rounded-lg border border-line-2 flex items-center justify-center text-ink hover:bg-bg shadow-sm">
-          <Plus size={14} />
-        </button>
-        <button className="w-7 h-7 bg-white rounded-lg border border-line-2 flex items-center justify-center text-ink hover:bg-bg shadow-sm">
-          <Minus size={14} />
-        </button>
+      <div ref={mapDivRef} className="absolute inset-0" />
+      {mapError ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-white/90 p-6 text-center text-xs text-urgent">
+          {mapError}
+        </div>
+      ) : null}
+      <div className="absolute bottom-2 left-2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs text-ink-3 shadow-sm border border-line-2">
+        <span className="font-semibold text-ink">{live}</span> live ·{" "}
+        <span className="font-semibold text-ink">{lastKnown}</span> last known
+        {noFix ? (
+          <>
+            {" "}
+            · <span className="font-semibold text-ink">{noFix}</span> no location yet
+          </>
+        ) : null}
       </div>
     </div>
   );

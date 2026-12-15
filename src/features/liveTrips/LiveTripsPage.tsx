@@ -206,6 +206,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
             drivers={drivers}
             trips={trips}
             selectedDriver={selectedDriver}
+            selectedTrip={selectedTrip}
             setSelectedTripId={setSelectedTripId}
           />
 

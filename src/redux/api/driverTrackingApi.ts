@@ -71,8 +71,32 @@ const normalizeDriverTrack = (response: any, arg: IDriverTrackQueryParams): IDri
   };
 };
 
+/** QA-15: dispatch map positions (server: GET /driver-tracking/live). */
+export interface ILiveDriver {
+  driverId: string;
+  name: string;
+  onDuty: boolean;
+  /** null: no position received yet. live=false: last known, `at` says when. */
+  location: { lat: number; lng: number; at: string; ageSeconds: number; live: boolean } | null;
+  trip: {
+    bookingId: string;
+    status: string;
+    pickupAddress: string | null;
+    dropOffAddress: string | null;
+    pickupLocation: number[] | null;
+    dropOffLocation: number[] | null;
+  } | null;
+}
+
 export const driverTrackingApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getLiveDrivers: builder.query<{ drivers: ILiveDriver[]; generatedAt: string }, void>({
+      query: () => ({ url: "/driver-tracking/live" }),
+      transformResponse: (response: { data?: { drivers?: ILiveDriver[]; generatedAt?: string } }) => ({
+        drivers: response?.data?.drivers ?? [],
+        generatedAt: response?.data?.generatedAt ?? "",
+      }),
+    }),
     getDriverTrack: builder.query<IDriverTrack, IDriverTrackQueryParams>({
       query: ({ driverId, from, to }) => ({
         url: `/driver-tracking/${encodeURIComponent(driverId)}/track`,
@@ -86,4 +110,4 @@ export const driverTrackingApi = baseApi.injectEndpoints({
   overrideExisting: false,
 });
 
-export const { useGetDriverTrackQuery } = driverTrackingApi;
+export const { useGetDriverTrackQuery, useGetLiveDriversQuery } = driverTrackingApi;
