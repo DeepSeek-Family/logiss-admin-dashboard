@@ -148,8 +148,8 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
         },
       });
     tripLayerRef.current.push(
-      dot(pickup, "#2969CD", `Pickup: ${selectedTrip.pickup || ""}`),
-      dot(drop, "#EF4444", `Drop-off: ${selectedTrip.dropoff || ""}`),
+      dot(pickup, "#2969CD", `Pickup: ${selectedTrip.pickupAddressText || ""}`.trim()),
+      dot(drop, "#EF4444", `Drop-off: ${selectedTrip.dropoffAddressText || ""}`.trim()),
     );
     void getDrivingRoutePath(google, [pickup, drop]).then((path) => {
       if (!active) return;

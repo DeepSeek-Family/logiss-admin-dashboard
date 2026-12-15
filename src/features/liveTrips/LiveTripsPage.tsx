@@ -31,6 +31,7 @@ import {
 import { toast } from "react-hot-toast";
 import { Card, Avatar, Badge, Button, TripStatusBadge } from "@/shared/components/ui";
 import { useTrips } from "@/hooks/useTrips";
+import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
 import { useDrivers } from "@/hooks/useDrivers";
 import { tripTypeLabel, formatTime } from "@/utils/helpers";
 import {
@@ -284,7 +285,11 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
               {/* Route + Times */}
               <div className="flex items-center gap-2 px-3 py-2.5 bg-bg rounded-xl mb-4 text-xs text-ink-4 overflow-hidden">
                 <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                <span className="truncate text-ink">{selectedTrip.pickup}</span>
+                <RouteLocationLabel
+                  className="truncate text-ink"
+                  locationRaw={selectedTrip.pickupLocationRaw}
+                  displayFallback={selectedTrip.pickupAddressText}
+                />
 
                 {Array.isArray(selectedTrip.stops) &&
                   selectedTrip.stops.map((s: string, i: number) => (
@@ -297,7 +302,11 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
 
                 <MoveRight size={11} className="text-ink-4/50 shrink-0" />
                 <MapPin size={11} className="text-urgent shrink-0" />
-                <span className="truncate text-ink">{selectedTrip.dropoff}</span>
+                <RouteLocationLabel
+                  className="truncate text-ink"
+                  locationRaw={selectedTrip.dropOffLocationRaw}
+                  displayFallback={selectedTrip.dropoffAddressText}
+                />
 
                 <div className="ml-auto flex items-center gap-4 shrink-0 pl-3 border-l border-line-2">
                   <div className="text-right">

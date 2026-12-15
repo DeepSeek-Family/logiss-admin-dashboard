@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { parseLatLng } from "@/features/bookings/utils/helpers";
 import { reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import { loadGoogleMapsScript } from "@/shared/components/ui/GoogleAddressInput";
+import { normalizeAddressText } from "@/utils/addressText";
 
 const COORDS_PATTERN = /^-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\./;
 
@@ -26,7 +27,7 @@ export const RouteLocationLabel = ({
   wrap = false,
 }: RouteLocationLabelProps) => {
   const parsed = useMemo(() => parseLatLng(locationRaw), [locationRaw]);
-  const fallback = displayFallback?.trim() || "";
+  const fallback = normalizeAddressText(displayFallback);
 
   const [text, setText] = useState(() => {
     if (fallback && !looksLikeCoordinateLabel(fallback)) return fallback;
@@ -57,7 +58,7 @@ export const RouteLocationLabel = ({
       }
       const addr = await reverseGeocodeLngLat(parsed.lng, parsed.lat);
       if (cancelled) return;
-      setText(addr || fallback || `${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}`);
+      setText(normalizeAddressText(addr) || fallback || `${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}`);
     })();
 
     return () => {

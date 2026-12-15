@@ -238,6 +238,7 @@ const personName = (
 };
 
 import { detectCountyFromAddress, extractGpsFromAddress } from "@/utils/geofenceEngine";
+import { normalizeAddressText } from "@/utils/addressText";
 
 const personInitials = (person?: Pick<IBookingUser, "firstName" | "lastName"> | null): string => {
   if (!person) return "";
@@ -497,8 +498,8 @@ export const mapApiBooking = (b: IBooking) => {
     },
     pickup: formatLocationString(b.pickupLocation),
     /** Street address as booked (shown instead of coordinates). */
-    pickupAddressText: (b as any).pickupAddress as string | undefined,
-    dropoffAddressText: (b as any).dropOffAddress as string | undefined,
+    pickupAddressText: normalizeAddressText((b as any).pickupAddress) || undefined,
+    dropoffAddressText: normalizeAddressText((b as any).dropOffAddress) || undefined,
     pickupLocationRaw: b.pickupLocation,
     dropoff: formatLocationString(b.dropOffLocation),
     dropOffLocationRaw: b.dropOffLocation,
