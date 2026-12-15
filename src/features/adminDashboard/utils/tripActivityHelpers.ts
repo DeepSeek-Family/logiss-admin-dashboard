@@ -1,3 +1,4 @@
+import { formatUsDateTime } from "@/utils/helpers";
 import { Car, CheckCircle2, MapPin, UserCheck, type LucideIcon } from "lucide-react";
 import type { TripActivity, TripActivityType } from "@/redux/api/tripActivityApi";
 
@@ -59,10 +60,5 @@ export const formatActivityTime = (iso?: string): string => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? "—"
-    : date.toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
+    : formatUsDateTime(date);
 };

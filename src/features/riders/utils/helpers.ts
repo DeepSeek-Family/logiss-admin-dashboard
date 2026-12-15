@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import type { IRider } from "@/redux/api/ridersApi";
 import { isMongoId } from "@/features/bookings/utils/helpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
@@ -31,12 +32,8 @@ export const displayDob = (iso?: string | null): string => {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return typeof iso === "string" ? iso : "";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  // Calendar day as stored (UTC), shown MM/DD/YYYY.
+  return formatUsDate(d.toISOString());
 };
 
 export const formatRiderCurrency = (value?: number | null): string => {

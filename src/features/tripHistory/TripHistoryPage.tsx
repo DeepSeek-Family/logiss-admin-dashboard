@@ -343,14 +343,18 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       const statusKey = String(statusVal).toLowerCase();
       const isUrgent = ["cancelled", "rejected", "no_show", "no-show"].includes(statusKey);
       const isNoShow = statusKey === "no_show" || statusKey === "no-show";
+      // The trip popup's Cancel already asked for a reason: don't ask twice.
+      const givenReason = [patch.cancelReason, patch.noShowReason, patch.reason].find(
+        (v) => typeof v === "string" && v.trim(),
+      ) as string | undefined;
       openConfirm({
         title: "Confirm Status Change",
         message: `Change the status of Trip #${id} to "${statusLabel(String(statusVal))}"?`,
         confirmText: "Update Status",
         variant: isUrgent ? "urgent" : "warning",
-        reasonLabel: isNoShow ? "No-show reason" : "Reason for this change",
-        reasonRequired: true,
-        onConfirm: executeUpdate,
+        reasonLabel: givenReason ? undefined : isNoShow ? "No-show reason" : "Reason for this change",
+        reasonRequired: !givenReason,
+        onConfirm: (reason) => executeUpdate(reason ?? givenReason),
       });
       return;
     }

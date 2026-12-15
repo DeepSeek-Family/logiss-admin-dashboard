@@ -895,7 +895,9 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
   // Cancel reason: the server keeps it in the trip audit trail.
   const cancelReasonVal = patch.cancelReason ?? patch.cancellationReason;
   if (typeof cancelReasonVal === "string" && cancelReasonVal.trim()) {
-    payload.cancellationReason = cancelReasonVal.trim().slice(0, 500);
+    // A no-show needs noShowReason on the server (it refuses one without).
+    if (payload.bookingStatus === "no-show") payload.noShowReason = cancelReasonVal.trim().slice(0, 500);
+    else payload.cancellationReason = cancelReasonVal.trim().slice(0, 500);
   }
 
   // 18. Trip timestamps staff can correct ("yyyy-MM-dd HH:mm:ss", "" clears).

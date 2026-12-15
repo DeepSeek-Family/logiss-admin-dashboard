@@ -69,7 +69,7 @@ export function businessNow(at: Date = new Date(), timeZone = BUSINESS_TIME_ZONE
   return {
     ymd: `${get("year")}-${get("month")}-${get("day")}`,
     minutes: hour * 60 + minute,
-    label: `${h}:${m} ${period ?? ""}`.trim() + `, ${label.date.join(" ")}`,
+    label: `${h}:${m} ${period ?? ""}`.trim() + `, ${get("month")}/${get("day")}/${get("year")}`,
   };
 }
 

@@ -1,3 +1,4 @@
+import { formatUsDateTime } from "@/utils/helpers";
 import { useMemo, useState } from "react";
 import {
   Bell,
@@ -56,14 +57,7 @@ const timeAgo = (iso: string) => {
   return `${Math.floor(hrs / 24)}d ago`;
 };
 
-const formatSentAt = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const formatSentAt = (iso: string) => formatUsDateTime(iso);
 
 const TH = "px-5 py-3 text-xs font-semibold uppercase text-ink-4";
 

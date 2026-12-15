@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import { useMemo, useCallback } from "react";
 import {
   useGetAllVehiclesQuery,
@@ -59,12 +60,7 @@ export const normalizeVehicle = (v: any) => {
     if (!iso) return "—";
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "—";
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    });
+    return formatUsDate(d.toISOString());
   };
 
   const assignedDriver = driverRef

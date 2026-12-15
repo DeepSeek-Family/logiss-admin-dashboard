@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import React, { useEffect, useRef, useState } from "react";
 import { Calendar as CalendarIcon, X } from "lucide-react";
 import { MultiCalendar } from "@/shared/components/ui";
@@ -32,7 +33,7 @@ export const ServiceDateFilter: React.FC<ServiceDateFilterProps> = ({ value, onC
   };
 
   const label = selectedDate
-    ? selectedDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    ? formatUsDate(selectedDate)
     : "All Dates";
 
   return (

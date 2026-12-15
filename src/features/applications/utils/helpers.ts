@@ -1,3 +1,4 @@
+import { formatUsDate } from "@/utils/helpers";
 import type { IDriverUser } from "@/redux/api/driversApi";
 import { driverFullName, driverInitials } from "@/features/drivers/utils/helpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
@@ -6,12 +7,8 @@ const displayDate = (iso?: string): string => {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  // Calendar day as stored (UTC), shown MM/DD/YYYY.
+  return formatUsDate(d.toISOString());
 };
 
 export const licenseImageUrls = (value: unknown): string[] => {

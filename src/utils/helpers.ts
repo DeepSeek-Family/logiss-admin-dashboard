@@ -14,16 +14,9 @@ export const formatTime = (iso: string | number | Date | null | undefined): stri
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 };
 
-export const formatShortDate = (iso: string | number | Date | null | undefined): string => {
-  if (!iso) return "";
-  if (typeof iso === "string") {
-    const local = parseLocalYmd(iso);
-    if (local) return local.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  }
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return typeof iso === "string" ? iso : "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-};
+/** Short date for lists: MM/DD/YYYY (client: US numeric dates everywhere). */
+export const formatShortDate = (iso: string | number | Date | null | undefined): string =>
+  formatUsDate(iso);
 
 /**
  * US date for display: MM/DD/YYYY. A "YYYY-MM-DD…" string keeps its calendar
@@ -52,15 +45,40 @@ export const usDateToYmd = (text: string): string => {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 };
 
-export const formatDateTime = (iso: string | number | Date | null | undefined): string => {
+/**
+ * Business time zone for event times (submitted, audit, logs). Same default
+ * as the booking form (Eastern); never the browser's zone, so staff abroad
+ * see the time the client sees.
+ */
+const DEFAULT_TIME_ZONE: string =
+  (import.meta.env?.VITE_BUSINESS_TIME_ZONE as string | undefined)?.trim() || "America/New_York";
+
+/** An instant as "12/15/2026, 3:04 PM EST" in the business (or given) time zone. */
+export const formatUsDateTime = (
+  iso: string | number | Date | null | undefined,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string => {
   if (!iso) return "";
-  return new Date(iso).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(d.getTime())) return typeof iso === "string" ? iso : "";
+  try {
+    return d.toLocaleString("en-US", {
+      timeZone,
+      month: "2-digit",
+      day: "2-digit",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    });
+  } catch {
+    // Unknown zone name: fall back to the default zone.
+    return formatUsDateTime(d, DEFAULT_TIME_ZONE);
+  }
 };
+
+export const formatDateTime = (iso: string | number | Date | null | undefined): string =>
+  formatUsDateTime(iso);
 
 export const timeAgo = (iso: string | number | Date | null | undefined): string => {
   if (!iso) return "just now";

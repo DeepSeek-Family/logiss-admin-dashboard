@@ -1,5 +1,5 @@
 import type { IDriverUser } from "@/redux/api/driversApi";
-import { formatShortDate } from "@/utils/helpers";
+import { formatShortDate, formatUsDate } from "@/utils/helpers";
 import { isMongoId } from "@/features/bookings/utils/helpers";
 import { imageUrl, resolveMediaUrl } from "@/utils/imageUrl";
 import { vehicleFromDriverAssign } from "@/features/fleet/utils/vehicleHelpers";
@@ -42,12 +42,8 @@ const displayDate = (iso?: string): string => {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  // Calendar day as stored (UTC), shown MM/DD/YYYY.
+  return formatUsDate(d.toISOString());
 };
 
 const licenseBlock = (driver: IDriverUser) => {

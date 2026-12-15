@@ -8,7 +8,7 @@ import {
   type TripActivityType,
 } from "@/redux/api/tripActivityApi";
 import { ROUTES } from "@/constants/routes";
-import { timeAgo } from "@/utils/helpers";
+import { formatUsDate, timeAgo } from "@/utils/helpers";
 import {
   formatActivityTime,
   TRIP_ACTIVITY_META,
@@ -243,7 +243,7 @@ const RecentActivitiesPage = () => {
                         <td className="px-4 py-3 text-xs text-ink-2">{a.driverName || "—"}</td>
                         <td className="px-4 py-3 text-xs text-ink-2">{a.riderName || "—"}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-3">
-                          {[a.serviceDate, a.pickupTime].filter(Boolean).join(" · ") || "—"}
+                          {[a.serviceDate ? formatUsDate(a.serviceDate) : "", a.pickupTime].filter(Boolean).join(" · ") || "—"}
                         </td>
                       </tr>
                     );

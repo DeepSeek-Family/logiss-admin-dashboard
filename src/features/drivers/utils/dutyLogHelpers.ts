@@ -1,5 +1,5 @@
 import type { ActiveDutySession, IDriverDutyLog } from "@/redux/api/driversApi";
-import { formatTime } from "@/utils/helpers";
+import { formatTime, formatUsDate } from "@/utils/helpers";
 
 export const defaultDutyLogRange = (): { from: string; to: string } => {
   const to = new Date();
@@ -13,12 +13,7 @@ export const formatDutyDate = (isoDate?: string): string => {
   if (!isoDate) return "—";
   const d = new Date(`${isoDate}T12:00:00`);
   if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${formatUsDate(isoDate)}`;
 };
 
 export const formatDutyTime = (iso?: string | null): string => {

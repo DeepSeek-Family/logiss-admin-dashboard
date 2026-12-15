@@ -1,3 +1,4 @@
+import { formatUsDateTime } from "@/utils/helpers";
 import type { SystemLog } from "@/redux/api/systemLogsApi";
 
 export const humanizeFieldName = (fieldName: string): string =>
@@ -28,10 +29,7 @@ export const formatLogTimestamp = (timestamp?: string): string => {
   if (!timestamp) return "—";
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-  }).format(date);
+  return formatUsDateTime(date);
 };
 
 export const getSystemLogActorName = (log: SystemLog): string => {

@@ -14,7 +14,7 @@ import {
   UserMinus,
 } from "lucide-react";
 import { Avatar, Badge, TripStatusBadge } from "@/shared/components/ui";
-import { formatTime } from "@/utils/helpers";
+import { formatTime, formatUsDate } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import {
   addMinutes,
@@ -145,7 +145,7 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
             </div>
           </div>
           <p className="mt-3 text-xs text-ink-4">
-            {date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+            {`${date.toLocaleDateString("en-US", { weekday: "long" })}, ${formatUsDate(date)}`}
           </p>
         </div>
 

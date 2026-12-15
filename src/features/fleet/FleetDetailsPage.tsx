@@ -1,3 +1,4 @@
+import { formatUsDate, formatUsDateTime } from "@/utils/helpers";
 import { useEffect, type ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -29,12 +30,7 @@ const formatDate = (iso?: string) => {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
   // Backend stores calendar dates as UTC midnight; format in UTC so the day doesn't shift.
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return formatUsDate(d.toISOString());
 };
 
 const formatDateTime = (iso?: string) => {
@@ -42,13 +38,7 @@ const formatDateTime = (iso?: string) => {
   const d = new Date(iso);
   return isNaN(d.getTime())
     ? "—"
-    : d.toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
+    : formatUsDateTime(d);
 };
 
 const formatConfiguration = (val?: string) => formatVehicleConfiguration(val);

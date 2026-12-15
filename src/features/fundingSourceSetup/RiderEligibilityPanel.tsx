@@ -15,7 +15,7 @@ import {
 import toast from "react-hot-toast";
 import { Badge, Button, Pagination, UsDateInput } from "@/shared/components/ui";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
-import { formatUsDate } from "@/utils/helpers";
+import { formatUsDate, formatUsDateTime } from "@/utils/helpers";
 import {
   type EffectiveEligibilityStatus,
   type EligibilityAction,
@@ -207,7 +207,7 @@ function HistoryList({ id }: { id: string }) {
               {h.action}
               {h.from || h.to ? ` (${[h.from, h.to].filter(Boolean).join(" → ")})` : ""}
             </span>
-            <span className="text-xs text-ink-4">{new Date(h.at).toLocaleString("en-US")}</span>
+            <span className="text-xs text-ink-4">{formatUsDateTime(h.at)}</span>
           </div>
           <div className="mt-1 text-xs text-ink-4">
             {h.by ? `${fullName(h.by)}${h.by.role ? ` · ${h.by.role}` : ""}` : "System"}

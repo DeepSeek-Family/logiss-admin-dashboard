@@ -17,7 +17,7 @@ import {
   List,
 } from "lucide-react";
 import { Card, Avatar, Badge, UsDateInput } from "@/shared/components/ui";
-import { formatTime } from "@/utils/helpers";
+import { formatTime, formatUsDate } from "@/utils/helpers";
 import {
   assignFilterToUnassignQuery,
   type DriverAssignmentFilter,
@@ -297,11 +297,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
             </button>
             <div className="px-3 text-xs font-semibold text-ink min-w-[150px] text-center flex items-center justify-center gap-2">
               <Calendar size={14} className="text-primary" />
-              {selectedDate.toLocaleDateString("en-US", {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              })}
+              {`${selectedDate.toLocaleDateString("en-US", { weekday: "short" })} ${formatUsDate(selectedDate)}`}
               {isToday && (
                 <span className="text-xs font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded-full">
                   TODAY
@@ -442,7 +438,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
               <p className="text-sm font-bold text-ink">
                 {unassignedTrips.length} Unassigned{" "}
                 {unassignedTrips.length === 1 ? "Trip" : "Trips"} for{" "}
-                {selectedDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                {formatUsDate(selectedDate)}
               </p>
             </div>
             <span className="text-xs text-ink-4">Select a driver below to assign immediately</span>
@@ -792,7 +788,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
           </div>
           <p className="text-sm font-semibold text-ink">
             No trips scheduled for{" "}
-            {selectedDate.toLocaleDateString("en-US", { month: "long", day: "numeric" })}
+            {formatUsDate(selectedDate)}
           </p>
           <p className="text-xs text-ink-4 mt-1 max-w-sm">
             Pick another date, or create a booking to start building this day's schedule.
