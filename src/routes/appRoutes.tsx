@@ -105,7 +105,7 @@ export const authenticatedRoutes: AppRouteConfig[] = [
   { path: "cms", Component: CMS, allowedRoles: ["admin", "dispatcher"] },
   { path: "support", Component: CMS, allowedRoles: ["admin", "dispatcher"] },
   { path: "push", Component: PushNotifications, allowedRoles: ["admin", "dispatcher"] },
-  { path: "funding-sources", Component: FundingSources, allowedRoles: ["admin"] },
-  { path: "funding-source-setup", Component: FundingSourceSetup, allowedRoles: ["admin"] },
+  { path: "funding-sources", Component: FundingSources, allowedRoles: ["admin", "dispatcher"] },
+  { path: "funding-source-setup", Component: FundingSourceSetup, allowedRoles: ["admin", "dispatcher"] },
   { path: "driver-tracking", Component: DriverTracking, allowedRoles: ["admin", "dispatcher"] },
 ];

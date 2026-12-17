@@ -14,6 +14,7 @@ import {
 import { Badge, Button, Pagination } from "@/shared/components/ui";
 import { useGetNotificationsQuery } from "@/redux/api/notificationsApi";
 import { SendPushNotificationModal } from "./components/SendPushNotificationModal";
+import { useAccessScope } from "@/features/userAccess/useAccessScope";
 
 interface SentLog {
   id: string;
@@ -65,7 +66,9 @@ const PushNotifications = ({ role }: { role?: string | null }) => {
   const [showSend, setShowSend] = useState(false);
   const [logPage, setLogPage] = useState(1);
   const [logsPerPage, setLogsPerPage] = useState(10);
-  const isAllowed = !role || role === "admin";
+  const accessScope = useAccessScope();
+  // Super Admin, or a dispatcher who was given the Push Notifications page.
+  const isAllowed = !role || role === "admin" || accessScope.includes("/push");
 
   const {
     data: notificationsResponse,
@@ -94,7 +97,7 @@ const PushNotifications = ({ role }: { role?: string | null }) => {
     [notificationsResponse],
   );
 
-  // Only the super-admin can broadcast push notifications.
+  // Everyone else gets the restricted notice.
   if (!isAllowed) {
     return (
       <div className="max-w-md mx-auto mt-24 text-center">
@@ -103,7 +106,7 @@ const PushNotifications = ({ role }: { role?: string | null }) => {
         </div>
         <h1 className="text-lg font-semibold text-ink">Restricted</h1>
         <p className="text-sm text-ink-4 mt-1">
-          Push notifications can only be sent by a Super Admin.
+          You don&apos;t have access to Push Notifications.
         </p>
       </div>
     );
