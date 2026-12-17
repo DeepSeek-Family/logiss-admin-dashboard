@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mail, Building2, Pencil } from "lucide-react";
+import { Mail, Building2, Pencil, Send } from "lucide-react";
 import { Card, Badge, Avatar } from "@/shared/components/ui";
 import { ALL_PERMISSIONS } from "../permissions";
 import { AccessScopeModal } from "./AccessScopeModal";
@@ -8,12 +8,18 @@ interface UsersTableProps {
   users: any[];
   onRevokeAccess: (user: any) => void;
   onRestoreAccess: (user: any) => void;
+  onResendInvite?: (user: any) => void;
 }
 
 const scopeTriggerClass =
   "text-left rounded-lg transition-colors hover:ring-2 hover:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
 
-export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTableProps) => {
+export const UsersTable = ({
+  users,
+  onRevokeAccess,
+  onRestoreAccess,
+  onResendInvite,
+}: UsersTableProps) => {
   const [scopeUser, setScopeUser] = useState<any | null>(null);
   const [scopeEdit, setScopeEdit] = useState(false);
   const openScope = (user: any, edit = false) => {
@@ -124,6 +130,16 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
                           className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-primary/10 text-primary border-primary/30 hover:bg-primary hover:text-white"
                         >
                           <Pencil size={12} /> Edit Access
+                        </button>
+                      )}
+                      {user.role === "dispatcher" && user.status === "active" && onResendInvite && (
+                        <button
+                          type="button"
+                          onClick={() => onResendInvite(user)}
+                          title="Email a new single-use link to set the password"
+                          className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-bg text-ink-3 border-line hover:bg-ink hover:text-white"
+                        >
+                          <Send size={12} /> Resend Invite
                         </button>
                       )}
                       {user.id !== "LOGISS-882" && (

@@ -133,6 +133,16 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         { type: "Dispatchers", id: "LIST" },
       ],
     }),
+    /** New single-use invitation link by email (POST /user/dispatcher/:id/resend-invite). */
+    resendDispatcherInvite: builder.mutation<
+      { success: boolean; message?: string; data?: { email: string; expiresInHours: number } },
+      string
+    >({
+      query: (id) => ({
+        url: `/user/dispatcher/${id}/resend-invite`,
+        method: "POST",
+      }),
+    }),
     deleteDispatcher: builder.mutation<{ success: boolean; message?: string }, string>({
       query: (id) => ({
         url: `/user/dispatcher/${id}`,
@@ -153,5 +163,6 @@ export const {
   useCreateDispatcherMutation,
   useUpdateDispatcherMutation,
   useUpdateDispatcherRoutesMutation,
+  useResendDispatcherInviteMutation,
   useDeleteDispatcherMutation,
 } = dispatcherManagementApi;

@@ -56,7 +56,6 @@ export const useUsers = () => {
     firstName?: string;
     lastName?: string;
     email?: string;
-    password?: string;
     contact?: string;
     permissions?: string[];
     role?: string;
@@ -81,7 +80,6 @@ export const useUsers = () => {
         middleName: roleText,
         lastName,
         email: userData.email || "",
-        password: userData.password || "Password@123",
         contact,
         accessScope,
       };

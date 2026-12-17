@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { Button, EmptyState, QueryFeedback, ConfirmationModal } from "@/shared/components/ui";
 import { useUsers, type User } from "@/hooks/useUsers";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { useResendDispatcherInviteMutation } from "@/redux/api/dispatcherManagementApi";
 
 import {
   InviteUserModal,
@@ -27,6 +28,16 @@ const UserAccess = ({ role }: { role?: string | null }) => {
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<User | null>(null);
   const [revokeLoading, setRevokeLoading] = useState(false);
+  const [resendInvite] = useResendDispatcherInviteMutation();
+
+  const handleResendInvite = async (user: User) => {
+    try {
+      const res = await resendInvite(user.id).unwrap();
+      toast.success(`Invitation sent again to ${res?.data?.email || user.email}`);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to resend invitation"));
+    }
+  };
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,6 +123,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
           onRevokeAccess={(user) => {
             if (user.status === "active") setRevokeTarget(user);
           }}
+          onResendInvite={handleResendInvite}
           onRestoreAccess={async (user) => {
             try {
               await toggleStatus(user.id);
