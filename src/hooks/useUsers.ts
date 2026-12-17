@@ -19,6 +19,10 @@ export interface User {
   status: "active" | "inactive";
   lastLogin?: string;
   permissions?: string[];
+  /** QA-17: role the access comes from (null = custom page list). */
+  roleId?: string | null;
+  roleName?: string;
+  roleActive?: boolean;
 }
 
 export const useUsers = () => {
@@ -45,6 +49,9 @@ export const useUsers = () => {
     status: d.isBanned ? "inactive" : "active",
     lastLogin: d.createdAt ? formatUsDate(d.createdAt) : "Active",
     permissions: d.accessScope || [],
+    roleId: d.roleId?._id ?? null,
+    roleName: d.roleId?.name,
+    roleActive: d.roleId ? d.roleId.isActive !== false : undefined,
   }));
 
   const toggleStatus = async (id: string) => {
@@ -59,6 +66,7 @@ export const useUsers = () => {
     contact?: string;
     permissions?: string[];
     role?: string;
+    roleId?: string;
   }) => {
     try {
       const firstName = (userData.firstName || "").trim() || "User";
@@ -75,13 +83,14 @@ export const useUsers = () => {
 
       const roleText = (userData.role || "").trim();
 
+      // With a role the backend takes access from it (and the title from its name if empty).
       const payload = {
         firstName,
-        middleName: roleText,
+        ...(roleText ? { middleName: roleText } : {}),
         lastName,
         email: userData.email || "",
         contact,
-        accessScope,
+        ...(userData.roleId ? { roleId: userData.roleId } : { accessScope }),
       };
 
       const result = await createDispatcher(payload).unwrap();

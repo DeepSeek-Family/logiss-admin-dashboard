@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Check, LayoutGrid, Pencil, Loader2 } from "lucide-react";
+import { X, Check, LayoutGrid, Pencil, Loader2, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge, Button } from "@/shared/components/ui";
-import { useUpdateDispatcherRoutesMutation } from "@/redux/api/dispatcherManagementApi";
+import { useUpdateDispatcherAccessMutation } from "@/redux/api/dispatcherManagementApi";
+import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { ALL_PERMISSIONS, PERMISSION_GROUPS } from "../permissions";
 import { permissionsForUser } from "../utils/permissionLabels";
@@ -17,6 +18,9 @@ interface AccessScopeModalProps {
     email?: string;
     role?: string;
     permissions?: string[];
+    /** QA-17: the user's role, when access comes from a role. */
+    roleId?: string | null;
+    roleName?: string;
   };
   onClose: () => void;
   /** Open straight into edit mode (from the table's "Edit Access" button). */
@@ -36,7 +40,11 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
   const [selected, setSelected] = useState<string[]>(() =>
     (user.permissions || []).map(normalizeKey),
   );
-  const [updateRoutes, { isLoading: saving }] = useUpdateDispatcherRoutesMutation();
+  const [updateAccess, { isLoading: saving }] = useUpdateDispatcherAccessMutation();
+  // "" = custom page list; otherwise the chosen role's id.
+  const [roleChoice, setRoleChoice] = useState<string>(user.roleId || "");
+  const { data: roles = [] } = useGetRolesQuery(undefined, { skip: !canEdit });
+  const chosenRole = roles.find((r) => r._id === roleChoice);
 
   // Paths the user already has that are not in the matrix — kept as-is on save.
   const extraKeys = useMemo(
@@ -67,14 +75,16 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
 
   const cancelEdit = () => {
     setSelected((user.permissions || []).map(normalizeKey));
+    setRoleChoice(user.roleId || "");
     setEditing(false);
   };
 
   const save = async () => {
     if (!user.id) return;
     try {
-      await updateRoutes({ id: user.id, accessScope: selected }).unwrap();
-      toast.success("Page access updated");
+      if (roleChoice) await updateAccess({ id: user.id, roleId: roleChoice }).unwrap();
+      else await updateAccess({ id: user.id, roleId: null, accessScope: selected }).unwrap();
+      toast.success("Access updated");
       onClose();
     } catch (err) {
       toast.error(apiErrorMessage(err, "Failed to update page access"));
@@ -102,6 +112,11 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
             </h3>
             <p className="text-sm text-ink-3 mt-0.5">{displayName}</p>
             {user.email ? <p className="text-xs text-ink-4 mt-0.5">{user.email}</p> : null}
+            {!editing && user.roleName ? (
+              <p className="text-xs text-primary font-semibold mt-1 flex items-center gap-1">
+                <ShieldCheck size={12} /> Role: {user.roleName}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -115,6 +130,36 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
 
         {editing ? (
           <div className="flex-1 overflow-y-auto">
+            <div className="px-6 py-3 border-b border-line-2">
+              <label className="block text-xs font-semibold text-ink-3 mb-1.5">Access from</label>
+              <select
+                value={roleChoice}
+                onChange={(e) => setRoleChoice(e.target.value)}
+                className="w-full bg-bg border border-line rounded-xl px-3 py-2 text-sm outline-none focus:ring-4 focus:ring-primary/10"
+              >
+                <option value="">Custom pages (choose below)</option>
+                {roles
+                  .filter((r) => r.isActive || r._id === roleChoice)
+                  .map((r) => (
+                    <option key={r._id} value={r._id}>
+                      Role: {r.name}
+                      {r.isActive ? "" : " (disabled)"}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            {chosenRole ? (
+              <div className="px-6 py-4 space-y-2">
+                {chosenRole.description ? (
+                  <p className="text-sm text-ink-3">{chosenRole.description}</p>
+                ) : null}
+                <p className="text-xs text-ink-4">
+                  {chosenRole.permissions.length} permission(s). Edit the role under the Roles tab
+                  to change what everyone with it can do.
+                </p>
+              </div>
+            ) : (
+            <>
             <div className="flex items-center justify-between px-6 py-3 border-b border-line-2 bg-bg/40">
               <span className="text-xs text-ink-4">Tap a page to select or unselect it.</span>
               <div className="flex gap-3">
@@ -173,7 +218,7 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                             >
                               {p.label}
                             </span>
-                            <span className="ml-auto text-[10px] text-ink-4 font-mono">{p.key}</span>
+                            <span className="ml-auto text-xs text-ink-4 font-mono">{p.key}</span>
                           </button>
                         );
                       })}
@@ -204,6 +249,8 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-6 space-y-5">
@@ -237,7 +284,7 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
           {editing ? (
             <>
               <Badge variant="primary" className="text-xs">
-                {selected.length} page(s) selected
+                {chosenRole ? `Role: ${chosenRole.name}` : `${selected.length} page(s) selected`}
               </Badge>
               <div className="flex gap-3 ml-auto">
                 <Button type="button" variant="outline" onClick={cancelEdit} disabled={saving}>

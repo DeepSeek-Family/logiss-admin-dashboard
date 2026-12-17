@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { UserPlus, Loader2, Users } from "lucide-react";
+import { UserPlus, Loader2, Users, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, EmptyState, QueryFeedback, ConfirmationModal } from "@/shared/components/ui";
 import { useUsers, type User } from "@/hooks/useUsers";
@@ -9,6 +9,7 @@ import { useResendDispatcherInviteMutation } from "@/redux/api/dispatcherManagem
 import {
   InviteUserModal,
   UsersTable,
+  RolesPanel,
   DEFAULT_DISPATCH_PERMISSIONS,
   type InviteData,
 } from "@/features/userAccess";
@@ -23,6 +24,7 @@ const emptyInviteData = (): InviteData => ({
 
 const UserAccess = ({ role }: { role?: string | null }) => {
   const { users, loading, isError, loadError, toggleStatus, inviteUser, refetch } = useUsers();
+  const [tab, setTab] = useState<"users" | "roles">("users");
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteData, setInviteData] = useState<InviteData>(emptyInviteData);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
@@ -46,9 +48,9 @@ const UserAccess = ({ role }: { role?: string | null }) => {
       const result = await inviteUser(inviteData);
       setShowInviteModal(false);
       setInviteData(emptyInviteData());
-      toast.success(result?.message || "Dispatcher added successfully");
+      toast.success(result?.message || "User added — invitation sent");
     } catch (err) {
-      toast.error(apiErrorMessage(err, "Failed to add dispatcher"));
+      toast.error(apiErrorMessage(err, "Failed to add user"));
     } finally {
       setInviteSubmitting(false);
     }
@@ -59,7 +61,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
     setRevokeLoading(true);
     try {
       await toggleStatus(revokeTarget.id);
-      toast.success("Dispatcher banned — access revoked");
+      toast.success("Access revoked");
       setRevokeTarget(null);
     } catch (err) {
       toast.error(apiErrorMessage(err, "Failed to revoke access"));
@@ -82,10 +84,10 @@ const UserAccess = ({ role }: { role?: string | null }) => {
   if (isError && users.length === 0) {
     return (
       <QueryFeedback
-        title="Could not load dispatchers"
+        title="Could not load users"
         message={apiErrorMessage(
           loadError,
-          "Unable to fetch dispatchers. Check your connection and try again.",
+          "Unable to fetch users. Check your connection and try again.",
         )}
         onRetry={() => refetch()}
       />
@@ -96,24 +98,52 @@ const UserAccess = ({ role }: { role?: string | null }) => {
     <div className="space-y-8   duration-500 pb-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="type-page-title">Dispatch Management</h1>
+          <h1 className="type-page-title">User &amp; Role Management</h1>
           <p className="text-ink-3 font-semibold mt-1 tracking-normal">
-            Add dispatchers and choose which pages each one can access
+            Add users and give them a role or choose the pages they can use
           </p>
         </div>
-        <Button variant="primary" icon={UserPlus} onClick={() => setShowInviteModal(true)}>
-          Add Dispatcher
-        </Button>
+        {tab === "users" && (
+          <Button variant="primary" icon={UserPlus} onClick={() => setShowInviteModal(true)}>
+            Add User
+          </Button>
+        )}
       </div>
 
-      {users.length === 0 ? (
+      <div className="flex gap-1 border-b border-line-2" role="tablist">
+        {(
+          [
+            { key: "users", label: "Users", icon: Users },
+            { key: "roles", label: "Roles", icon: ShieldCheck },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+              tab === t.key
+                ? "border-primary text-primary"
+                : "border-transparent text-ink-3 hover:text-ink"
+            }`}
+          >
+            <t.icon size={16} /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "roles" ? (
+        <RolesPanel />
+      ) : users.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="No dispatchers yet"
-          description="Add a dispatcher to assign page permissions and manage dashboard access."
+          title="No users yet"
+          description="Add a user and give them a role or page permissions."
           action={
             <Button variant="primary" icon={UserPlus} onClick={() => setShowInviteModal(true)}>
-              Add Dispatcher
+              Add User
             </Button>
           }
         />
@@ -127,7 +157,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
           onRestoreAccess={async (user) => {
             try {
               await toggleStatus(user.id);
-              toast.success("Dispatcher unbanned — access restored");
+              toast.success("Access restored");
             } catch (err) {
               toast.error(apiErrorMessage(err, "Failed to restore access"));
             }

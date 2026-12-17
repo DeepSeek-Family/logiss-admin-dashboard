@@ -36,9 +36,25 @@ import {
 } from "@/redux/api/bookingApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { mapApiDriver } from "@/features/drivers/utils/helpers";
+import { useCanAction } from "@/features/userAccess/useAccessScope";
+import type { BookingAction } from "@/features/userAccess/permissions";
+
+const ACTION_DENIED: Record<BookingAction, string> = {
+  approve: "Your role can't approve trips.",
+  assign: "Your role can't assign drivers.",
+  cancel: "Your role can't cancel trips.",
+  override: "Your role can't override funding source rules.",
+};
 
 const Bookings = ({ role }: { role?: string | null }) => {
   const navigate = useNavigate();
+  const canAction = useCanAction();
+  /** QA-17: false (with a message) when the role lacks this booking action. */
+  const allowed = (action: BookingAction) => {
+    if (canAction("/bookings", action)) return true;
+    toast.error(ACTION_DENIED[action]);
+    return false;
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") === "confirmed" ? "confirmed" : "pending";
   const setActiveTab = (tab: string) => {
@@ -224,6 +240,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
       toast.error("Approve the booking before assigning a driver");
       return;
     }
+    if (isDriverAssign && !allowed("assign")) return;
 
     const existingStatus = existingTrip?.status || existingTrip?.rawStatus || "";
     const patchStatus = patch.status || patch.bookingStatus || patch.isApproved;
@@ -374,6 +391,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
   const handleBulkAction = async (action: string) => {
     if (selectedTrips.length === 0) return;
+    if (action === "approve" && !allowed("approve")) return;
+    if (action === "cancel" && !allowed("cancel")) return;
 
     if (action === "approve") {
       openConfirm({
@@ -452,6 +471,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
   const handleAssign = async (driverId: string) => {
     if (!selectedBookingId) return;
+    if (!allowed("assign")) return;
     const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
     const driverName = driver?.name || "Selected Driver";
     openConfirm({
@@ -515,12 +535,14 @@ const Bookings = ({ role }: { role?: string | null }) => {
   };
 
   const handleReject = () => {
+    if (!allowed("cancel")) return;
     setShowCancelModal(true);
   };
 
   const handleApprove = async (id?: any) => {
     const targetId = typeof id === "string" ? id : selectedBookingId;
     if (!targetId) return;
+    if (!allowed("approve")) return;
     openConfirm({
       title: "Approve Booking",
       message: `Are you sure you want to approve Booking #${targetId}?`,

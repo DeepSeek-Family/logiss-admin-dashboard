@@ -11,6 +11,8 @@ export interface IDispatcher {
   contact?: string;
   role?: string;
   accessScope?: string[];
+  /** QA-17: assigned role (populated). */
+  roleId?: { _id: string; name: string; isActive?: boolean; permissions?: string[] } | null;
   dateOfBirth?: string;
   isBanned?: boolean;
   isAdminVerifiedDriver?: boolean;
@@ -43,9 +45,10 @@ export interface ICreateDispatcherInput {
   middleName?: string;
   lastName: string;
   email: string;
-  password?: string;
   contact?: string;
-  accessScope: string[];
+  /** QA-17: a role, or (old way) the pages they may open. */
+  roleId?: string;
+  accessScope?: string[];
 }
 
 export interface ICreateDispatcherResponse {
@@ -118,6 +121,22 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         { type: "Dispatchers", id: "LIST" },
       ],
     }),
+    /** QA-17: set a role (roleId) or a page list (PATCH /user/dispatcher/:id/access). */
+    updateDispatcherAccess: builder.mutation<
+      { success: boolean; message?: string },
+      { id: string; roleId?: string | null; accessScope?: string[] }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/user/dispatcher/${id}/access`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: "Dispatchers", id: arg.id },
+        { type: "Dispatchers", id: "LIST" },
+        { type: "Roles", id: "LIST" },
+      ],
+    }),
     /** Replace a dispatcher's page access (PATCH /user/dispatcher/:id/routes). */
     updateDispatcherRoutes: builder.mutation<
       { success: boolean; message?: string },
@@ -163,6 +182,7 @@ export const {
   useCreateDispatcherMutation,
   useUpdateDispatcherMutation,
   useUpdateDispatcherRoutesMutation,
+  useUpdateDispatcherAccessMutation,
   useResendDispatcherInviteMutation,
   useDeleteDispatcherMutation,
 } = dispatcherManagementApi;

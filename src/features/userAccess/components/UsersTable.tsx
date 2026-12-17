@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mail, Building2, Pencil, Send } from "lucide-react";
+import { Mail, Building2, Pencil, Send, ShieldCheck } from "lucide-react";
 import { Card, Badge, Avatar } from "@/shared/components/ui";
 import { ALL_PERMISSIONS } from "../permissions";
 import { AccessScopeModal } from "./AccessScopeModal";
@@ -34,8 +34,8 @@ export const UsersTable = ({
           <table className="w-full text-left">
             <thead className="bg-bg/50 border-b border-line-2">
               <tr>
-                <th className="px-5 py-2.5 type-th whitespace-nowrap">Dispatcher</th>
-                <th className="px-5 py-2.5 type-th whitespace-nowrap">Role</th>
+                <th className="px-5 py-2.5 type-th whitespace-nowrap">User</th>
+                <th className="px-5 py-2.5 type-th whitespace-nowrap">Title</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Access Scope</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Status</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Last Active</th>
@@ -97,6 +97,20 @@ export const UsersTable = ({
                             <Building2 size={11} className="text-ink-4" />
                             {user.facility || "Facility"} · view pages
                           </span>
+                        </button>
+                      ) : user.roleName ? (
+                        <button
+                          type="button"
+                          className={scopeTriggerClass}
+                          onClick={() => openScope(user)}
+                        >
+                          <Badge
+                            variant={user.roleActive === false ? "neutral" : "primary"}
+                            className="text-xs cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <ShieldCheck size={11} /> {user.roleName}
+                            {user.roleActive === false ? " (disabled)" : ""}
+                          </Badge>
                         </button>
                       ) : (
                         <button

@@ -55,7 +55,7 @@ export const PERMISSION_GROUPS: PermGroup[] = [
   {
     group: "System & Management",
     perms: [
-      { key: "/staff", label: "Dispatch Management", path: "/staff" },
+      { key: "/staff", label: "User & Role Management", path: "/staff" },
       { key: "/cms", label: "CMS", path: "/cms" },
       { key: "/push", label: "Push Notifications", path: "/push" },
       { key: "/notifications", label: "Notifications", path: "/notifications" },
@@ -122,4 +122,44 @@ export const can = (
     return accessScope.includes(cleanKey) || accessScope.includes(rawKey);
   }
   return ROLE_PERMISSIONS[role]?.includes(key) ?? false;
+};
+
+// ---- QA-17: action permissions (same rules as the backend) --------------
+
+export const CRUD_ACTIONS = ["view", "create", "edit", "delete", "export"] as const;
+export type CrudAction = (typeof CRUD_ACTIONS)[number];
+
+export const BOOKING_ACTIONS = [
+  { key: "approve", label: "Approve trips" },
+  { key: "assign", label: "Assign / unassign drivers" },
+  { key: "cancel", label: "Cancel / no-show" },
+  { key: "override", label: "Override funding source rules" },
+] as const;
+export type BookingAction = (typeof BOOKING_ACTIONS)[number]["key"];
+export type PermissionAction = CrudAction | BookingAction;
+
+const ACTION_SET = new Set<string>([...CRUD_ACTIONS, ...BOOKING_ACTIONS.map((a) => a.key)]);
+const PERSONAL_PAGES = new Set(["/profile", "/notifications"]);
+
+/** "/fleet/:id:edit" → ["/fleet/:id", "edit"]; a bare page → [page, null]. */
+export const splitPermission = (permission: string): [string, string | null] => {
+  const i = permission.lastIndexOf(":");
+  if (i > 0 && ACTION_SET.has(permission.slice(i + 1))) {
+    return [permission.slice(0, i), permission.slice(i + 1)];
+  }
+  return [permission, null];
+};
+
+/** A bare page (old page tick) allows every action on it. */
+export const hasPermission = (
+  permissions: readonly string[] | Set<string>,
+  page: string,
+  action: PermissionAction,
+): boolean => {
+  const set = permissions instanceof Set ? permissions : new Set(permissions);
+  if (set.has(page)) return true;
+  if (PERSONAL_PAGES.has(page)) {
+    for (const p of set) if (splitPermission(p)[0] === page) return true;
+  }
+  return set.has(`${page}:${action}`);
 };
