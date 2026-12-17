@@ -23,6 +23,8 @@ export interface User {
   roleId?: string | null;
   roleName?: string;
   roleActive?: boolean;
+  /** QA-18: set when this is a rider/driver account that also has dashboard access. */
+  appAccount?: "driver" | "rider";
 }
 
 export const useUsers = () => {
@@ -45,7 +47,15 @@ export const useUsers = () => {
     lastName: d.lastName,
     email: d.email,
     contact: d.contact,
-    role: (d.role || "dispatcher").toLowerCase(),
+    // QA-18: a rider/driver with dashboard access is a dispatcher on this page.
+    role: d.extraRoles?.includes("DISPATCHER")
+      ? "dispatcher"
+      : (d.role || "dispatcher").toLowerCase(),
+    appAccount: d.extraRoles?.includes("DISPATCHER")
+      ? d.role === "DRIVER"
+        ? "driver"
+        : "rider"
+      : undefined,
     status: d.isBanned ? "inactive" : "active",
     lastLogin: d.createdAt ? formatUsDate(d.createdAt) : "Active",
     permissions: d.accessScope || [],
@@ -67,6 +77,7 @@ export const useUsers = () => {
     permissions?: string[];
     role?: string;
     roleId?: string;
+    assignExisting?: boolean;
   }) => {
     try {
       const firstName = (userData.firstName || "").trim() || "User";
@@ -91,6 +102,7 @@ export const useUsers = () => {
         email: userData.email || "",
         contact,
         ...(userData.roleId ? { roleId: userData.roleId } : { accessScope }),
+        ...(userData.assignExisting ? { assignExisting: true } : {}),
       };
 
       const result = await createDispatcher(payload).unwrap();

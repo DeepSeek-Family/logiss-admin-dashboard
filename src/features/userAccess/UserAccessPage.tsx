@@ -4,7 +4,10 @@ import toast from "react-hot-toast";
 import { Button, EmptyState, QueryFeedback, ConfirmationModal } from "@/shared/components/ui";
 import { useUsers, type User } from "@/hooks/useUsers";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
-import { useResendDispatcherInviteMutation } from "@/redux/api/dispatcherManagementApi";
+import {
+  useRemoveDashboardAccessMutation,
+  useResendDispatcherInviteMutation,
+} from "@/redux/api/dispatcherManagementApi";
 
 import {
   InviteUserModal,
@@ -31,6 +34,9 @@ const UserAccess = ({ role }: { role?: string | null }) => {
   const [revokeTarget, setRevokeTarget] = useState<User | null>(null);
   const [revokeLoading, setRevokeLoading] = useState(false);
   const [resendInvite] = useResendDispatcherInviteMutation();
+  const [removeDashboardAccess] = useRemoveDashboardAccessMutation();
+  // QA-18: the email belongs to a rider/driver; server's explanation shown here.
+  const [linkPrompt, setLinkPrompt] = useState<string | null>(null);
 
   const handleResendInvite = async (user: User) => {
     try {
@@ -41,27 +47,39 @@ const UserAccess = ({ role }: { role?: string | null }) => {
     }
   };
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitInvite = async (assignExisting = false) => {
     setInviteSubmitting(true);
     try {
-      const result = await inviteUser(inviteData);
+      const result = await inviteUser({ ...inviteData, assignExisting });
       setShowInviteModal(false);
+      setLinkPrompt(null);
       setInviteData(emptyInviteData());
       toast.success(result?.message || "User added — invitation sent");
     } catch (err) {
-      toast.error(apiErrorMessage(err, "Failed to add user"));
+      const data = (err as { data?: { code?: string; message?: string } })?.data;
+      if (!assignExisting && data?.code === "EMAIL_HAS_APP_ACCOUNT") {
+        setLinkPrompt(data.message || "This email belongs to an existing app account.");
+      } else {
+        toast.error(apiErrorMessage(err, "Failed to add user"));
+      }
     } finally {
       setInviteSubmitting(false);
     }
+  };
+
+  const handleInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitInvite();
   };
 
   const confirmRevoke = async () => {
     if (!revokeTarget) return;
     setRevokeLoading(true);
     try {
-      await toggleStatus(revokeTarget.id);
-      toast.success("Access revoked");
+      // QA-18: a rider/driver keeps their app account; only dashboard access goes.
+      if (revokeTarget.appAccount) await removeDashboardAccess(revokeTarget.id).unwrap();
+      else await toggleStatus(revokeTarget.id);
+      toast.success(revokeTarget.appAccount ? "Dashboard access removed" : "Access revoked");
       setRevokeTarget(null);
     } catch (err) {
       toast.error(apiErrorMessage(err, "Failed to revoke access"));
@@ -176,11 +194,24 @@ const UserAccess = ({ role }: { role?: string | null }) => {
       )}
 
       <ConfirmationModal
+        isOpen={Boolean(linkPrompt)}
+        title="Use the existing account?"
+        message={`${linkPrompt ?? ""} They keep their app account, trips and history, and sign in to the dashboard with their current password.`}
+        confirmText="Give dashboard access"
+        variant="accent"
+        isLoading={inviteSubmitting}
+        onConfirm={() => void submitInvite(true)}
+        onClose={() => !inviteSubmitting && setLinkPrompt(null)}
+      />
+
+      <ConfirmationModal
         isOpen={Boolean(revokeTarget)}
-        title="Revoke access?"
+        title={revokeTarget?.appAccount ? "Remove dashboard access?" : "Revoke access?"}
         message={
           revokeTarget
-            ? `${[revokeTarget.firstName, revokeTarget.lastName].filter(Boolean).join(" ") || revokeTarget.name} will lose dashboard access. You can restore them later if needed.`
+            ? revokeTarget.appAccount
+              ? `${[revokeTarget.firstName, revokeTarget.lastName].filter(Boolean).join(" ") || revokeTarget.name} will lose dashboard access. Their ${revokeTarget.appAccount} account in the app stays as it is.`
+              : `${[revokeTarget.firstName, revokeTarget.lastName].filter(Boolean).join(" ") || revokeTarget.name} will lose dashboard access. You can restore them later if needed.`
             : ""
         }
         confirmText="Revoke access"

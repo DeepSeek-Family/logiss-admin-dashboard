@@ -6,6 +6,8 @@ export interface LoginRequest {
   password: string;
   fcmToken?: string;
   deviceToken?: string;
+  /** QA-18: sign in with the account's dashboard role. */
+  context?: "dashboard";
 }
 
 export interface LoginResponse {
@@ -99,6 +101,9 @@ export const authApi = baseApi.injectEndpoints({
         const body: LoginRequest = {
           email: credentials.email,
           password: credentials.password,
+          // QA-18: a driver who also has dashboard access signs in as staff here;
+          // accounts without dashboard access are refused by the server.
+          context: "dashboard",
         };
         if (fcmToken) body.fcmToken = fcmToken;
         if (deviceToken) body.deviceToken = deviceToken;

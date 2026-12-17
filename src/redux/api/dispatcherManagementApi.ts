@@ -13,6 +13,8 @@ export interface IDispatcher {
   accessScope?: string[];
   /** QA-17: assigned role (populated). */
   roleId?: { _id: string; name: string; isActive?: boolean; permissions?: string[] } | null;
+  /** QA-18: ["DISPATCHER"] when a rider/driver account also has dashboard access. */
+  extraRoles?: string[];
   dateOfBirth?: string;
   isBanned?: boolean;
   isAdminVerifiedDriver?: boolean;
@@ -49,6 +51,8 @@ export interface ICreateDispatcherInput {
   /** QA-17: a role, or (old way) the pages they may open. */
   roleId?: string;
   accessScope?: string[];
+  /** QA-18: the email is a rider/driver account; add dashboard access to it. */
+  assignExisting?: boolean;
 }
 
 export interface ICreateDispatcherResponse {
@@ -162,6 +166,18 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         method: "POST",
       }),
     }),
+    /** QA-18: take dashboard access from a rider/driver; their app account stays. */
+    removeDashboardAccess: builder.mutation<{ success: boolean; message?: string }, string>({
+      query: (id) => ({
+        url: `/user/dispatcher/${id}/dashboard-access`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, id) => [
+        { type: "Dispatchers", id },
+        { type: "Dispatchers", id: "LIST" },
+        { type: "Roles", id: "LIST" },
+      ],
+    }),
     deleteDispatcher: builder.mutation<{ success: boolean; message?: string }, string>({
       query: (id) => ({
         url: `/user/dispatcher/${id}`,
@@ -184,5 +200,6 @@ export const {
   useUpdateDispatcherRoutesMutation,
   useUpdateDispatcherAccessMutation,
   useResendDispatcherInviteMutation,
+  useRemoveDashboardAccessMutation,
   useDeleteDispatcherMutation,
 } = dispatcherManagementApi;

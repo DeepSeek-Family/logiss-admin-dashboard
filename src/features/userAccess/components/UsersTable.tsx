@@ -59,8 +59,13 @@ export const UsersTable = ({
                       <div className="flex items-center gap-4">
                         <Avatar initials={initials} size="sm" />
                         <div>
-                          <p className="text-sm font-medium text-ink">
+                          <p className="text-sm font-medium text-ink flex items-center gap-2">
                             {[displayFirst, displayLast].filter(Boolean).join(" ") || user.name}
+                            {user.appAccount ? (
+                              <Badge variant="neutral" className="text-xs">
+                                Also {user.appAccount}
+                              </Badge>
+                            ) : null}
                           </p>
                           <p className="text-xs text-ink-4 flex items-center gap-1 mt-0.5">
                             <Mail size={10} /> {user.email}
@@ -146,7 +151,7 @@ export const UsersTable = ({
                           <Pencil size={12} /> Edit Access
                         </button>
                       )}
-                      {user.role === "dispatcher" && user.status === "active" && onResendInvite && (
+                      {user.role === "dispatcher" && user.status === "active" && !user.appAccount && onResendInvite && (
                         <button
                           type="button"
                           onClick={() => onResendInvite(user)}
@@ -168,7 +173,11 @@ export const UsersTable = ({
                               : "bg-accent/10 text-accent border-accent/30 hover:bg-accent hover:text-white"
                           }`}
                         >
-                          {user.status === "active" ? "Revoke Access" : "Restore Access"}
+                          {user.status !== "active"
+                            ? "Restore Access"
+                            : user.appAccount
+                              ? "Remove Dashboard Access"
+                              : "Revoke Access"}
                         </button>
                       )}
                       </div>
