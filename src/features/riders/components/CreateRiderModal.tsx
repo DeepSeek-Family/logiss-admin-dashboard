@@ -43,7 +43,7 @@ const todayYmd = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Creates a rider (role USER) from the admin dashboard. The backend marks the
- * account as verified and emails the rider a generated password.
+ * account as verified and emails the rider a link to set their own password.
  */
 export const CreateRiderModal = ({
   onClose,
