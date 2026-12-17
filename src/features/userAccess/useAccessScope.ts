@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetCurrentUserProfileQuery } from "@/redux/api/userApi";
+import { hasPermission, type PermissionAction } from "./permissions";
 
 const readStoredUser = (): Record<string, unknown> | null => {
   try {
@@ -33,4 +34,31 @@ export const useAccessScope = (): string[] => {
       []
     );
   }, [data?.data?.accessScope, reduxUser]);
+};
+
+/**
+ * QA-17: check one action ("approve", "edit", ...) on one page for the signed-in
+ * user. Super admins can do everything. The backend enforces the same rule;
+ * this only stops the click early with a clear message.
+ */
+export const useCanAction = () => {
+  const reduxUser = useAppSelector((state) => (state as any).auth?.user) as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  const { data } = useGetCurrentUserProfileQuery();
+  const profile = data?.data as Record<string, unknown> | undefined;
+  const scope = useAccessScope();
+  return useMemo(() => {
+    const stored = reduxUser || readStoredUser();
+    const role = String(profile?.role ?? stored?.role ?? "").toUpperCase();
+    // Action list when the server sent one; otherwise the page list (page = all actions).
+    const perms =
+      toScope(profile?.permissions) ||
+      (Array.isArray(stored?.accessScope) ? toScope(stored?.permissions) : null) ||
+      scope;
+    const set = new Set(perms);
+    return (page: string, action: PermissionAction): boolean =>
+      role === "SUPER_ADMIN" || role === "ADMIN" || hasPermission(set, page, action);
+  }, [profile?.role, profile?.permissions, reduxUser, scope]);
 };

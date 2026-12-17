@@ -1,11 +1,12 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Loader2, MapPin } from "lucide-react";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS || "";
 
 let googleMapsScriptPromise: Promise<void> | null = null;
 
-const mapsApiReady = () =>
-  Boolean((window as any).google?.maps?.Map || (window as any).google?.maps?.places);
+const mapsApiReady = () => Boolean((window as any).google?.maps?.Map);
 
 /** Fired when Google rejects the key for this website (QA-15). */
 export const MAPS_AUTH_FAILURE_EVENT = "logiss:maps-auth-failure";
@@ -19,7 +20,7 @@ export const loadGoogleMapsScript = (): Promise<void> => {
     (window as any).gm_authFailure = () => {
       (window as any).__logissMapsAuthFailed = true;
       console.error(
-        `[Maps] Google rejected the Maps API key for ${window.location.origin}. Allow this domain in the key's HTTP referrers and enable Maps JavaScript API + Routes API (billing on).`,
+        `[Maps] Google rejected the Maps API key for ${window.location.origin}. Allow this domain in the key's HTTP referrers and enable Maps JavaScript API + Places API (New) + Routes API (billing on).`,
       );
       window.dispatchEvent(new Event(MAPS_AUTH_FAILURE_EVENT));
     };
@@ -68,9 +69,11 @@ export const loadGoogleMapsScript = (): Promise<void> => {
       return;
     }
 
+    // No legacy `libraries=places`: address search loads Places API (New)
+    // on demand through google.maps.importLibrary("places").
     const script = document.createElement("script");
     script.id = "google-maps-script";
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&v=weekly&libraries=places`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&v=weekly`;
     script.async = true;
     script.defer = true;
     script.onload = ready;
@@ -80,6 +83,60 @@ export const loadGoogleMapsScript = (): Promise<void> => {
 
   return googleMapsScriptPromise;
 };
+
+// ---- Places API (New) ------------------------------------------------------
+
+interface PlacesLibrary {
+  AutocompleteSuggestion: {
+    fetchAutocompleteSuggestions: (request: {
+      input: string;
+      sessionToken?: unknown;
+    }) => Promise<{ suggestions: { placePrediction: PlacePrediction | null }[] }>;
+  };
+  AutocompleteSessionToken: new () => unknown;
+}
+
+interface PlacePrediction {
+  placeId: string;
+  text?: { text?: string };
+  mainText?: { text?: string } | null;
+  secondaryText?: { text?: string } | null;
+  toPlace: () => {
+    fetchFields: (req: { fields: string[] }) => Promise<unknown>;
+    formattedAddress?: string | null;
+    displayName?: string | null;
+    location?: { lat: () => number; lng: () => number } | null;
+  };
+}
+
+let placesLibraryPromise: Promise<PlacesLibrary | null> | null = null;
+
+const loadPlacesLibrary = (): Promise<PlacesLibrary | null> => {
+  if (!placesLibraryPromise) {
+    placesLibraryPromise = loadGoogleMapsScript()
+      .then(async () => {
+        const importLibrary = (window as any).google?.maps?.importLibrary;
+        if (typeof importLibrary !== "function") return null;
+        return (await importLibrary("places")) as PlacesLibrary;
+      })
+      .catch((err) => {
+        console.warn("Failed to load Google Places (New)", err);
+        placesLibraryPromise = null;
+        return null;
+      });
+  }
+  return placesLibraryPromise;
+};
+
+const MIN_CHARS = 2;
+const DEBOUNCE_MS = 250;
+
+interface Suggestion {
+  id: string;
+  main: string;
+  secondary: string;
+  prediction: PlacePrediction;
+}
 
 interface GoogleAddressInputProps {
   value: string;
@@ -99,70 +156,223 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
   required = false,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
-  const autocompleteRef = useRef<any>(null);
   const onChangeRef = useRef(onChange);
   const onSelectCoordsRef = useRef(onSelectCoords);
+  const sessionTokenRef = useRef<unknown>(null);
+  const requestIdRef = useRef(0);
+  const debounceRef = useRef<number | undefined>(undefined);
+
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
 
   useEffect(() => {
     onChangeRef.current = onChange;
     onSelectCoordsRef.current = onSelectCoords;
   });
 
-  useEffect(() => {
-    let active = true;
+  useEffect(
+    () => () => {
+      window.clearTimeout(debounceRef.current);
+      requestIdRef.current += 1;
+    },
+    [],
+  );
 
-    loadGoogleMapsScript()
-      .then(() => {
-        if (!active || !inputRef.current || !(window as any).google?.maps?.places) return;
-
-        if (!autocompleteRef.current) {
-          const autocomplete = new (window as any).google.maps.places.Autocomplete(
-            inputRef.current,
-            { types: ["geocode", "establishment"] },
-          );
-
-          autocomplete.addListener("place_changed", () => {
-            const place = autocomplete.getPlace();
-            if (place && place.geometry && place.geometry.location) {
-              const lat = Number(place.geometry.location.lat());
-              const lng = Number(place.geometry.location.lng());
-              const address =
-                place.formatted_address || place.name || inputRef.current?.value || "";
-              onChangeRef.current(address);
-              if (onSelectCoordsRef.current && Number.isFinite(lat) && Number.isFinite(lng)) {
-                onSelectCoordsRef.current([lat, lng]);
-              }
-            } else if (inputRef.current?.value) {
-              onChangeRef.current(inputRef.current.value);
-            }
-          });
-
-          autocompleteRef.current = autocomplete;
-        }
-      })
-      .catch((err) => {
-        console.warn("Failed to load Google Maps script", err);
-      });
-
-    return () => {
-      active = false;
-      const ac = autocompleteRef.current;
-      if (ac && (window as any).google?.maps?.event?.clearInstanceListeners) {
-        (window as any).google.maps.event.clearInstanceListeners(ac);
-      }
-      autocompleteRef.current = null;
-    };
+  const close = useCallback(() => {
+    setOpen(false);
+    setHighlight(-1);
   }, []);
 
+  const search = useCallback((text: string) => {
+    window.clearTimeout(debounceRef.current);
+    const query = text.trim();
+    const requestId = ++requestIdRef.current;
+    if (query.length < MIN_CHARS) {
+      setSuggestions([]);
+      setLoading(false);
+      setOpen(false);
+      return;
+    }
+    setLoading(true);
+    setOpen(true);
+    debounceRef.current = window.setTimeout(async () => {
+      const places = await loadPlacesLibrary();
+      if (requestId !== requestIdRef.current) return;
+      if (!places) {
+        setLoading(false);
+        setOpen(false);
+        return;
+      }
+      try {
+        if (!sessionTokenRef.current) {
+          sessionTokenRef.current = new places.AutocompleteSessionToken();
+        }
+        const { suggestions: raw } =
+          await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+            input: query,
+            sessionToken: sessionTokenRef.current,
+          });
+        if (requestId !== requestIdRef.current) return;
+        const next: Suggestion[] = [];
+        for (const s of raw) {
+          const p = s.placePrediction;
+          if (!p) continue;
+          next.push({
+            id: p.placeId,
+            main: p.mainText?.text || p.text?.text || "",
+            secondary: p.secondaryText?.text || "",
+            prediction: p,
+          });
+        }
+        setSuggestions(next);
+        setHighlight(next.length ? 0 : -1);
+      } catch (err) {
+        if (requestId !== requestIdRef.current) return;
+        console.warn("Google Places (New) autocomplete failed", err);
+        setSuggestions([]);
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
+      }
+    }, DEBOUNCE_MS);
+  }, []);
+
+  const select = useCallback(
+    async (s: Suggestion) => {
+      requestIdRef.current += 1;
+      window.clearTimeout(debounceRef.current);
+      close();
+      setSuggestions([]);
+      setLoading(false);
+      const fallback = [s.main, s.secondary].filter(Boolean).join(", ");
+      try {
+        const place = s.prediction.toPlace();
+        await place.fetchFields({ fields: ["formattedAddress", "displayName", "location"] });
+        const address = place.formattedAddress || place.displayName || fallback;
+        // Text first: parents clear the old coordinates when the text changes.
+        onChangeRef.current(address);
+        const lat = Number(place.location?.lat());
+        const lng = Number(place.location?.lng());
+        if (onSelectCoordsRef.current && Number.isFinite(lat) && Number.isFinite(lng)) {
+          onSelectCoordsRef.current([lat, lng]);
+        }
+      } catch (err) {
+        console.warn("Google Places (New) place details failed", err);
+        onChangeRef.current(fallback);
+      } finally {
+        // One session = typing + one details call (Google bills it as one).
+        sessionTokenRef.current = null;
+      }
+    },
+    [close],
+  );
+
+  // The list sits on <body> so modals with overflow:hidden don't clip it.
+  const measure = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setBox({ top: r.bottom + 6, left: r.left, width: r.width });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [open, measure]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!open || !suggestions.length) {
+      if (e.key === "Escape") close();
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlight((h) => (h + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlight((h) => (h <= 0 ? suggestions.length - 1 : h - 1));
+    } else if (e.key === "Enter" && highlight >= 0) {
+      // Pick the suggestion instead of submitting the form.
+      e.preventDefault();
+      void select(suggestions[highlight]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    }
+  };
+
+  const showList = open && box && (loading || suggestions.length > 0);
+
   return (
-    <input
-      ref={inputRef}
-      type="text"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className={className}
-      required={required}
-    />
+    <>
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          search(e.target.value);
+        }}
+        onKeyDown={handleKeyDown}
+        onBlur={close}
+        placeholder={placeholder}
+        className={className}
+        required={required}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={Boolean(showList)}
+        aria-autocomplete="list"
+      />
+      {showList &&
+        createPortal(
+          <div
+            role="listbox"
+            style={{ top: box.top, left: box.left, width: box.width }}
+            className="fixed z-[90] border border-line-2 rounded-xl bg-white shadow-md max-h-64 overflow-y-auto p-1 custom-scrollbar"
+            // Keep focus in the input so blur doesn't close before the click.
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {loading && !suggestions.length ? (
+              <div className="flex items-center justify-center gap-2 p-3 text-xs text-ink-3">
+                <Loader2 size={16} className="animate-spin text-primary" />
+                <span>Searching addresses...</span>
+              </div>
+            ) : (
+              suggestions.map((s, i) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="option"
+                  aria-selected={i === highlight}
+                  onMouseEnter={() => setHighlight(i)}
+                  onClick={() => void select(s)}
+                  className={`w-full text-left p-2.5 rounded-lg transition-colors flex items-start gap-2.5 ${
+                    i === highlight ? "bg-bg" : "hover:bg-bg"
+                  }`}
+                >
+                  <MapPin size={16} className="text-ink-4 mt-0.5 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-sm text-ink truncate">{s.main}</span>
+                    {s.secondary && (
+                      <span className="block text-xs text-ink-4 truncate">{s.secondary}</span>
+                    )}
+                  </span>
+                </button>
+              ))
+            )}
+            {/* Google requires attribution when predictions are shown without a map. */}
+            <p className="px-2.5 pt-1.5 pb-1 text-right text-xs text-ink-4">powered by Google</p>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 };

@@ -6,8 +6,7 @@ import {
   AlertTriangle,
   Check,
   UploadCloud,
-  Eye,
-  EyeOff,
+  Mail,
   ShieldCheck,
   FileText,
   KeyRound,
@@ -25,9 +24,6 @@ import {
   type ICreateDriverInput,
 } from "@/features/drivers/utils/createDriverForm";
 import type { DriverExperience, DriverLicenseClass } from "@/redux/api/driversApi";
-
-/** Must match the backend User model `password.minlength`. */
-const MIN_DRIVER_PASSWORD_LENGTH = 8;
 
 type LicensePhotoState = {
   file: File;
@@ -51,8 +47,6 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
     dob: "",
     phone: "",
     email: "",
-    password: "",
-    confirmPassword: "",
     experience: "1-3 years" as DriverExperience,
     licenseNumber: "",
     licenseExpiry: "",
@@ -62,7 +56,6 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
 
   const [step, setStep] = useState(1);
   const [stepError, setStepError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [confirmedCheckbox, setConfirmedCheckbox] = useState(false);
 
   const set = (key: string, val: any) => setForm((prev: any) => ({ ...prev, [key]: val }));
@@ -75,9 +68,6 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
       if (!normalizeContact(form.phone)) {
         return CONTACT_FORMAT_HINT;
       }
-      if (!form.password.trim()) return "Password is required.";
-      if (form.password.trim().length < MIN_DRIVER_PASSWORD_LENGTH)
-        return `Password must be at least ${MIN_DRIVER_PASSWORD_LENGTH} characters.`;
       return "";
     }
     if (step === 2) {
@@ -165,14 +155,6 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
       setStepError(CONTACT_FORMAT_HINT);
       return;
     }
-    if (!form.password?.trim()) {
-      setStepError("Password is required.");
-      return;
-    }
-    if (form.password.trim().length < MIN_DRIVER_PASSWORD_LENGTH) {
-      setStepError(`Password must be at least ${MIN_DRIVER_PASSWORD_LENGTH} characters.`);
-      return;
-    }
 
     setStepError("");
     try {
@@ -183,7 +165,6 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
         dateOfBirth: form.dob,
         contact,
         email: form.email.trim(),
-        password: form.password.trim(),
         driverExperience: normalizeDriverExperience(form.experience) || "1-3 years",
         licenseNumber: form.licenseNumber.trim(),
         licenseClass: normalizeLicenseClass(form.licenseClass),
@@ -314,31 +295,14 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Password *</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    className="w-full bg-bg border border-line-2 rounded-xl pl-4 pr-10 py-3 text-sm text-ink outline-none focus:border-primary transition-colors focus:bg-white"
-                    value={form.password}
-                    onChange={(e) => set("password", e.target.value)}
-                    placeholder={`At least ${MIN_DRIVER_PASSWORD_LENGTH} characters`}
-                    minLength={MIN_DRIVER_PASSWORD_LENGTH}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-4 hover:text-ink transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Password</label>
+                <div className="flex items-start gap-2 bg-bg border border-line-2 rounded-xl px-4 py-3 text-xs text-ink-3">
+                  <Mail size={16} className="text-primary shrink-0" />
+                  <span>
+                    No password here. The driver gets an email link (single use, 48 hours) to set
+                    their own.
+                  </span>
                 </div>
-                {form.password.length > 0 &&
-                  form.password.trim().length < MIN_DRIVER_PASSWORD_LENGTH && (
-                    <p className="text-xs text-urgent mt-1">
-                      Password must be at least {MIN_DRIVER_PASSWORD_LENGTH} characters (
-                      {form.password.trim().length}/{MIN_DRIVER_PASSWORD_LENGTH}).
-                    </p>
-                  )}
               </div>
             </div>
           )}
@@ -517,7 +481,7 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                     <p className="text-ink-4 mb-1">Account setup</p>
                     <div className="flex items-center gap-1.5">
                       <KeyRound size={11} className="text-accent" />
-                      <p className="font-semibold text-accent">Password will be set</p>
+                      <p className="font-semibold text-accent">Set-password link emailed to the driver</p>
                     </div>
                   </div>
                 </div>
@@ -587,7 +551,7 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                       <>
                         <strong className="text-ink">Account created</strong>
                         <br />
-                        The driver logs in with the email and password you set.
+                        The driver sets a password from the emailed link, then signs in to the app.
                       </>
                     </p>
                   </div>

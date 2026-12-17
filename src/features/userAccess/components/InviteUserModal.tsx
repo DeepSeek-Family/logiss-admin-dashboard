@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { Users, Check, Eye, EyeOff } from "lucide-react";
+import { Users, Check, Mail } from "lucide-react";
 import { Button, Badge, PhoneInput } from "@/shared/components/ui";
 import { PERMISSION_GROUPS, ALL_PERMISSIONS } from "../permissions";
+import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
 
 export interface InviteData {
@@ -11,8 +12,9 @@ export interface InviteData {
   email: string;
   role: string;
   permissions: string[];
+  /** QA-17: give access through a role instead of a page list. */
+  roleId?: string;
   facility?: string;
-  password?: string;
   contact?: string;
 }
 
@@ -31,8 +33,10 @@ export const InviteUserModal = ({
   onClose,
   isSubmitting = false,
 }: InviteUserModalProps) => {
-  const [showPassword, setShowPassword] = useState(false);
   const [contactError, setContactError] = useState("");
+  const { data: roles = [] } = useGetRolesQuery();
+  const activeRoles = roles.filter((r) => r.isActive);
+  const chosenRole = activeRoles.find((r) => r._id === inviteData.roleId);
 
   const handleSubmit = (e: React.FormEvent) => {
     if (!normalizeContact(inviteData.contact || "")) {
@@ -73,10 +77,10 @@ export const InviteUserModal = ({
         <div className="px-6 py-5 border-b border-line-2 shrink-0 flex items-center justify-between">
           <div>
             <h3 className="text-xl font-semibold text-ink flex items-center gap-2">
-              <Users className="text-primary" size={22} /> Add New Dispatcher
+              <Users className="text-primary" size={22} /> Add New User
             </h3>
             <p className="text-sm text-ink-3 mt-0.5">
-              Fill in dispatcher details and select assigned page permissions.
+              Fill in the user's details and choose a role or the pages they can use. They get an email invitation to set their own password.
             </p>
           </div>
         </div>
@@ -125,19 +129,19 @@ export const InviteUserModal = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Role</label>
+                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Job Title</label>
                 <input
                   type="text"
-                  required
+                  required={!chosenRole}
                   value={inviteData.role}
                   onChange={(e) => setInviteData({ ...inviteData, role: e.target.value })}
                   className="w-full bg-bg border border-line rounded-xl px-4 py-2.5 text-sm focus:ring-4 focus:ring-primary/10 outline-none"
-                  placeholder="e.g. Dispatcher, Supervisor"
+                  placeholder={chosenRole ? `Defaults to ${chosenRole.name}` : "e.g. Dispatcher, Supervisor"}
                 />
               </div>
             </div>
 
-            {/* Contact + Password */}
+            {/* Contact + invitation note */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-ink-3 mb-1.5">
@@ -160,28 +164,38 @@ export const InviteUserModal = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-ink-3 mb-1.5">Password</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={inviteData.password || ""}
-                    onChange={(e) => setInviteData({ ...inviteData, password: e.target.value })}
-                    className="w-full bg-bg border border-line rounded-xl pl-4 pr-10 py-2.5 text-sm focus:ring-4 focus:ring-primary/10 outline-none"
-                    placeholder="Set password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-4 hover:text-ink transition-colors p-1"
-                    title={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+                <div className="flex items-start gap-2 bg-bg border border-line rounded-xl px-4 py-2.5 text-xs text-ink-3">
+                  <Mail size={16} className="text-primary shrink-0" />
+                  <span>
+                    No password here. A secure link (single use, 48 hours) is emailed so they set
+                    their own.
+                  </span>
                 </div>
               </div>
             </div>
 
+            {/* QA-17: role or custom pages */}
+            <div>
+              <label className="block text-xs font-semibold text-ink-3 mb-1.5">Access</label>
+              <select
+                value={inviteData.roleId || ""}
+                onChange={(e) => setInviteData({ ...inviteData, roleId: e.target.value || undefined })}
+                className="w-full bg-bg border border-line rounded-xl px-4 py-2.5 text-sm focus:ring-4 focus:ring-primary/10 outline-none"
+              >
+                <option value="">Custom pages (choose below)</option>
+                {activeRoles.map((r) => (
+                  <option key={r._id} value={r._id}>
+                    Role: {r.name}
+                  </option>
+                ))}
+              </select>
+              {chosenRole?.description ? (
+                <p className="mt-1.5 text-xs text-ink-4">{chosenRole.description}</p>
+              ) : null}
+            </div>
+
             {/* Dispatch permission matrix */}
+            {!chosenRole && (
             <div className="border border-line-2 rounded-xl overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b border-line-2 bg-bg/40">
                 <div>
@@ -255,18 +269,19 @@ export const InviteUserModal = ({
                 })}
               </div>
             </div>
+            )}
           </div>
 
           <div className="flex items-center gap-3 px-6 py-4 border-t border-line-2 shrink-0">
             <Badge variant="primary" className="text-xs">
-              {perms.length} page permissions selected
+              {chosenRole ? `Role: ${chosenRole.name}` : `${perms.length} page permissions selected`}
             </Badge>
             <div className="flex gap-3 ml-auto">
               <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
                 Cancel
               </Button>
               <Button type="submit" variant="primary" disabled={isSubmitting}>
-                {isSubmitting ? "Adding…" : "Add Dispatcher"}
+                {isSubmitting ? "Adding…" : "Add User"}
               </Button>
             </div>
           </div>

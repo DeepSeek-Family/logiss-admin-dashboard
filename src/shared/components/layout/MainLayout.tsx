@@ -159,7 +159,7 @@ const NAV_CONFIG: NavConfigGroup[] = [
       },
       {
         id: ROUTES.staff,
-        label: "Dispatch Management",
+        label: "User & Role Management",
         icon: UserPlus,
         roles: ["admin", "dispatcher"],
       },

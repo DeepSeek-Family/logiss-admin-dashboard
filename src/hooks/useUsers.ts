@@ -19,6 +19,12 @@ export interface User {
   status: "active" | "inactive";
   lastLogin?: string;
   permissions?: string[];
+  /** QA-17: role the access comes from (null = custom page list). */
+  roleId?: string | null;
+  roleName?: string;
+  roleActive?: boolean;
+  /** QA-18: set when this is a rider/driver account that also has dashboard access. */
+  appAccount?: "driver" | "rider";
 }
 
 export const useUsers = () => {
@@ -41,10 +47,21 @@ export const useUsers = () => {
     lastName: d.lastName,
     email: d.email,
     contact: d.contact,
-    role: (d.role || "dispatcher").toLowerCase(),
+    // QA-18: a rider/driver with dashboard access is a dispatcher on this page.
+    role: d.extraRoles?.includes("DISPATCHER")
+      ? "dispatcher"
+      : (d.role || "dispatcher").toLowerCase(),
+    appAccount: d.extraRoles?.includes("DISPATCHER")
+      ? d.role === "DRIVER"
+        ? "driver"
+        : "rider"
+      : undefined,
     status: d.isBanned ? "inactive" : "active",
     lastLogin: d.createdAt ? formatUsDate(d.createdAt) : "Active",
     permissions: d.accessScope || [],
+    roleId: d.roleId?._id ?? null,
+    roleName: d.roleId?.name,
+    roleActive: d.roleId ? d.roleId.isActive !== false : undefined,
   }));
 
   const toggleStatus = async (id: string) => {
@@ -56,10 +73,11 @@ export const useUsers = () => {
     firstName?: string;
     lastName?: string;
     email?: string;
-    password?: string;
     contact?: string;
     permissions?: string[];
     role?: string;
+    roleId?: string;
+    assignExisting?: boolean;
   }) => {
     try {
       const firstName = (userData.firstName || "").trim() || "User";
@@ -76,14 +94,15 @@ export const useUsers = () => {
 
       const roleText = (userData.role || "").trim();
 
+      // With a role the backend takes access from it (and the title from its name if empty).
       const payload = {
         firstName,
-        middleName: roleText,
+        ...(roleText ? { middleName: roleText } : {}),
         lastName,
         email: userData.email || "",
-        password: userData.password || "Password@123",
         contact,
-        accessScope,
+        ...(userData.roleId ? { roleId: userData.roleId } : { accessScope }),
+        ...(userData.assignExisting ? { assignExisting: true } : {}),
       };
 
       const result = await createDispatcher(payload).unwrap();

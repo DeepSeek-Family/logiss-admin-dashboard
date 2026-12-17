@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mail, Building2, Pencil } from "lucide-react";
+import { Mail, Building2, Pencil, Send, ShieldCheck } from "lucide-react";
 import { Card, Badge, Avatar } from "@/shared/components/ui";
 import { ALL_PERMISSIONS } from "../permissions";
 import { AccessScopeModal } from "./AccessScopeModal";
@@ -8,12 +8,18 @@ interface UsersTableProps {
   users: any[];
   onRevokeAccess: (user: any) => void;
   onRestoreAccess: (user: any) => void;
+  onResendInvite?: (user: any) => void;
 }
 
 const scopeTriggerClass =
   "text-left rounded-lg transition-colors hover:ring-2 hover:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
 
-export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTableProps) => {
+export const UsersTable = ({
+  users,
+  onRevokeAccess,
+  onRestoreAccess,
+  onResendInvite,
+}: UsersTableProps) => {
   const [scopeUser, setScopeUser] = useState<any | null>(null);
   const [scopeEdit, setScopeEdit] = useState(false);
   const openScope = (user: any, edit = false) => {
@@ -28,8 +34,8 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
           <table className="w-full text-left">
             <thead className="bg-bg/50 border-b border-line-2">
               <tr>
-                <th className="px-5 py-2.5 type-th whitespace-nowrap">Dispatcher</th>
-                <th className="px-5 py-2.5 type-th whitespace-nowrap">Role</th>
+                <th className="px-5 py-2.5 type-th whitespace-nowrap">User</th>
+                <th className="px-5 py-2.5 type-th whitespace-nowrap">Title</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Access Scope</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Status</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Last Active</th>
@@ -53,8 +59,13 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
                       <div className="flex items-center gap-4">
                         <Avatar initials={initials} size="sm" />
                         <div>
-                          <p className="text-sm font-medium text-ink">
+                          <p className="text-sm font-medium text-ink flex items-center gap-2">
                             {[displayFirst, displayLast].filter(Boolean).join(" ") || user.name}
+                            {user.appAccount ? (
+                              <Badge variant="neutral" className="text-xs">
+                                Also {user.appAccount}
+                              </Badge>
+                            ) : null}
                           </p>
                           <p className="text-xs text-ink-4 flex items-center gap-1 mt-0.5">
                             <Mail size={10} /> {user.email}
@@ -92,6 +103,20 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
                             {user.facility || "Facility"} · view pages
                           </span>
                         </button>
+                      ) : user.roleName ? (
+                        <button
+                          type="button"
+                          className={scopeTriggerClass}
+                          onClick={() => openScope(user)}
+                        >
+                          <Badge
+                            variant={user.roleActive === false ? "neutral" : "primary"}
+                            className="text-xs cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <ShieldCheck size={11} /> {user.roleName}
+                            {user.roleActive === false ? " (disabled)" : ""}
+                          </Badge>
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -126,6 +151,16 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
                           <Pencil size={12} /> Edit Access
                         </button>
                       )}
+                      {user.role === "dispatcher" && user.status === "active" && !user.appAccount && onResendInvite && (
+                        <button
+                          type="button"
+                          onClick={() => onResendInvite(user)}
+                          title="Email a new single-use link to set the password"
+                          className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-bg text-ink-3 border-line hover:bg-ink hover:text-white"
+                        >
+                          <Send size={12} /> Resend Invite
+                        </button>
+                      )}
                       {user.id !== "LOGISS-882" && (
                         <button
                           type="button"
@@ -138,7 +173,11 @@ export const UsersTable = ({ users, onRevokeAccess, onRestoreAccess }: UsersTabl
                               : "bg-accent/10 text-accent border-accent/30 hover:bg-accent hover:text-white"
                           }`}
                         >
-                          {user.status === "active" ? "Revoke Access" : "Restore Access"}
+                          {user.status !== "active"
+                            ? "Restore Access"
+                            : user.appAccount
+                              ? "Remove Dashboard Access"
+                              : "Revoke Access"}
                         </button>
                       )}
                       </div>

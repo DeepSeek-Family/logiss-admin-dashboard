@@ -16,7 +16,6 @@ export interface ICreateDriverInput {
   dateOfBirth: string;
   contact: string;
   email: string;
-  password: string;
   driverExperience: DriverExperience;
   licenseNumber: string;
   licenseClass: DriverLicenseClass;
@@ -66,7 +65,6 @@ export const buildDriverFormData = (input: ICreateDriverInput): FormData => {
   formData.append("contact", input.contact.trim());
   formData.append("email", input.email.trim());
   formData.append("role", "DRIVER");
-  formData.append("password", input.password.trim());
 
   const licenseClass = normalizeLicenseClass(input.licenseClass);
   formData.append("driverData[driverExperience]", input.driverExperience);
