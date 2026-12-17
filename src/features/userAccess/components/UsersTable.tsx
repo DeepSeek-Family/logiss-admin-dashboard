@@ -38,7 +38,7 @@ export const UsersTable = ({
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Title</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Access Scope</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap">Status</th>
-                <th className="px-5 py-2.5 type-th whitespace-nowrap">Last Active</th>
+                <th className="px-5 py-2.5 type-th whitespace-nowrap">Added</th>
                 <th className="px-5 py-2.5 type-th whitespace-nowrap text-right">Access</th>
               </tr>
             </thead>
@@ -138,7 +138,7 @@ export const UsersTable = ({
                       </Badge>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="text-xs text-ink-4">{user.lastLogin}</span>
+                      <span className="text-xs text-ink-4">{user.addedOn}</span>
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="inline-flex items-center gap-2">

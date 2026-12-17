@@ -134,7 +134,7 @@ export const RoleEditorModal = ({ role, onClose }: RoleEditorModalProps) => {
               <label className="block text-xs font-semibold text-ink-3 mb-1.5">Role name</label>
               <input
                 type="text"
-                required
+                aria-required="true"
                 maxLength={60}
                 value={name}
                 onChange={(e) => setName(e.target.value)}

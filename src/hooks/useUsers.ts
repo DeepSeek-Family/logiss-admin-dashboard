@@ -17,12 +17,15 @@ export interface User {
   contact?: string;
   role: string;
   status: "active" | "inactive";
-  lastLogin?: string;
+  /** Date the account was created. */
+  addedOn?: string;
   permissions?: string[];
   /** QA-17: role the access comes from (null = custom page list). */
   roleId?: string | null;
   roleName?: string;
   roleActive?: boolean;
+  /** The role's permissions ("<page>" or "<page>:<action>"). */
+  rolePermissions?: string[];
   /** QA-18: set when this is a rider/driver account that also has dashboard access. */
   appAccount?: "driver" | "rider";
 }
@@ -57,11 +60,12 @@ export const useUsers = () => {
         : "rider"
       : undefined,
     status: d.isBanned ? "inactive" : "active",
-    lastLogin: d.createdAt ? formatUsDate(d.createdAt) : "Active",
+    addedOn: d.createdAt ? formatUsDate(d.createdAt) : "—",
     permissions: d.accessScope || [],
     roleId: d.roleId?._id ?? null,
     roleName: d.roleId?.name,
     roleActive: d.roleId ? d.roleId.isActive !== false : undefined,
+    rolePermissions: d.roleId?.permissions,
   }));
 
   const toggleStatus = async (id: string) => {

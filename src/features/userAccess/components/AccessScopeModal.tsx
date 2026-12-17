@@ -21,6 +21,8 @@ interface AccessScopeModalProps {
     /** QA-17: the user's role, when access comes from a role. */
     roleId?: string | null;
     roleName?: string;
+    roleActive?: boolean;
+    rolePermissions?: string[];
   };
   onClose: () => void;
   /** Open straight into edit mode (from the table's "Edit Access" button). */
@@ -115,6 +117,7 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
             {!editing && user.roleName ? (
               <p className="text-xs text-primary font-semibold mt-1 flex items-center gap-1">
                 <ShieldCheck size={12} /> Role: {user.roleName}
+                {user.roleActive === false ? " (disabled, no access right now)" : ""}
               </p>
             ) : null}
           </div>
@@ -270,7 +273,11 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                           <Check size={12} strokeWidth={3} />
                         </span>
                         <span className="font-medium text-ink">{item.label}</span>
-                        <span className="text-xs text-ink-4 ml-auto font-mono">{item.key}</span>
+                        {item.actions ? (
+                          <span className="text-xs text-ink-4 ml-auto text-right">{item.actions}</span>
+                        ) : (
+                          <span className="text-xs text-ink-4 ml-auto font-mono">{item.key}</span>
+                        )}
                       </li>
                     ))}
                   </ul>

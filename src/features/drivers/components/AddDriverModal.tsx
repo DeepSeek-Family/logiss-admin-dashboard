@@ -580,7 +580,7 @@ export const AddDriverModal = ({ onClose, onSave, saving = false }: AddDriverMod
                   className="mt-1 rounded border-line-2 text-primary focus:ring-primary focus:ring-offset-2 shrink-0 cursor-pointer w-4 h-4"
                 />
                 <span className="text-xs font-medium text-ink-3 leading-relaxed select-none">
-                  I confirm that the information provided is accurate and authorize LOGGIS to verify
+                  I confirm that the information provided is accurate and authorize LOGISS to verify
                   their documents, driving record, and background.
                 </span>
               </label>
