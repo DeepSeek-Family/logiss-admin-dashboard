@@ -5,6 +5,9 @@ import { Button, Badge, PhoneInput } from "@/shared/components/ui";
 import { PERMISSION_GROUPS, ALL_PERMISSIONS } from "../permissions";
 import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
+import { ALL_DATA_SCOPE, type IDataScope } from "@/redux/api/dispatcherManagementApi";
+import { DataScopePicker, isEmptyDataScope } from "./DataScopePicker";
+import { useMyDataScope } from "../useAccessScope";
 
 export interface InviteData {
   firstName: string;
@@ -16,6 +19,8 @@ export interface InviteData {
   roleId?: string;
   facility?: string;
   contact?: string;
+  /** QA-17: left unset, the server uses the inviter's own scope (all data for admins). */
+  dataScope?: IDataScope;
 }
 
 interface InviteUserModalProps {
@@ -37,6 +42,9 @@ export const InviteUserModal = ({
   const { data: roles = [] } = useGetRolesQuery();
   const activeRoles = roles.filter((r) => r.isActive);
   const chosenRole = activeRoles.find((r) => r._id === inviteData.roleId);
+  const myScope = useMyDataScope();
+  const dataScope = inviteData.dataScope ?? myScope ?? ALL_DATA_SCOPE;
+  const [scopeError, setScopeError] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     if (!normalizeContact(inviteData.contact || "")) {
@@ -45,6 +53,12 @@ export const InviteUserModal = ({
       return;
     }
     setContactError("");
+    if (isEmptyDataScope(dataScope)) {
+      e.preventDefault();
+      setScopeError("Tick at least one organization, Funding Source or Private pay.");
+      return;
+    }
+    setScopeError("");
     onSubmit(e);
   };
   const perms = inviteData.permissions || [];
@@ -192,6 +206,16 @@ export const InviteUserModal = ({
               {chosenRole?.description ? (
                 <p className="mt-1.5 text-xs text-ink-4">{chosenRole.description}</p>
               ) : null}
+            </div>
+
+            {/* QA-17: whose data (Funding Sources) */}
+            <div className="border border-line-2 rounded-xl p-4">
+              <DataScopePicker
+                value={dataScope}
+                onChange={(next) => setInviteData({ ...inviteData, dataScope: next })}
+                disabled={isSubmitting}
+              />
+              {scopeError ? <p className="mt-2 text-xs font-medium text-urgent">{scopeError}</p> : null}
             </div>
 
             {/* Dispatch permission matrix */}

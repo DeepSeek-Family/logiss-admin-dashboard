@@ -1,9 +1,19 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Check, LayoutGrid, Pencil, Loader2, ShieldCheck } from "lucide-react";
+import { X, Check, LayoutGrid, Pencil, Loader2, ShieldCheck, Database } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge, Button } from "@/shared/components/ui";
-import { useUpdateDispatcherAccessMutation } from "@/redux/api/dispatcherManagementApi";
+import {
+  ALL_DATA_SCOPE,
+  useUpdateDispatcherAccessMutation,
+  type IDataScope,
+} from "@/redux/api/dispatcherManagementApi";
+import {
+  DataScopePicker,
+  describeDataScope,
+  isEmptyDataScope,
+  useDataScopeNames,
+} from "./DataScopePicker";
 import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { ALL_PERMISSIONS, PERMISSION_GROUPS } from "../permissions";
@@ -23,6 +33,8 @@ interface AccessScopeModalProps {
     roleName?: string;
     roleActive?: boolean;
     rolePermissions?: string[];
+    /** QA-17: Funding Sources whose data the user sees. */
+    dataScope?: IDataScope;
   };
   onClose: () => void;
   /** Open straight into edit mode (from the table's "Edit Access" button). */
@@ -47,6 +59,8 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
   const [roleChoice, setRoleChoice] = useState<string>(user.roleId || "");
   const { data: roles = [] } = useGetRolesQuery(undefined, { skip: !canEdit });
   const chosenRole = roles.find((r) => r._id === roleChoice);
+  const [dataScope, setDataScope] = useState<IDataScope>(user.dataScope ?? ALL_DATA_SCOPE);
+  const scopeNames = useDataScopeNames();
   // Set when the custom list was copied from a role whose pages had action limits.
   const [copiedFrom, setCopiedFrom] = useState<{ name: string; limited: boolean } | null>(null);
 
@@ -105,11 +119,16 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
     setSelected((user.permissions || []).map(normalizeKey));
     setRoleChoice(user.roleId || "");
     setCopiedFrom(null);
+    setDataScope(user.dataScope ?? ALL_DATA_SCOPE);
     setEditing(false);
   };
 
   const save = async () => {
     if (!user.id) return;
+    if (isEmptyDataScope(dataScope)) {
+      toast.error("Tick at least one organization, Funding Source or Private pay.");
+      return;
+    }
     try {
       if (roleChoice) {
         const role = chosenRole
@@ -120,8 +139,9 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
               permissions: chosenRole.permissions,
             }
           : undefined;
-        await updateAccess({ id: user.id, roleId: roleChoice, role }).unwrap();
-      } else await updateAccess({ id: user.id, roleId: null, accessScope: selected }).unwrap();
+        await updateAccess({ id: user.id, roleId: roleChoice, role, dataScope }).unwrap();
+      } else
+        await updateAccess({ id: user.id, roleId: null, accessScope: selected, dataScope }).unwrap();
       toast.success("Access updated");
       onClose();
     } catch (err) {
@@ -156,6 +176,12 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                 {user.roleActive === false ? " (disabled, no access right now)" : ""}
               </p>
             ) : null}
+            {!editing && role === "dispatcher" ? (
+              <p className="text-xs text-ink-3 mt-1 flex items-center gap-1">
+                <Database size={12} className="text-primary" /> Data:{" "}
+                {describeDataScope(user.dataScope, scopeNames)}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -186,6 +212,9 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                     </option>
                   ))}
               </select>
+            </div>
+            <div className="px-6 py-4 border-b border-line-2">
+              <DataScopePicker value={dataScope} onChange={setDataScope} disabled={saving} />
             </div>
             {chosenRole ? (
               <div className="px-6 py-4 space-y-2">

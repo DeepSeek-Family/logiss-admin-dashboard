@@ -5,6 +5,7 @@ import {
   useCreateDispatcherMutation,
 } from "@/redux/api/dispatcherManagementApi";
 import { useToggleUserBannedMutation } from "@/redux/api/userApi";
+import type { IDataScope } from "@/redux/api/dispatcherManagementApi";
 import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
 
 export interface User {
@@ -28,6 +29,8 @@ export interface User {
   rolePermissions?: string[];
   /** QA-18: set when this is a rider/driver account that also has dashboard access. */
   appAccount?: "driver" | "rider";
+  /** QA-17: Funding Sources whose data this user sees. */
+  dataScope?: IDataScope;
 }
 
 export const useUsers = () => {
@@ -66,6 +69,7 @@ export const useUsers = () => {
     roleName: d.roleId?.name,
     roleActive: d.roleId ? d.roleId.isActive !== false : undefined,
     rolePermissions: d.roleId?.permissions,
+    dataScope: d.dataScope,
   }));
 
   const toggleStatus = async (id: string) => {
@@ -82,6 +86,7 @@ export const useUsers = () => {
     role?: string;
     roleId?: string;
     assignExisting?: boolean;
+    dataScope?: IDataScope;
   }) => {
     try {
       const firstName = (userData.firstName || "").trim() || "User";
@@ -107,6 +112,7 @@ export const useUsers = () => {
         contact,
         ...(userData.roleId ? { roleId: userData.roleId } : { accessScope }),
         ...(userData.assignExisting ? { assignExisting: true } : {}),
+        ...(userData.dataScope ? { dataScope: userData.dataScope } : {}),
       };
 
       const result = await createDispatcher(payload).unwrap();

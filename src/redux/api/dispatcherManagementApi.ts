@@ -1,6 +1,27 @@
 import { baseApi } from "../baseApi";
 import type { IBookingPagination } from "./bookingApi";
 
+/**
+ * QA-17 data scope: which Funding Sources' data a staff user sees.
+ * `all: true` (or missing) = every Funding Source.
+ */
+export interface IDataScope {
+  all: boolean;
+  /** Organizations (payers): every Funding Source they pay for. */
+  payerIds?: string[];
+  /** Single Funding Sources. */
+  countyIds?: string[];
+  /** Records with no Funding Source. */
+  includePrivatePay?: boolean;
+}
+
+export const ALL_DATA_SCOPE: IDataScope = {
+  all: true,
+  payerIds: [],
+  countyIds: [],
+  includePrivatePay: false,
+};
+
 export interface IDispatcher {
   _id: string;
   id?: string;
@@ -15,6 +36,7 @@ export interface IDispatcher {
   roleId?: { _id: string; name: string; isActive?: boolean; permissions?: string[] } | null;
   /** QA-18: ["DISPATCHER"] when a rider/driver account also has dashboard access. */
   extraRoles?: string[];
+  dataScope?: IDataScope;
   dateOfBirth?: string;
   isBanned?: boolean;
   isAdminVerifiedDriver?: boolean;
@@ -53,6 +75,7 @@ export interface ICreateDispatcherInput {
   accessScope?: string[];
   /** QA-18: the email is a rider/driver account; add dashboard access to it. */
   assignExisting?: boolean;
+  dataScope?: IDataScope;
 }
 
 export interface ICreateDispatcherResponse {
@@ -136,19 +159,24 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         id: string;
         roleId?: string | null;
         accessScope?: string[];
+        dataScope?: IDataScope;
         /** Not sent: the chosen role, so the Users list can show it before the refetch lands. */
         role?: NonNullable<IDispatcher["roleId"]>;
       }
     >({
-      query: ({ id, roleId, accessScope }) => ({
+      query: ({ id, roleId, accessScope, dataScope }) => ({
         url: `/user/dispatcher/${id}/access`,
         method: "PATCH",
-        body: { roleId, ...(accessScope ? { accessScope } : {}) },
+        body: { roleId, ...(accessScope ? { accessScope } : {}), ...(dataScope ? { dataScope } : {}) },
       }),
       // Show the new access in the Users list right away; the invalidation below still refetches.
-      async onQueryStarted({ id, roleId, accessScope, role }, { dispatch, queryFulfilled }) {
+      async onQueryStarted(
+        { id, roleId, accessScope, role, dataScope },
+        { dispatch, queryFulfilled },
+      ) {
         const patch = dispatch(
           patchDispatcherInList(id, (d) => {
+            if (dataScope) d.dataScope = dataScope;
             if (roleId) d.roleId = role ?? d.roleId;
             else {
               d.roleId = null;

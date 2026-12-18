@@ -242,6 +242,9 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
   const userProfileImage = resolveMediaUrl(getUserProfileImage(currentUser));
 
   const accessScope: string[] = currentUser?.accessScope || currentUser?.permissions || [];
+  // QA-17: staff limited to some Funding Sources (profile dataScope set) can't open
+  // System Logs, which span every Funding Source. null/undefined = all data.
+  const isDataScoped = Boolean(currentUser?.dataScope);
 
   const [profileOpen, setProfileOpen] = React.useState(false);
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
@@ -321,11 +324,12 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
       if (!item.roles.includes(role) && !(role === "admin" && item.roles.includes("admin"))) {
         if (role !== "dispatcher" || !item.roles.includes("dispatcher")) return false;
       }
-      if (item.id === ROUTES.systemLogs) return role === "admin" || role === "dispatcher";
+      if (item.id === ROUTES.systemLogs)
+        return role === "admin" || (role === "dispatcher" && !isDataScoped);
       const pathKey = item.id.startsWith("/") ? item.id : `/${item.id}`;
       return can(role, pathKey, accessScope?.length ? accessScope : undefined);
     },
-    [role, accessScope],
+    [role, accessScope, isDataScoped],
   );
 
   const pathForAccessCheck = React.useCallback((pathname: string) => {
@@ -341,8 +345,9 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
     const path = pathForAccessCheck(page);
     if (path === ROUTES.profile || path === ROUTES.settings || path === ROUTES.notifications)
       return;
-    if (path === ROUTES.systemLogs && (role === "admin" || role === "dispatcher")) return;
-    if (can(role, path, accessScope?.length ? accessScope : undefined)) return;
+    if (path === ROUTES.systemLogs && role === "dispatcher" && !isDataScoped) return;
+    if (path !== ROUTES.systemLogs && can(role, path, accessScope?.length ? accessScope : undefined))
+      return;
 
     toast.error("You do not have permission to view this page.", { id: "page-access-denied" });
     // "/bookings/fare-payment" is a form step, not a page — never redirect to it.
@@ -351,7 +356,7 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
       ? `/${pages[0].replace(/^\//, "")}`
       : getDefaultRoute(role as "dispatcher");
     navigate(fallback, { replace: true });
-  }, [page, role, accessScope, navigate]);
+  }, [page, role, accessScope, isDataScoped, navigate]);
 
   return (
     <div className="flex h-screen bg-bg overflow-hidden font-sans text-ink">

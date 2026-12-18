@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Mail, Building2, Pencil, Send, ShieldCheck } from "lucide-react";
+import { Mail, Building2, Pencil, Send, ShieldCheck, Database } from "lucide-react";
 import { Card, Badge, Avatar } from "@/shared/components/ui";
 import { ALL_PERMISSIONS } from "../permissions";
 import { AccessScopeModal } from "./AccessScopeModal";
+import { describeDataScope, useDataScopeNames } from "./DataScopePicker";
 
 interface UsersTableProps {
   users: any[];
@@ -23,6 +24,7 @@ export const UsersTable = ({
   // Keep the id, not a copy: the modal then reads the current row after a save or refetch.
   const [scopeUserId, setScopeUserId] = useState<string | null>(null);
   const [scopeEdit, setScopeEdit] = useState(false);
+  const scopeNames = useDataScopeNames();
   const scopeUser = scopeUserId ? users.find((u) => u.id === scopeUserId) ?? null : null;
   const openScope = (user: any, edit = false) => {
     setScopeEdit(edit);
@@ -130,6 +132,15 @@ export const UsersTable = ({
                           </Badge>
                         </button>
                       )}
+                      {user.role === "dispatcher" ? (
+                        <p
+                          className="mt-1 text-xs text-ink-4 flex items-center gap-1"
+                          title="Funding Sources whose data this user sees"
+                        >
+                          <Database size={11} className="shrink-0" />
+                          {describeDataScope(user.dataScope, scopeNames)}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-6 py-4">
                       <Badge
