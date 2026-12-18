@@ -5,6 +5,8 @@ import { Card, Button } from "@/shared/components/ui";
 interface CancelTripModalProps {
   onClose: () => void;
   onConfirm: (reason: string) => void;
+  /** Bulk cancel: how many trips are selected. */
+  count?: number;
   freeCancelHours?: number;
   lateCancelCharge?: number;
   noShowCharge?: number;
@@ -13,6 +15,7 @@ interface CancelTripModalProps {
 export const CancelTripModal = ({
   onClose,
   onConfirm,
+  count = 1,
   freeCancelHours = 2,
   lateCancelCharge = 0,
   noShowCharge = 0,
@@ -59,7 +62,9 @@ export const CancelTripModal = ({
               <AlertTriangle size={20} className="text-urgent" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-ink leading-none">Cancel Booking</h2>
+              <h2 className="text-xl font-semibold text-ink leading-none">
+                {count > 1 ? `Cancel ${count} Bookings` : "Cancel Booking"}
+              </h2>
               <p className="text-xs text-ink-3 mt-1 font-medium">
                 Please select the official reason for this cancellation.
               </p>
@@ -108,8 +113,12 @@ export const CancelTripModal = ({
             <Button variant="ghost" onClick={onClose}>
               Keep Booking
             </Button>
-            <Button variant="danger" onClick={() => onConfirm(reason)}>
-              Confirm Cancellation
+            {/* The full reason text (as shown), not the short option id. */}
+            <Button
+              variant="danger"
+              onClick={() => onConfirm(reasons.find((r) => r.id === reason)?.label ?? reason)}
+            >
+              {count > 1 ? `Cancel ${count} Bookings` : "Confirm Cancellation"}
             </Button>
           </div>
         </div>

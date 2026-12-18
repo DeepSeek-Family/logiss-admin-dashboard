@@ -69,6 +69,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [isAssigning, setIsAssigning] = useState(false);
   const [selectedTrips, setSelectedTrips] = useState<string[]>([]);
+  // A selection belongs to one tab (Pending Review vs Ready to Assign).
+  useEffect(() => setSelectedTrips([]), [activeTab]);
   const [showManualModal, setShowManualModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   // Trip cancelled from a list row (no booking open); else the open booking.
@@ -700,6 +702,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
       {showBulkCancelModal && (
         <CancelTripModal
+          count={selectedTrips.length}
           onClose={() => setShowBulkCancelModal(false)}
           freeCancelHours={selectedCancelPolicy?.freeCancelHours}
           lateCancelCharge={selectedCancelPolicy?.lateCancelCharge}

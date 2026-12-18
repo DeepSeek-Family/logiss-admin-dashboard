@@ -390,7 +390,8 @@ export const BookingsList: React.FC<BookingsListProps> = ({
               <table className="w-full text-left">
                 <thead className="sticky top-0 z-10 border-b bg-bg border-line-2">
                   <tr className="border-b border-line-2 bg-bg/50">
-                    {activeTab === "pending" && (
+                    {/* Both tabs: bulk approve / assign / cancel. */}
+                    {(
                       <th className="pl-4 pr-2 py-2.5 w-8">
                         <input
                           type="checkbox"
@@ -463,7 +464,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                       onClick={() => onRowSelect?.(booking.id)}
                       className={`border-b border-line-2 transition-colors cursor-pointer ${selectedMapId === booking.id ? "bg-primary-tint/40 ring-1 ring-inset ring-primary/30" : selectedTrips.includes(booking.id) ? "bg-accent-light/10" : "hover:bg-bg/50"} ${booking.isUrgent ? "border-l-4 border-l-urgent border-urgent/30 bg-urgent-light/10" : ""}`}
                     >
-                      {activeTab === "pending" && (
+                      {(
                         <td className="py-3 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"

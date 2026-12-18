@@ -14,7 +14,11 @@ import {
 import toast from "react-hot-toast";
 import { Badge, Button, ConfirmationModal } from "@/shared/components/ui";
 import { ROUTES } from "@/constants/routes";
-import { useGetCountiesQuery, type ICounty } from "@/redux/api/coverageApi";
+import {
+  useDeleteCountyMutation,
+  useGetCountiesQuery,
+  type ICounty,
+} from "@/redux/api/coverageApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { useDeleteFundingSourceMutation } from "@/redux/api/fundingSourcesApi";
 import { resolveCountyFundingSourceId } from "@/features/fundingSourceSetup/mapCountyToDraft";
@@ -34,13 +38,18 @@ export default function FundingSourcesPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [countyToRemove, setCountyToRemove] = useState<ICounty | null>(null);
-  const [deleteFundingSource, { isLoading: isRemoving }] = useDeleteFundingSourceMutation();
+  const [deleteFundingSource, { isLoading: removingSource }] = useDeleteFundingSourceMutation();
+  const [deleteCounty, { isLoading: removingCounty }] = useDeleteCountyMutation();
+  const isRemoving = removingSource || removingCounty;
 
   const confirmRemove = async () => {
     if (!countyToRemove) return;
     const fundingSourceId = resolveCountyFundingSourceId(countyToRemove);
     try {
-      await deleteFundingSource(fundingSourceId).unwrap();
+      // Older contracts have no linked funding source record: turn the
+      // contract itself off (the same thing removing a source does to it).
+      if (fundingSourceId) await deleteFundingSource(fundingSourceId).unwrap();
+      else await deleteCounty(countyToRemove._id).unwrap();
       toast.success(`${countyTitle(countyToRemove)} removed`);
       setCountyToRemove(null);
     } catch (removeError) {
@@ -153,11 +162,7 @@ export default function FundingSourcesPage() {
               county={county}
               onView={() => navigate(ROUTES.fundingSourceView(county._id))}
               onEdit={() => navigate(ROUTES.fundingSourceEdit(county._id))}
-              onRemove={
-                resolveCountyFundingSourceId(county)
-                  ? () => setCountyToRemove(county)
-                  : undefined
-              }
+              onRemove={() => setCountyToRemove(county)}
             />
           ))}
         </div>
