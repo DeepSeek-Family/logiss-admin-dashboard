@@ -1,4 +1,11 @@
-import { ALL_PERMISSIONS, PERMISSION_GROUPS, ROLE_PERMISSIONS } from "../permissions";
+import {
+  ALL_PERMISSIONS,
+  BOOKING_ACTIONS,
+  CRUD_ACTIONS,
+  PERMISSION_GROUPS,
+  ROLE_PERMISSIONS,
+  splitPermission,
+} from "../permissions";
 
 const normalizeKey = (key: string) => (key.startsWith("/") ? key : `/${key}`);
 
@@ -6,6 +13,8 @@ export interface ResolvedPermission {
   key: string;
   label: string;
   group: string;
+  /** What a role allows on the page, e.g. "View, Edit" (roles only). */
+  actions?: string;
 }
 
 export function resolvePermissions(keys: string[]): ResolvedPermission[] {
@@ -28,9 +37,37 @@ export function resolvePermissions(keys: string[]): ResolvedPermission[] {
   return resolved;
 }
 
+const ACTION_LABELS: [string, string][] = [
+  ...CRUD_ACTIONS.map((a): [string, string] => [a, a[0].toUpperCase() + a.slice(1)]),
+  ...BOOKING_ACTIONS.map((a): [string, string] => [a.key, a.label]),
+];
+
+/** A role's permissions as one item per page, with its allowed actions. */
+export function resolveRolePermissions(permissions: string[]): ResolvedPermission[] {
+  const byPage = new Map<string, Set<string | null>>();
+  permissions.forEach((permission) => {
+    const [page, action] = splitPermission(normalizeKey(permission));
+    byPage.set(page, (byPage.get(page) ?? new Set<string | null>()).add(action));
+  });
+  return resolvePermissions([...byPage.keys()]).map((item) => {
+    const actions = byPage.get(item.key);
+    return {
+      ...item,
+      // A bare page allows every action on it.
+      actions: actions?.has(null)
+        ? "All actions"
+        : ACTION_LABELS.filter(([key]) => actions?.has(key))
+            .map(([, label]) => label)
+            .join(", "),
+    };
+  });
+}
+
 export function permissionsForUser(user: {
   role?: string;
   permissions?: string[];
+  roleId?: string | null;
+  rolePermissions?: string[];
 }): ResolvedPermission[] {
   const role = (user.role || "dispatcher").toLowerCase();
   if (role === "admin") {
@@ -39,6 +76,8 @@ export function permissionsForUser(user: {
   if (role === "facility") {
     return resolvePermissions(ROLE_PERMISSIONS.facility || []);
   }
+  // Access comes from the role; the user's own page list is empty then.
+  if (user.roleId) return resolveRolePermissions(user.rolePermissions ?? []);
   const scope = user.permissions?.length ? user.permissions : [];
   return resolvePermissions(scope);
 }

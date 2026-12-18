@@ -177,14 +177,14 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
               <p className="text-2xl font-bold text-ink">
                 {selectedRider?.totalTrips ?? tripsTotal ?? trips.length ?? 0}
               </p>
-              <p className="text-xs text-ink-4 mt-0.5">Total trips</p>
+              <p className="text-xs text-ink-4 mt-0.5">Completed trips</p>
             </div>
             {selectedRider?.totalAmount != null && (
               <div>
                 <p className="text-2xl font-bold text-primary">
                   {formatRiderCurrency(selectedRider.totalAmount)}
                 </p>
-                <p className="text-xs text-ink-4 mt-0.5">Total spend</p>
+                <p className="text-xs text-ink-4 mt-0.5">Completed-trip spend</p>
               </div>
             )}
             {calculateAge(selectedRider?.dateOfBirth) !== null ? (
@@ -298,7 +298,12 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
             selectedRider?.totalOrganizationAmount != null ||
             selectedRider?.totalAmount != null) && (
             <div className="lg:col-span-5 w-full bg-white border border-line-2 rounded-2xl p-6">
-              <h3 className="text-base font-bold text-ink mb-4">Trip spend summary</h3>
+              <h3 className="text-base font-bold text-ink mb-1">Trip spend summary</h3>
+              <p className="text-xs text-ink-4 mb-4">
+                Completed trips only; cancelled, rejected and open bookings are not counted.
+                {selectedRider?.paidRiderAmount != null &&
+                  ` Copay collected (all paid bookings): ${formatRiderCurrency(selectedRider.paidRiderAmount)}.`}
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
                 <div className="rounded-xl bg-bg border border-line-2 p-4 w-full">
                   <p className="text-xs text-ink-4 mb-1">Passenger copay total</p>
@@ -388,11 +393,10 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
               <div className="pt-4 border-b border-line-2 pb-4">
                 <p className="text-xs text-ink-4 mb-0.5">County / Payer</p>
                 <p className="text-sm font-medium text-ink">
+                  {/* Never the database id (QA-02 Rev4). */}
                   {selectedRider?.payerName ||
-                    selectedRider?.county ||
                     selectedRider?.countyName ||
-                    selectedRider?.countyId ||
-                    "—"}
+                    (selectedRider?.countyId ? "Unknown funding source" : "None (private pay)")}
                 </p>
               </div>
               <div className="pt-4 border-b border-line-2 pb-4">
@@ -408,12 +412,28 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                 </p>
               </div>
               <div className="pt-4 border-b border-line-2 pb-4">
-                <p className="text-xs text-ink-4 mb-0.5">Application status</p>
-                <p className="text-sm font-medium text-ink capitalize">
-                  {String(
-                    selectedRider?.rawStatus || selectedRider?.applicationStatus || "—",
-                  ).replace(/_/g, " ")}
-                </p>
+                {/* Program approval is the approved passenger record, not the
+                    account's Active/Verified state or the driver application
+                    status (QA-02 Rev4). */}
+                <p className="text-xs text-ink-4 mb-0.5">Program eligibility</p>
+                {selectedRider?.eligibility?.length ? (
+                  selectedRider.eligibility.map((e: any) => (
+                    <p key={e._id} className="text-sm font-medium text-ink">
+                      {e.fundingSource} · {e.authorizationId} ·{" "}
+                      <span
+                        className={
+                          e.status === "active" ? "text-accent capitalize" : "text-urgent capitalize"
+                        }
+                      >
+                        {String(e.status).replace(/_/g, " ")}
+                      </span>
+                    </p>
+                  ))
+                ) : (
+                  <p className="text-sm font-medium text-ink-3">
+                    {selectedRider?.eligibility ? "Not linked to an approved record" : "—"}
+                  </p>
+                )}
               </div>
               <div className="pt-4">
                 <p className="text-xs text-ink-4 mb-0.5">Member since</p>

@@ -23,6 +23,9 @@ const actionVariant = (action: string) =>
 
 const roleVariant = (role: string) => (role === "SUPER_ADMIN" ? "primary" : "warning");
 
+// Modules the backend logs; always offered, even when not on the current page.
+const LOG_MODULES = ["booking", "riders", "roles", "users"];
+
 const safePositiveNumber = (value: string | null, fallback: number): number => {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
@@ -78,7 +81,8 @@ const SystemLogsPage = () => {
   const logs = data?.data || [];
   const pagination = data?.pagination;
   const moduleOptions = useMemo(
-    () => Array.from(new Set(["booking", ...logs.map((log) => log.module).filter(Boolean)])).sort(),
+    () =>
+      Array.from(new Set([...LOG_MODULES, ...logs.map((log) => log.module).filter(Boolean)])).sort(),
     [logs],
   );
 

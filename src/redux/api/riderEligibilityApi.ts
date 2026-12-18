@@ -78,6 +78,26 @@ export interface IApprovedFundingSource {
 
 export type EligibilityAction = "suspend" | "revoke" | "reactivate" | "expire" | "unlink";
 
+/** QA-01 Rev4: a field where the approved record and the rider account differ. */
+export interface IEligibilityMismatch {
+  field: "authorizationId" | "lastName" | "firstName" | "dateOfBirth" | "phone" | "email" | "fundingSource";
+  record: string;
+  rider: string;
+}
+
+export interface IReconcileCandidate {
+  _id: string;
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  email?: string;
+  contact?: string;
+  dateOfBirth?: string | null;
+  authorizationID?: string;
+  mismatches: IEligibilityMismatch[];
+  linkedToAuthorizationId: string | null;
+}
+
 type ListArgs = {
   countyId: string;
   page?: number;
@@ -129,6 +149,24 @@ export const riderEligibilityApi = baseApi.injectEndpoints({
       },
       invalidatesTags: (_r, _e, arg) => (arg.commit ? ["RiderEligibility"] : []),
     }),
+    getReconcileCandidates: builder.query<
+      { data: { candidates: IReconcileCandidate[] } },
+      { id: string; search?: string }
+    >({
+      query: ({ id, search }) => ({
+        url: `/rider-eligibility/${id}/candidates`,
+        params: search?.trim() ? { search: search.trim() } : undefined,
+      }),
+      providesTags: ["RiderEligibility"],
+    }),
+    linkRiderToEligibility: builder.mutation<
+      { data: { mismatches: IEligibilityMismatch[] } },
+      { id: string; userId: string; reason: string }
+    >({
+      query: ({ id, ...body }) => ({ url: `/rider-eligibility/${id}/link`, method: "POST", body }),
+      // The rider's Funding Source / Authorization ID change too.
+      invalidatesTags: ["RiderEligibility", { type: "Riders", id: "LIST" }, "User"],
+    }),
     getRiderApprovedFundingSources: builder.query<{ data: IApprovedFundingSource[] }, string>({
       query: (userId) => ({ url: `/rider-eligibility/rider/${userId}/funding-sources` }),
       providesTags: ["RiderEligibility"],
@@ -137,6 +175,8 @@ export const riderEligibilityApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetReconcileCandidatesQuery,
+  useLinkRiderToEligibilityMutation,
   useGetRiderEligibilityQuery,
   useCreateRiderEligibilityMutation,
   useUpdateRiderEligibilityMutation,

@@ -109,7 +109,11 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: [{ type: "Dispatchers", id: "LIST" }],
+      // Roles: the new user counts in their role's user count.
+      invalidatesTags: [
+        { type: "Dispatchers", id: "LIST" },
+        { type: "Roles", id: "LIST" },
+      ],
     }),
     updateDispatcher: builder.mutation<
       ICreateDispatcherResponse,
