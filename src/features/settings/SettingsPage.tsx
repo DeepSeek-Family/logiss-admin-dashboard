@@ -1,6 +1,9 @@
-import { SecurityTab } from "@/features/settings";
+import { Link } from "react-router-dom";
+import { BellRing } from "lucide-react";
+import { NotificationPrefsCard, SecurityTab } from "@/features/settings";
+import { ROUTES } from "@/constants/routes";
 
-const Settings = () => {
+const Settings = ({ role }: { role?: string | null }) => {
   return (
     <div className="w-full max-w-6xl mx-auto pb-16 px-4   duration-300">
       <div className="flex items-center justify-between mb-8">
@@ -10,10 +13,21 @@ const Settings = () => {
             Security and account preferences
           </p>
         </div>
+        {role === "admin" && (
+          <Link
+            to={ROUTES.notificationSettings}
+            className="inline-flex items-center justify-center gap-2 rounded-lg font-semibold min-h-9 px-4 py-2 type-body-sm bg-white border border-line text-ink-2 hover:bg-bg transition-colors"
+          >
+            <BellRing size={18} /> Notification Management
+          </Link>
+        )}
       </div>
 
       <div className="w-full">
         <SecurityTab />
+        <div className="mt-4">
+          <NotificationPrefsCard />
+        </div>
       </div>
     </div>
   );

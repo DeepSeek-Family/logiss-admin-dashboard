@@ -4,6 +4,9 @@ import toast from "react-hot-toast";
 import { baseApi } from "@/redux/baseApi";
 import { useAppDispatch } from "@/redux/hooks";
 import { env } from "@/config/env";
+import { notifyApi } from "@/redux/api/notifyApi";
+import { showUrgentToast } from "@/features/notifications/components/UrgentToast";
+import { getUserFacingApiError } from "@/utils/apiError";
 
 /** Same name as ADMIN_NOTIFICATION_EVENT in the backend's notificationsHelper. */
 const ADMIN_NOTIFICATION_EVENT = "admin:notification";
@@ -24,6 +27,10 @@ export type AdminNotificationEvent = {
   entityId?: string;
   /** Dashboard path that opens the record. */
   link?: string;
+  /** QA-14 urgency: passive = bell only (no toast), urgent = stays until closed. */
+  urgency?: "passive" | "normal" | "urgent";
+  ackRequired?: boolean;
+  silent?: boolean;
 };
 
 /** Lists to refresh for a live event, so open pages show the change. */
@@ -67,7 +74,27 @@ export const useAdminSocket = (token: string | null | undefined) => {
     socket.on(ADMIN_NOTIFICATION_EVENT, (event: AdminNotificationEvent) => {
       // Plain sentence from the backend, shown as-is.
       const message = event?.text || "New notification";
-      if (event?.kind === "payment-failed" || event?.event === "payment.failed")
+      if (event?.silent || event?.urgency === "passive") {
+        // Bell row only.
+      } else if (event?.urgency === "urgent") {
+        showUrgentToast(event._id || message, {
+          title: message,
+          description: event.description,
+          onAcknowledge: event?._id
+            ? async () => {
+                try {
+                  await dispatch(
+                    notifyApi.endpoints.acknowledgeNotification.initiate(event._id),
+                  ).unwrap();
+                } catch (err) {
+                  throw new Error(
+                    getUserFacingApiError(err),
+                  );
+                }
+              }
+            : undefined,
+        });
+      } else if (event?.kind === "payment-failed" || event?.event === "payment.failed")
         toast.error(message, { duration: 8000 });
       else toast.success(message, { duration: 6000 });
 

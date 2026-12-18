@@ -1,11 +1,15 @@
-import { Bell, CheckCircle2, MapPin, Truck, Shield } from "lucide-react";
-import { Card } from "@/shared/components/ui";
+import { Bell, CheckCircle2, Loader2, MapPin, Truck, Shield } from "lucide-react";
+import { Badge, Card } from "@/shared/components/ui";
 import { timeAgo } from "@/utils/helpers";
 
 interface NotificationListProps {
   filtered: any[];
   /** Click / Enter on a row: mark it read and open its record. */
   onOpen?: (notif: any) => void;
+  /** Urgent notices: mark handled (QA-14). */
+  onAcknowledge?: (notif: any) => void;
+  /** Row being acknowledged right now. */
+  ackingId?: string | null;
 }
 
 const urgentTypes = ["critical", "warning"];
@@ -40,7 +44,12 @@ const notificationDisplay = (notif: { title?: string; category?: string; message
   return { badge, headline, body };
 };
 
-export const NotificationList = ({ filtered, onOpen }: NotificationListProps) => {
+export const NotificationList = ({
+  filtered,
+  onOpen,
+  onAcknowledge,
+  ackingId,
+}: NotificationListProps) => {
   if (filtered.length === 0) {
     const alertHints = [
       { icon: Truck, label: "Fleet updates" },
@@ -148,6 +157,7 @@ export const NotificationList = ({ filtered, onOpen }: NotificationListProps) =>
               <span className={`text-xs font-bold uppercase tracking-wide ${notif.color}`}>
                 {badge}
               </span>
+              {notif.urgent && <Badge variant="urgent">Urgent</Badge>}
             </div>
             <span className="text-xs text-ink-4 shrink-0">{timeAgo(notif.time)}</span>
           </div>
@@ -171,11 +181,31 @@ export const NotificationList = ({ filtered, onOpen }: NotificationListProps) =>
             </p>
           )}
 
-          {notif.action && (
+          {(notif.action || (notif.needsAck && onAcknowledge) || notif.acknowledgedAt) && (
             <div className="flex items-center gap-3 mt-2">
-              <span className={`text-xs font-semibold flex items-center gap-1 ${notif.color}`}>
-                {notif.action} →
-              </span>
+              {notif.needsAck && onAcknowledge && (
+                <button
+                  type="button"
+                  disabled={ackingId === String(notif.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAcknowledge(notif);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border bg-urgent text-white border-urgent hover:bg-urgent-dark disabled:opacity-60"
+                >
+                  {ackingId === String(notif.id) && <Loader2 size={12} className="animate-spin" />}
+                  Acknowledge
+                </button>
+              )}
+              {notif.acknowledgedAt && (
+                <span className="text-xs text-ink-4">Acknowledged {timeAgo(notif.acknowledgedAt)}</span>
+              )}
+              {notif.action && (
+                <span className={`text-xs font-semibold flex items-center gap-1 ${notif.color}`}>
+                  {notif.action} →
+                </span>
+              )}
             </div>
           )}
         </div>

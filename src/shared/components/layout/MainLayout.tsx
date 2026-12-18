@@ -12,6 +12,7 @@ import {
   Settings,
   Search,
   Bell,
+  BellRing,
   Phone,
   ChevronDown,
   LogOut,
@@ -428,13 +429,21 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
             icon: Settings,
             roles: ["admin", "dispatcher"],
           }) && (
-            <div className="pt-4 border-t border-line-2">
+            <div className="pt-4 border-t border-line-2 space-y-1.5">
               <NavItem
                 to={ROUTES.settings}
                 icon={Settings}
                 label="System Settings"
                 active={page === ROUTES.settings}
               />
+              {role === "admin" && (
+                <NavItem
+                  to={ROUTES.notificationSettings}
+                  icon={BellRing}
+                  label="Notification Management"
+                  active={page === ROUTES.notificationSettings}
+                />
+              )}
             </div>
           )}
         </nav>

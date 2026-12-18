@@ -26,6 +26,7 @@ import {
 } from "@/features/riders/components/RouteTimeline";
 import { VehicleSearchPicker, type AssignableVehicle } from "./VehicleSearchPicker";
 import { DriverDocumentsPanel } from "@/features/applications/components/DriverDocumentsPanel";
+import { PersonNotificationsSection } from "@/features/notifyManagement/components/PersonNotificationsSection";
 
 interface DriverProfileProps {
   selectedDriver: any;
@@ -392,6 +393,11 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
                 <p className="text-sm text-ink-4">{selectedDriver.counties.join(" · ")}</p>
               </div>
             )}
+
+            <PersonNotificationsSection
+              who="driver"
+              userId={selectedDriver?._id || selectedDriver?.id}
+            />
           </div>
         </div>
       )}

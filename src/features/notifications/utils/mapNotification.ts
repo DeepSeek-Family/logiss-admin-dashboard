@@ -68,9 +68,14 @@ export const mapApiNotification = (n: INotificationItem) => {
   // Older rows (before event/link were stored) only have the text.
   const title = n.description ? n.text || n.title || "" : n.title || "";
   const message = n.description || n.message || n.text || "";
+  const urgent = n.urgency === "urgent";
   return {
     id: n._id,
-    type: style.type,
+    type: urgent ? ("critical" as const) : style.type,
+    urgent,
+    acknowledgedAt: n.acknowledgedAt ?? null,
+    /** QA-14: urgent / must-acknowledge notices show "Acknowledge" until done. */
+    needsAck: (urgent || Boolean(n.ackRequired)) && !n.acknowledgedAt,
     read: Boolean(n.read),
     icon: style.icon,
     color: style.color,

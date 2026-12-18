@@ -23,6 +23,7 @@ import {
   tripRouteMapsProps,
   TRIP_STATUS_VARIANT,
 } from "./RouteTimeline";
+import { PersonNotificationsSection } from "@/features/notifyManagement/components/PersonNotificationsSection";
 
 interface RiderProfileProps {
   selectedRider: any;
@@ -522,6 +523,12 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {!detailLoading && (
+            <div className="lg:col-span-5">
+              <PersonNotificationsSection userId={selectedRider?._id || selectedRider?.id} />
             </div>
           )}
         </div>

@@ -17,6 +17,7 @@ export const ROUTES = {
   trips: "/trips",
   schedule: "/schedule",
   settings: "/settings",
+  notificationSettings: "/settings/notifications",
   profile: "/profile",
   fleet: "/fleet",
   fleetDetails: (id: string) => `/fleet/${id}`,
