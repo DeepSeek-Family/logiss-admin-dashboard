@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   ClipboardCheck,
   FileBarChart,
+  Pencil,
   Loader2,
   MapPinned,
   Plus,
@@ -243,6 +244,8 @@ const FundingSourceSetupPage = () => {
   const [searchParams] = useSearchParams();
   const editId = (searchParams.get("id") || "").trim();
   const isEdit = Boolean(editId);
+  // View: the same page, read-only (no inputs, no save).
+  const isView = isEdit && searchParams.get("view") === "1";
 
   const {
     data: countyResponse,
@@ -1377,14 +1380,17 @@ const FundingSourceSetupPage = () => {
             <Badge variant="primary-light">Super Admin only</Badge>
           </div>
           <h1 className="type-page-title">
-            {isEdit ? "Edit Funding Source" : "New Funding Source"}
+            {isView ? "View Funding Source" : isEdit ? "Edit Funding Source" : "New Funding Source"}
           </h1>
           <p className="mt-1 text-sm text-ink-4">
-            {isEdit
+            {isView
+              ? "Read only. Use Edit to change this funding source contract."
+              : isEdit
               ? "Update this funding source contract."
               : "Configure the complete county or transportation-program contract in one place."}
           </p>
         </div>
+        <fieldset disabled={isView} className="contents">
         <div className="space-y-5">
           {sections.map(({ id, label, description, icon: Icon }, index) => (
             <Card key={id} data-funding-section={id} className="scroll-mt-24 p-5 sm:p-6">
@@ -1404,6 +1410,7 @@ const FundingSourceSetupPage = () => {
             </Card>
           ))}
         </div>
+        </fieldset>
         <div className="space-y-3 rounded-xl border border-line-2 bg-white p-4">
           {formError && (
             <p className="rounded-xl border border-urgent/30 bg-urgent/5 px-3 py-2 text-sm text-urgent whitespace-pre-wrap">
@@ -1416,8 +1423,13 @@ const FundingSourceSetupPage = () => {
               onClick={() => navigate(ROUTES.fundingSources)}
               disabled={saving}
             >
-              Cancel
+              {isView ? "Back to list" : "Cancel"}
             </Button>
+            {isView ? (
+              <Button icon={Pencil} onClick={() => navigate(ROUTES.fundingSourceEdit(editId))}>
+                Edit
+              </Button>
+            ) : (
             <Button
               icon={saving ? Loader2 : Check}
               className={saving ? "[&_svg]:animate-spin" : ""}
@@ -1432,6 +1444,7 @@ const FundingSourceSetupPage = () => {
                   ? "Save changes"
                   : "Create Funding Source"}
             </Button>
+            )}
           </div>
         </div>
       </div>

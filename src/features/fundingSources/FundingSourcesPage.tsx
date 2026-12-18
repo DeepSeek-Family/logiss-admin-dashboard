@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   Building2,
+  Eye,
   Loader2,
   MapPin,
   Pencil,
@@ -150,6 +151,7 @@ export default function FundingSourcesPage() {
             <CountyCard
               key={county._id}
               county={county}
+              onView={() => navigate(ROUTES.fundingSourceView(county._id))}
               onEdit={() => navigate(ROUTES.fundingSourceEdit(county._id))}
               onRemove={
                 resolveCountyFundingSourceId(county)
@@ -177,10 +179,12 @@ export default function FundingSourcesPage() {
 
 function CountyCard({
   county,
+  onView,
   onEdit,
   onRemove,
 }: {
   county: ICounty;
+  onView: () => void;
   onEdit: () => void;
   /** Missing for old contracts without a linked funding source. */
   onRemove?: () => void;
@@ -210,6 +214,16 @@ function CountyCard({
             <MapPin size={14} />
             {fences} geofence{fences === 1 ? "" : "s"}
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={onView}
+            aria-label={`View ${countyTitle(county)}`}
+          >
+            <Eye size={14} />
+            View
+          </Button>
           <Button
             variant="outline"
             size="sm"
