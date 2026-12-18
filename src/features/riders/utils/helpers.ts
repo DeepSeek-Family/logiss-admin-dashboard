@@ -82,7 +82,9 @@ export const mapApiRider = (rider: IRider) => {
     }
   }
 
-  const countyDisplay = payerName || countyName || "";
+  // The rider's Funding Source is the County they picked; the payer linked to it
+  // is a billing record whose name can differ (e.g. an old "(Demo)" payer).
+  const countyDisplay = countyName || payerName || "";
 
   return {
     id,

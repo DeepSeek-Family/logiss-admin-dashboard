@@ -447,7 +447,13 @@ export const mapApiBooking = (b: IBooking) => {
   // Payer comes from booking.payerSource (County.payersId is no longer populated).
   const payerSourceName = payerSourceObjectLabel(payerObj);
   const countyPayerName = payerSourceName;
-  const fundingSourceLabel = payerSourceName || b.programContext || "";
+  // The Funding Source shown is the trip's County (what was selected), not the
+  // billing payer linked to it — that payer's name can differ (e.g. "(Demo)").
+  const bookingCountyName =
+    typeof b.countyId === "object" && b.countyId
+      ? String(b.countyId.name || b.countyId.countyName || "").trim()
+      : "";
+  const fundingSourceLabel = bookingCountyName || payerSourceName || b.programContext || "";
 
   const riderName = personName(userObj) || "Rider";
   const driverName = personName(driverObj) || undefined;
@@ -457,6 +463,10 @@ export const mapApiBooking = (b: IBooking) => {
 
   let mappedStatus = String(b.bookingStatus || "pending").toLowerCase();
   if (mappedStatus === "pending") mappedStatus = "pending_review";
+  // Not approved yet: it is in the Pending Review queue, so show it as such
+  // (same rule as the server's pendingReviewFilter).
+  else if (b.isApproved === "pending" && ["confirmed", "assigned"].includes(mappedStatus))
+    mappedStatus = "pending_review";
 
   const tripType = b.tripType || "one-way";
   const pricingLegs = normalizePricingLegs((b as IBooking).pricingLegs);
@@ -508,6 +518,12 @@ export const mapApiBooking = (b: IBooking) => {
     mobilityPrice: mobilityObj?.price || 0,
     status: mappedStatus,
     rawStatus: b.bookingStatus,
+    /** "pending" = still waiting for approval (a cancel there is a decline). */
+    isApproved: b.isApproved,
+    cancellationReason: b.cancellationReason || "",
+    /** Shown as "Cancellation Reason" in the trip details popup. */
+    cancelReason: b.cancellationReason || "",
+    noShowReason: b.noShowReason || "",
     /** Super admin only — backend sends it to no other role. */
     adminStatus: b.adminStatus,
     scheduledTime:
@@ -650,6 +666,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   tripNote: "Trip note",
   internalPrivateNote: "Private note",
   noShowReason: "No-show reason",
+  cancellationReason: "Cancellation reason",
 };
 
 const auditValue = (v: unknown): string => {
@@ -748,6 +765,38 @@ const STATUS_LABELS: Record<string, string> = {
 /** Human label for a trip status value ("in-progress" -> "En Route"). */
 export const statusLabel = (status: string): string =>
   STATUS_LABELS[String(status).toLowerCase()] ?? status;
+
+/**
+ * A trip still waiting for approval (Pending Review). Closing one is a
+ * decline ("rejected"); closing any other trip is a cancel.
+ */
+export const isAwaitingApproval = (trip?: Record<string, any> | null): boolean => {
+  if (!trip) return false;
+  if (trip.isApproved === "pending") return true;
+  if (trip.isApproved === "rejected") return false;
+  // Same rule as the server (awaitingApproval): a trip set back to Pending
+  // Review may still carry isApproved "approved".
+  const raw = String(trip.rawStatus ?? trip.bookingStatus ?? "").toLowerCase();
+  if (raw) return raw === "pending";
+  return trip.status === "pending_review" || trip.status === "pending";
+};
+
+/**
+ * Body for the Cancel Booking dialog. A cancel sends only the status and the
+ * reason, so the approval stays as it was (never "rejected"); a decline of a
+ * trip still waiting for approval also sets isApproved "rejected".
+ */
+export const cancelOrDeclinePayload = (
+  trip: Record<string, any> | null | undefined,
+  reason?: string,
+): Record<string, any> => {
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
+  return {
+    ...(isAwaitingApproval(trip) ? { isApproved: "rejected" } : {}),
+    bookingStatus: "cancelled",
+    ...(cleanReason ? { cancellationReason: cleanReason } : {}),
+  };
+};
 
 export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string, any> => {
   const payload: Record<string, any> = {};
@@ -884,8 +933,12 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     } else if (s === "approved") {
       payload.isApproved = "approved";
       payload.bookingStatus = "confirmed";
-    } else if (s === "rejected" || s === "cancelled") {
+    } else if (s === "rejected") {
+      // Decline: only for a trip still waiting for approval.
       payload.isApproved = "rejected";
+      payload.bookingStatus = "cancelled";
+    } else if (s === "cancelled") {
+      // Cancel never touches the approval (no "rejected" flag).
       payload.bookingStatus = "cancelled";
     } else {
       payload.bookingStatus = patch.status;

@@ -54,7 +54,20 @@ export const RoutingTab = ({ catalog }: { catalog: NotifyCatalog }) => {
       return;
     }
     try {
-      await save({ routing, testMode }).unwrap();
+      // Only lists / switches that changed (a stale page can't undo others).
+      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const savedRouting = catalog.settings.routing as unknown as Record<string, unknown>;
+      const changedRouting = Object.fromEntries(
+        Object.entries(routing).filter(([k, v]) => !same(v, savedRouting[k])),
+      ) as typeof routing;
+      const savedTest = catalog.settings.testMode as unknown as Record<string, unknown>;
+      const changedTest = Object.fromEntries(
+        Object.entries(testMode).filter(([k, v]) => !same(v, savedTest[k])),
+      ) as typeof testMode;
+      await save({
+        ...(Object.keys(changedRouting).length ? { routing: changedRouting } : {}),
+        ...(Object.keys(changedTest).length ? { testMode: changedTest } : {}),
+      }).unwrap();
       toast.success("Routing saved");
     } catch (err) {
       toast.error(apiErrorMessage(err, "Could not save routing"));

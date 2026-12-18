@@ -434,7 +434,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                     {/* <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[110px]">Dispatch Time</th> */}
                     {/* <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[100px]">Perform</th> */}
                     {/* <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[110px]">Arrival Time</th> */}
-                    <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Payer</th>
+                    <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Funding Source</th>
                     <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Zone</th>
                     <th className="px-3.5 py-3 type-th whitespace-nowrap text-right min-w-[72px]">
                       Miles

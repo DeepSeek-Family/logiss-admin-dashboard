@@ -302,7 +302,11 @@ const Riders = ({ role }: { role?: string | null }) => {
       </div>
       {showCreateModal && <CreateRiderModal onClose={() => setShowCreateModal(false)} />}
 
-      <RiderKpiStrip riders={riders} total={pagination?.total} />
+      <RiderKpiStrip
+        riders={riders}
+        total={pagination?.total}
+        statusCounts={ridersResponse?.statusCounts}
+      />
 
       <RidersTable
         search={search}

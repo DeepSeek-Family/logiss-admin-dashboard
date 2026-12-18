@@ -106,6 +106,9 @@ export interface IBooking {
   pricingLegs?: IBookingPricingLeg[];
   cancellationOutcome?: string;
   noShowOutcome?: string;
+  /** Why the trip was cancelled / declined (staff). */
+  cancellationReason?: string;
+  noShowReason?: string;
   createdAt?: string;
   updatedAt?: string;
   driverArrivedAt?: string;
@@ -553,6 +556,10 @@ export const bookingApi = baseApi.injectEndpoints({
         { type: "Riders", id: "LIST" },
         // The passenger's recent addresses now include this trip's.
         { type: "bookings", id: `recent-${body.userId}` },
+        // Dashboard / Operations trip counts.
+        { type: "ActiveTrips", id: "LIST" },
+        "DashboardOverview",
+        "trip_distribution",
       ],
     }),
 
@@ -570,6 +577,10 @@ export const bookingApi = baseApi.injectEndpoints({
         { type: "bookings", id: "LIST" },
         { type: "bookings", id },
         { type: "Riders", id: "LIST" },
+        // Approve / decline / cancel change the Dashboard and Operations trip counts.
+        { type: "ActiveTrips", id: "LIST" },
+        "DashboardOverview",
+        "trip_distribution",
       ],
     }),
 

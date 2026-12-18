@@ -90,10 +90,18 @@ export interface IGetRidersQueryParams {
   [key: string]: any;
 }
 
+/** Rider counts by status for the whole filtered list (not just one page). */
+export interface IRiderStatusCounts {
+  active: number;
+  suspended: number;
+  banned: number;
+}
+
 export interface IGetRidersResponse {
   success: boolean;
   message: string;
   pagination?: IBookingPagination;
+  statusCounts?: IRiderStatusCounts;
   data: IRider[];
 }
 
@@ -147,10 +155,20 @@ const normalizeRidersResponse = (response: any): IGetRidersResponse => {
         ? response.data.data
         : [];
   const pagination = response?.pagination || response?.data?.pagination;
+  const counts = pagination?.statusCounts;
+  const statusCounts: IRiderStatusCounts | undefined =
+    counts && typeof counts === "object"
+      ? {
+          active: Number(counts.active) || 0,
+          suspended: Number(counts.suspended) || 0,
+          banned: Number(counts.banned) || 0,
+        }
+      : undefined;
   return {
     success: response?.success !== false,
     message: response?.message || "",
     pagination,
+    statusCounts,
     data: list,
   };
 };

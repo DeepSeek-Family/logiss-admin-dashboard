@@ -139,9 +139,9 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                 {(selectedRider?.status || "inactive").charAt(0).toUpperCase() +
                   (selectedRider?.status || "inactive").slice(1)}
               </span>
-              {(selectedRider?.payerName || selectedRider?.county) && (
+              {selectedRider?.county && (
                 <span className="text-xs font-medium text-primary bg-primary/5 border border-primary/20 px-2.5 py-0.5 rounded-full">
-                  {selectedRider.payerName || selectedRider.county}
+                  {selectedRider.county}
                 </span>
               )}
               {selectedRider?.source && (
@@ -395,11 +395,11 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                 </p>
               </div>
               <div className="pt-4 border-b border-line-2 pb-4">
-                <p className="text-xs text-ink-4 mb-0.5">County / Payer</p>
+                <p className="text-xs text-ink-4 mb-0.5">Funding Source</p>
                 <p className="text-sm font-medium text-ink">
-                  {/* Never the database id (QA-02 Rev4). */}
-                  {selectedRider?.payerName ||
-                    selectedRider?.countyName ||
+                  {/* Never the database id (QA-02 Rev4). The selected Funding
+                      Source's own name, not its linked billing payer's. */}
+                  {selectedRider?.county ||
                     (selectedRider?.countyId ? "Unknown funding source" : "None (private pay)")}
                 </p>
               </div>
@@ -606,6 +606,24 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                         >
                           {String(trip.rawStatus || trip.status || "").replace(/[-_]/g, " ")}
                         </Badge>
+                        {(() => {
+                          // Why it was cancelled / declined / marked no-show.
+                          const raw = String(trip.rawStatus || trip.status || "").toLowerCase();
+                          const reason =
+                            raw === "cancelled"
+                              ? trip.cancellationReason
+                              : raw === "no-show" || raw === "no_show"
+                                ? trip.noShowReason
+                                : "";
+                          return reason ? (
+                            <p
+                              className="mt-1 max-w-[220px] text-xs text-ink-4 line-clamp-2"
+                              title={reason}
+                            >
+                              Reason: {reason}
+                            </p>
+                          ) : null;
+                        })()}
                       </td>
                     </tr>
                   ))

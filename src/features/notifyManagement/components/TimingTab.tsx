@@ -132,7 +132,17 @@ export const TimingTab = ({ catalog }: { catalog: NotifyCatalog }) => {
 
   const onSave = async () => {
     try {
-      await save({ timing, willCallLimits: limits }).unwrap();
+      // Only what changed, so a page opened earlier can't put back old values.
+      const saved = catalog.settings.timing as Record<string, number>;
+      const changedTiming = Object.fromEntries(
+        Object.entries(timing).filter(([k, v]) => saved[k] !== v),
+      ) as typeof timing;
+      const limitsChanged =
+        JSON.stringify(limits) !== JSON.stringify(catalog.settings.willCallLimits ?? []);
+      await save({
+        ...(Object.keys(changedTiming).length ? { timing: changedTiming } : {}),
+        ...(limitsChanged ? { willCallLimits: limits } : {}),
+      }).unwrap();
       toast.success("Timing saved");
     } catch (err) {
       toast.error(apiErrorMessage(err, "Could not save timing"));

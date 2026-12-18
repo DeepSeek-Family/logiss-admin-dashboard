@@ -55,7 +55,7 @@ export const RidersTable = ({
               {[
                 "Rider",
                 "IDs",
-                "County / Payer",
+                "Funding Source",
                 "Status",
                 "Date of Birth",
                 "Contact",
@@ -102,9 +102,9 @@ export const RidersTable = ({
                 </td>
                 <td className="px-6 py-4">
                   <div className="flex flex-col gap-1.5">
-                    {(rider.payerName || rider.county) && (
+                    {rider.county && (
                       <span className="px-2.5 py-1 bg-primary/5 text-primary text-xs font-medium rounded-full w-fit">
-                        {rider.payerName || rider.county}
+                        {rider.county}
                       </span>
                     )}
                     {rider.source && (
@@ -115,7 +115,7 @@ export const RidersTable = ({
                         {rider.source}
                       </Badge>
                     )}
-                    {!rider.payerName && !rider.county && !rider.source && (
+                    {!rider.county && !rider.source && (
                       <span className="text-xs text-ink-4">—</span>
                     )}
                   </div>

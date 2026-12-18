@@ -19,10 +19,13 @@ export const NotApplicableTab = ({ catalog }: { catalog: NotifyCatalog }) => {
         <p className="px-5 py-6 text-sm text-ink-4">Nothing listed.</p>
       ) : (
         <div className="divide-y divide-line-2">
-          {rows.map(([id, reason]) => (
+          {rows.map(([id, row]) => (
             <div key={id} className="flex gap-4 px-5 py-3">
               <span className="w-16 shrink-0 text-xs font-semibold text-ink-3 pt-0.5">{id}</span>
-              <p className="text-sm text-ink-2">{reason}</p>
+              <div>
+                <p className="text-sm font-semibold text-ink">{row.title}</p>
+                <p className="text-sm text-ink-2 mt-0.5">{row.reason}</p>
+              </div>
             </div>
           ))}
         </div>

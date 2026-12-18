@@ -23,7 +23,16 @@ export type AdminNotificationEvent = {
   amount?: number | null;
   /** e.g. "booking.created" (see the backend's NOTIFICATION_EVENTS). */
   event?: string;
-  entityType?: "booking" | "booking_series" | "driver_application" | "driver" | "broadcast";
+  entityType?:
+    | "booking"
+    | "booking_series"
+    | "driver_application"
+    | "driver"
+    | "rider"
+    | "funding_source"
+    | "user"
+    | "system"
+    | "broadcast";
   entityId?: string;
   /** Dashboard path that opens the record. */
   link?: string;
@@ -35,13 +44,28 @@ export type AdminNotificationEvent = {
 
 /** Lists to refresh for a live event, so open pages show the change. */
 const tagsForEvent = (event: AdminNotificationEvent) => {
-  const tags: ({ type: "bookings"; id: "LIST" } | "bookings" | "Payments" | "Applications" | "Drivers")[] = [];
+  const tags: (
+    | { type: "bookings"; id: "LIST" }
+    | { type: "Riders"; id: "LIST" }
+    | { type: "ActiveTrips"; id: "LIST" }
+    | "bookings"
+    | "Payments"
+    | "Applications"
+    | "Drivers"
+    | "RiderEligibility"
+    | "DashboardOverview"
+  )[] = [];
   if (event?.bookingId || event?.entityType === "booking" || event?.entityType === "booking_series") {
-    tags.push("bookings");
+    tags.push("bookings", { type: "ActiveTrips", id: "LIST" }, "DashboardOverview");
   }
   if (event?.bookingId || event?.event?.startsWith("payment.")) tags.push("Payments");
   if (event?.entityType === "driver_application") tags.push("Applications");
   if (event?.entityType === "driver") tags.push("Drivers");
+  // Rider sign-up, ban / reactivate and approved-list changes made elsewhere (the app, another
+  // staff member, an import): refresh the Riders list (Active count) and the approved list.
+  if (event?.entityType === "rider" || event?.event?.startsWith("eligibility.")) {
+    tags.push({ type: "Riders", id: "LIST" }, "RiderEligibility");
+  }
   return tags;
 };
 

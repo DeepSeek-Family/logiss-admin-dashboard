@@ -52,7 +52,7 @@ export interface WillCallLimit {
 
 export interface NotifyCatalog {
   events: NotifyEvent[];
-  notApplicable: Record<string, string>;
+  notApplicable: Record<string, { title: string; reason: string }>;
   categories: string[];
   settings: {
     timing: NotifyTiming;

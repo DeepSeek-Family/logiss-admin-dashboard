@@ -105,27 +105,40 @@ export const buildEventPatch = (
   ev: NotifyEvent,
   change: Partial<Pick<NotifyEvent, "enabled" | "urgency" | "channels" | "templates">>,
 ): NotifyEventPatch => {
-  const channels = change.channels ?? ev.channels;
-  const templates = change.templates ?? ev.templates;
-  const outTemplates: NotifyEventPatch["templates"] = {};
-  for (const who of Object.keys(ev.defaultTemplates) as TemplateWho[]) {
-    const t = templates[who];
-    const d = ev.defaultTemplates[who];
-    if (!t || !d) continue;
-    if (t.title.trim() !== d.title || t.body.trim() !== d.body) {
-      outTemplates[who] = { title: t.title, body: t.body };
+  // Only what differs from the loaded event: the server saves field by
+  // field, so untouched fields keep their saved values.
+  const out: NotifyEventPatch = {};
+  if (change.enabled !== undefined && change.enabled !== ev.enabled && !ev.mandatory) {
+    out.enabled = change.enabled;
+  }
+  if (change.urgency !== undefined && change.urgency !== ev.urgency) out.urgency = change.urgency;
+  if (change.channels) {
+    const outChannels: NotifyEventPatch["channels"] = {};
+    for (const a of Object.keys(ev.allowedChannels) as NotifyAudience[]) {
+      const next = change.channels[a] ?? [];
+      const now = ev.channels[a] ?? [];
+      const same = next.length === now.length && next.every((c) => now.includes(c));
+      if (!same) outChannels[a] = next;
     }
+    if (Object.keys(outChannels).length) out.channels = outChannels;
   }
-  const outChannels: NotifyEventPatch["channels"] = {};
-  for (const a of Object.keys(ev.allowedChannels) as NotifyAudience[]) {
-    outChannels[a] = channels[a] ?? [];
+  if (change.templates) {
+    const outTemplates: NotifyEventPatch["templates"] = {};
+    for (const who of Object.keys(ev.defaultTemplates) as TemplateWho[]) {
+      const t = change.templates[who];
+      const now = ev.templates[who];
+      const d = ev.defaultTemplates[who];
+      if (!t || !d) continue;
+      if (now && t.title.trim() === now.title && t.body.trim() === now.body) continue;
+      // Back to the default text: empty strings make the server use it.
+      outTemplates[who] =
+        t.title.trim() === d.title && t.body.trim() === d.body
+          ? { title: "", body: "" }
+          : { title: t.title, body: t.body };
+    }
+    if (Object.keys(outTemplates).length) out.templates = outTemplates;
   }
-  return {
-    enabled: ev.mandatory ? true : (change.enabled ?? ev.enabled),
-    urgency: change.urgency ?? ev.urgency,
-    channels: outChannels,
-    templates: outTemplates,
-  };
+  return out;
 };
 
 export const channelsEqual = (a: NotifyEvent["channels"], b: NotifyEvent["channels"]) => {

@@ -350,7 +350,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[130px]">Map</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[150px]">Trip Reason</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Trip Type</th>
-                <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Payer</th>
+                <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Funding Source</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Zone</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap text-right min-w-[72px]">
                   Miles

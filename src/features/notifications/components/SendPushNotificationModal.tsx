@@ -4,8 +4,10 @@ import { Eye, Headset, Loader2, Send, ShieldCheck, User, Users, X } from "lucide
 import { toast } from "react-hot-toast";
 import { Button } from "@/shared/components/ui";
 import {
+  useGetBroadcastAudienceCountsQuery,
   usePreviewBroadcastMutation,
   useSendPushNotificationMutation,
+  type BroadcastAudienceCounts,
   type BroadcastChannel,
   type IBroadcastPreview,
 } from "@/redux/api/pushNotificationsApi";
@@ -24,8 +26,6 @@ const ROLE_LABEL: Record<string, string> = {
   DISPATCHER: "Dispatchers",
   SUPER_ADMIN: "Admins",
 };
-import { useGetRidersQuery } from "@/redux/api/ridersApi";
-import { useGetDriversQuery } from "@/redux/api/driversApi";
 
 const MESSAGE_MAX = 200;
 
@@ -36,9 +36,6 @@ interface SendPushNotificationModalProps {
 }
 
 export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificationModalProps) => {
-  // Only the count is needed: ask for 1 row and read the paginated total.
-  const { data: driversResponse } = useGetDriversQuery({ page: 1, limit: 1 });
-  const { data: ridersResponse } = useGetRidersQuery();
   const [sendPushNotification, { isLoading: isSending }] = useSendPushNotificationMutation();
   const [previewBroadcast, { isLoading: isPreviewing }] = usePreviewBroadcastMutation();
   const { data: countiesRes } = useGetCountyNamesQuery();
@@ -49,10 +46,23 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
   );
   const [countyIds, setCountyIds] = useState<string[]>([]);
   const [channels, setChannels] = useState<BroadcastChannel[]>(["push"]);
-  const [preview, setPreview] = useState<IBroadcastPreview | null>(null);
+  // The preview together with the exact inputs it was made for.
+  const [preview, setPreview] = useState<{ key: string; data: IBroadcastPreview } | null>(null);
 
-  const driversCount = driversResponse?.pagination?.total ?? driversResponse?.data?.length ?? 0;
-  const ridersCount = ridersResponse?.data?.length || 0;
+  // QA-14 retest: card counts come from the server, with the same targeting
+  // and push rule as preview and sending (were local list lengths and a
+  // hard-coded 1 for Dispatchers, so cards disagreed with preview/button).
+  const sortedCountyIds = useMemo(() => [...countyIds].sort(), [countyIds]);
+  const {
+    data: audienceCounts,
+    isFetching: countsLoading,
+    isError: countsError,
+  } = useGetBroadcastAudienceCountsQuery(
+    { ...(sortedCountyIds.length ? { countyIds: sortedCountyIds } : {}), channels },
+    { skip: !channels.length, refetchOnMountOrArgChange: true },
+  );
+  const cardCount = (key: keyof BroadcastAudienceCounts) =>
+    !channels.length ? "—" : countsLoading ? "…" : countsError || !audienceCounts ? "?" : audienceCounts[key];
 
   const AUDIENCES = useMemo(
     () => [
@@ -62,7 +72,6 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         label: "All Riders",
         icon: User,
         channel: "Rider app",
-        count: ridersCount,
       },
       {
         id: "all_drivers",
@@ -70,7 +79,6 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         label: "All Drivers",
         icon: Users,
         channel: "Driver app",
-        count: driversCount,
       },
       {
         id: "all",
@@ -78,7 +86,6 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         label: "All (Riders & Drivers)",
         icon: ShieldCheck,
         channel: "All Apps",
-        count: driversCount + ridersCount,
       },
       {
         id: "dispatchers",
@@ -87,10 +94,9 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         label: "Dispatchers",
         icon: Headset,
         channel: "Dashboard",
-        count: 1,
       },
-    ],
-    [driversCount, ridersCount],
+    ] as const,
+    [],
   );
 
   const [audience, setAudience] = useState<string>("all_riders");
@@ -98,36 +104,43 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
   const [message, setMessage] = useState("");
   const selected = AUDIENCES.find((a) => a.id === audience) || AUDIENCES[0];
 
-  // Any change makes the last preview stale.
-  useEffect(() => setPreview(null), [audience, title, message, countyIds, channels]);
-
-  // The send button names the real audience. The local totals don't know
-  // the Funding Source filter, so with a filter the count comes only from the
-  // server preview (same targeting as sending), and sending waits for it.
   const filtered = countyIds.length > 0;
   const fundingLabel = !filtered
     ? ""
     : countyIds.length === 1
       ? ` in ${counties.find((c) => c._id === countyIds[0])?.name ?? "1 Funding Source"}`
       : ` in ${countyIds.length} Funding Sources`;
-  const sendCount = preview ? preview.recipients : filtered ? null : selected.count;
-  const needsPreview = filtered && !preview;
-
-  const payload = () => ({
-    title: title.trim(),
-    description: message.trim(),
-    audience: selected.apiAudience || "ALL",
-    ...(countyIds.length ? { countyIds } : {}),
-    channels,
-  });
+  // Exactly what would be sent now. Sending needs a preview made for these
+  // very inputs: any change to audience, Funding Sources, channels, title or
+  // message makes it stale (also a preview answered after such a change).
+  const payload = useMemo(
+    () => ({
+      title: title.trim(),
+      description: message.trim(),
+      audience: selected.apiAudience || "ALL",
+      ...(sortedCountyIds.length ? { countyIds: sortedCountyIds } : {}),
+      channels: CHANNELS.map((c) => c.key).filter((k) => channels.includes(k)),
+    }),
+    [title, message, selected.apiAudience, sortedCountyIds, channels],
+  );
+  const inputKey = JSON.stringify(payload);
+  const freshPreview = preview && preview.key === inputKey ? preview.data : null;
+  const sendCount = freshPreview?.recipients ?? null;
+  const needsPreview = !freshPreview;
 
   const handlePreview = async () => {
     if (!title.trim() || !message.trim()) {
       toast.error("Please enter a title and message.");
       return;
     }
+    if (!channels.length) {
+      toast.error("Choose at least one channel.");
+      return;
+    }
+    const body = payload;
+    const key = inputKey;
     try {
-      setPreview(await previewBroadcast(payload()).unwrap());
+      setPreview({ key, data: await previewBroadcast(body).unwrap() });
     } catch (err) {
       toast.error(apiErrorMessage(err, "Could not preview recipients"));
     }
@@ -160,7 +173,7 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         toast.error("Preview recipients first, so you can see who this goes to.");
         return;
       }
-      await sendPushNotification(payload()).unwrap();
+      await sendPushNotification(payload).unwrap();
 
       // Dispatchers get a stored notification from the server (bell +
       // Notifications page), so no local copy is kept here any more.
@@ -226,7 +239,7 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
                         {a.label}
                       </p>
                       <p className="text-xs text-ink-4 mt-0.5">
-                        {a.count} · {a.channel}
+                        {cardCount(a.apiAudience)} · {a.channel}
                       </p>
                     </button>
                   );
@@ -321,13 +334,13 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
               )}
             </fieldset>
 
-            {preview && (
+            {freshPreview && (
               <div className="rounded-xl border border-line-2 bg-bg p-4 space-y-2">
                 <p className="text-sm font-semibold text-ink">
-                  {preview.recipients} recipient{preview.recipients === 1 ? "" : "s"}
+                  {freshPreview.recipients} recipient{freshPreview.recipients === 1 ? "" : "s"}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {Object.entries(preview.byRole ?? {}).map(([role, n]) => (
+                  {Object.entries(freshPreview.byRole ?? {}).map(([role, n]) => (
                     <span
                       key={role}
                       className="text-xs font-semibold text-ink-3 bg-white border border-line rounded-lg px-2 py-1"
@@ -336,14 +349,14 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
                     </span>
                   ))}
                 </div>
-                {preview.sample && (
+                {freshPreview.sample && (
                   <div className="pt-2 border-t border-line-2 space-y-1">
                     <p className="text-xs font-semibold text-ink-4">Sample</p>
-                    <p className="text-sm font-semibold text-ink">{preview.sample.title}</p>
-                    <p className="text-sm text-ink-2">{preview.sample.body}</p>
-                    {channels.includes("sms") && preview.sample.sms && (
+                    <p className="text-sm font-semibold text-ink">{freshPreview.sample.title}</p>
+                    <p className="text-sm text-ink-2">{freshPreview.sample.body}</p>
+                    {channels.includes("sms") && freshPreview.sample.sms && (
                       <p className="text-xs text-ink-4">
-                        SMS (sent without the title): {preview.sample.sms}
+                        SMS (sent without the title): {freshPreview.sample.sms}
                       </p>
                     )}
                   </div>

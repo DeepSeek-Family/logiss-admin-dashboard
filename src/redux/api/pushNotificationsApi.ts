@@ -20,6 +20,14 @@ export interface IBroadcastPreview {
   sample: { title: string; body: string; sms: string; smsIncludesTitle?: boolean };
 }
 
+/** Recipients per audience card, from the same server rule as preview/send. */
+export type BroadcastAudienceCounts = Record<"USER" | "DRIVER" | "DISPATCHER" | "ALL", number>;
+
+export interface IAudienceCountsArgs {
+  countyIds?: string[];
+  channels?: BroadcastChannel[];
+}
+
 export interface IPushNotificationResponse {
   success: boolean;
   message?: string;
@@ -45,9 +53,22 @@ export const pushNotificationsApi = baseApi.injectEndpoints({
       }),
       transformResponse: (r: { data: IBroadcastPreview }) => r.data,
     }),
+    /** Count per audience option (USER / DRIVER / DISPATCHER / ALL); sends nothing. */
+    getBroadcastAudienceCounts: builder.query<BroadcastAudienceCounts, IAudienceCountsArgs>({
+      query: (body) => ({
+        url: "/notifications/audience-counts",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (r: { data: BroadcastAudienceCounts }) => r.data,
+      keepUnusedDataFor: 0,
+    }),
   }),
   overrideExisting: false,
 });
 
-export const { useSendPushNotificationMutation, usePreviewBroadcastMutation } =
-  pushNotificationsApi;
+export const {
+  useSendPushNotificationMutation,
+  usePreviewBroadcastMutation,
+  useGetBroadcastAudienceCountsQuery,
+} = pushNotificationsApi;

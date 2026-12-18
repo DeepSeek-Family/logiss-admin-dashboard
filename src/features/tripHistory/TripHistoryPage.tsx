@@ -19,6 +19,7 @@ import { mapApiDriver } from "@/features/drivers/utils/helpers";
 import {
   mapApiBooking,
   mapPatchToApiPayload,
+  isAwaitingApproval,
   apiErrorMessage,
   statusLabel,
   assignFilterToUnassignQuery,
@@ -303,6 +304,11 @@ const TripHistory = ({ role }: { role?: string | null }) => {
 
     const executeUpdate = async (reason?: string) => {
       const payload = mapPatchToApiPayload(patch);
+      // Closing a trip still waiting for approval is a decline; any other
+      // cancel leaves the approval alone (never "rejected").
+      if (payload.bookingStatus === "cancelled" && isAwaitingApproval(existingTrip)) {
+        payload.isApproved = "rejected";
+      }
       // Staff status changes are corrections: the reason goes to the audit trail.
       if (reason) {
         if (payload.bookingStatus === "cancelled") payload.cancellationReason = reason;

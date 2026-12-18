@@ -24,6 +24,8 @@ import {
   mapApiBooking,
   mapPatchToApiPayload,
   apiErrorMessage,
+  cancelOrDeclinePayload,
+  isAwaitingApproval,
   assignFilterToUnassignQuery,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
@@ -704,19 +706,41 @@ const Bookings = ({ role }: { role?: string | null }) => {
           noShowCharge={selectedCancelPolicy?.noShowCharge}
           onConfirm={async (reason) => {
             try {
+              // Per trip: still waiting for approval = declined (rejected);
+              // anything else = cancelled, approval left as it is.
+              const declinedCount = selectedTrips.filter((id) =>
+                isAwaitingApproval(
+                  bookingsList.find(
+                    (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
+                  ),
+                ),
+              ).length;
               await Promise.all(
                 selectedTrips.map((id) =>
                   updateBookingMutation({
                     id,
-                    payload: {
-                      isApproved: "rejected",
-                      bookingStatus: "cancelled",
-                      cancellationReason: reason,
-                    },
+                    payload: cancelOrDeclinePayload(
+                      bookingsList.find(
+                        (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
+                      ),
+                      reason,
+                    ),
                   }).unwrap(),
                 ),
               );
-              toast.success(`${selectedTrips.length} bookings cancelled`);
+              const cancelledCount = selectedTrips.length - declinedCount;
+              toast.success(
+                [
+                  cancelledCount
+                    ? `${cancelledCount} ${cancelledCount === 1 ? "booking" : "bookings"} cancelled`
+                    : "",
+                  declinedCount
+                    ? `${declinedCount} ${declinedCount === 1 ? "booking" : "bookings"} declined`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+              );
               setSelectedTrips([]);
               setShowBulkCancelModal(false);
               refresh();
@@ -738,17 +762,13 @@ const Bookings = ({ role }: { role?: string | null }) => {
           noShowCharge={cancelPolicy?.noShowCharge}
           onConfirm={async (reason) => {
             if (cancelId && cancelTrip) {
-              // Still waiting for approval = declined; otherwise cancelled.
-              const pendingTrip =
-                cancelTrip.status === "pending_review" || cancelTrip.status === "pending";
+              // Still waiting for approval = declined; otherwise cancelled
+              // (a cancel never sets the "rejected" approval).
+              const pendingTrip = isAwaitingApproval(cancelTrip);
               try {
                 await updateBookingMutation({
                   id: cancelId,
-                  payload: {
-                    isApproved: "rejected",
-                    bookingStatus: "cancelled",
-                    cancellationReason: reason,
-                  },
+                  payload: cancelOrDeclinePayload(cancelTrip, reason),
                 }).unwrap();
                 toast.success(pendingTrip ? "Booking declined" : "Booking cancelled");
                 if (cancelId === selectedBookingId) closeBooking();
