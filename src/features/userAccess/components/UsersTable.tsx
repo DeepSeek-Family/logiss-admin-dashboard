@@ -20,11 +20,13 @@ export const UsersTable = ({
   onRestoreAccess,
   onResendInvite,
 }: UsersTableProps) => {
-  const [scopeUser, setScopeUser] = useState<any | null>(null);
+  // Keep the id, not a copy: the modal then reads the current row after a save or refetch.
+  const [scopeUserId, setScopeUserId] = useState<string | null>(null);
   const [scopeEdit, setScopeEdit] = useState(false);
+  const scopeUser = scopeUserId ? users.find((u) => u.id === scopeUserId) ?? null : null;
   const openScope = (user: any, edit = false) => {
     setScopeEdit(edit);
-    setScopeUser(user);
+    setScopeUserId(user.id);
   };
 
   return (
@@ -58,8 +60,8 @@ export const UsersTable = ({
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-4">
                         <Avatar initials={initials} size="sm" />
-                        <div>
-                          <p className="text-sm font-medium text-ink flex items-center gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-ink flex flex-wrap items-center gap-x-2 gap-y-1">
                             {[displayFirst, displayLast].filter(Boolean).join(" ") || user.name}
                             {user.appAccount ? (
                               <Badge variant="neutral" className="text-xs">
@@ -67,8 +69,8 @@ export const UsersTable = ({
                               </Badge>
                             ) : null}
                           </p>
-                          <p className="text-xs text-ink-4 flex items-center gap-1 mt-0.5">
-                            <Mail size={10} /> {user.email}
+                          <p className="text-xs text-ink-4 flex items-center gap-1 mt-0.5 break-all">
+                            <Mail size={10} className="shrink-0" /> {user.email}
                           </p>
                         </div>
                       </div>
@@ -140,8 +142,9 @@ export const UsersTable = ({
                     <td className="px-6 py-4">
                       <span className="text-xs text-ink-4">{user.addedOn}</span>
                     </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="px-6 py-4 text-right min-w-[13rem]">
+                      {/* Buttons wrap inside the cell instead of running past the table edge. */}
+                      <div className="flex flex-wrap items-center justify-end gap-2 [&>button]:whitespace-nowrap">
                       {user.role === "dispatcher" && (
                         <button
                           type="button"
@@ -193,7 +196,7 @@ export const UsersTable = ({
       {scopeUser ? <AccessScopeModal
           user={scopeUser}
           startInEdit={scopeEdit}
-          onClose={() => setScopeUser(null)}
+          onClose={() => setScopeUserId(null)}
         /> : null}
     </>
   );

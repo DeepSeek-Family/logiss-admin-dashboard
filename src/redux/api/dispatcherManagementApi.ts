@@ -132,13 +132,36 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
     /** QA-17: set a role (roleId) or a page list (PATCH /user/dispatcher/:id/access). */
     updateDispatcherAccess: builder.mutation<
       { success: boolean; message?: string },
-      { id: string; roleId?: string | null; accessScope?: string[] }
+      {
+        id: string;
+        roleId?: string | null;
+        accessScope?: string[];
+        /** Not sent: the chosen role, so the Users list can show it before the refetch lands. */
+        role?: NonNullable<IDispatcher["roleId"]>;
+      }
     >({
-      query: ({ id, ...body }) => ({
+      query: ({ id, roleId, accessScope }) => ({
         url: `/user/dispatcher/${id}/access`,
         method: "PATCH",
-        body,
+        body: { roleId, ...(accessScope ? { accessScope } : {}) },
       }),
+      // Show the new access in the Users list right away; the invalidation below still refetches.
+      async onQueryStarted({ id, roleId, accessScope, role }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          patchDispatcherInList(id, (d) => {
+            if (roleId) d.roleId = role ?? d.roleId;
+            else {
+              d.roleId = null;
+              if (accessScope) d.accessScope = accessScope;
+            }
+          }),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patch.undo();
+        }
+      },
       invalidatesTags: (_r, _e, arg) => [
         { type: "Dispatchers", id: arg.id },
         { type: "Dispatchers", id: "LIST" },
@@ -195,6 +218,16 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
   }),
   overrideExisting: false,
 });
+
+/**
+ * Update one user in the Users page's cached list (the no-argument `getDispatchers()` query),
+ * so a save shows right away instead of after the refetch. Dispatch the returned action.
+ */
+export const patchDispatcherInList = (id: string, update: (d: IDispatcher) => void) =>
+  dispatcherManagementApi.util.updateQueryData("getDispatchers", undefined, (draft) => {
+    const row = draft.data?.find((d) => (d._id || d.id) === id);
+    if (row) update(row);
+  });
 
 export const {
   useGetDispatchersQuery,

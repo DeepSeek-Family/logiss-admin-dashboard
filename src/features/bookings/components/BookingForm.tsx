@@ -2040,7 +2040,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
           </Card>
 
           <Card className="p-6 border-line-2 bg-white shadow-none !overflow-visible relative z-30">
-            <SectionHeader title="7. Driver Allocation" icon={Car} />
+            <SectionHeader title="5. Driver Allocation" icon={Car} />
             <div className="space-y-4">
               <EntitySearchSelect
                 label="Driver (optional)"
@@ -2078,7 +2078,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         {/* RIGHT COLUMN */}
         <div className="space-y-6">
           <Card className="p-6 border-line-2 bg-white shadow-none">
-            <SectionHeader title="5. Trip Configuration" icon={Activity} />
+            <SectionHeader title="6. Trip Configuration" icon={Activity} />
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-1">
                 <label className="text-xs font-medium text-ink-3">Trip Type</label>
@@ -2236,7 +2236,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
           </Card>
 
           <Card className="p-6 border-line-2 bg-white shadow-none !overflow-visible">
-            <SectionHeader title="6. Service Scheduling" icon={Clock} />
+            <SectionHeader title="7. Service Scheduling" icon={Clock} />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="space-y-1">
                 <label className="text-xs font-medium text-ink-3">Service Date(s)</label>

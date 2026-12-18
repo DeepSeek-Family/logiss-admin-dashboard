@@ -1,5 +1,6 @@
 import { baseApi } from "../baseApi";
 import type { IRider } from "./ridersApi";
+import { patchDispatcherInList } from "./dispatcherManagementApi";
 
 export interface IUserDetail extends IRider {
   totalRiderAmount?: number;
@@ -150,6 +151,20 @@ export const userApi = baseApi.injectEndpoints({
         message: (response as { message?: string })?.message,
         data: unwrapBannedUser(response),
       }),
+      // Flip the row in the Users list now; the invalidation below refetches to confirm.
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          const banned = data?.data?.isBanned;
+          dispatch(
+            patchDispatcherInList(id, (d) => {
+              d.isBanned = typeof banned === "boolean" ? banned : !d.isBanned;
+            }),
+          );
+        } catch {
+          // Error is shown by the caller.
+        }
+      },
       invalidatesTags: (_result, _error, id) => [
         { type: "User", id },
         { type: "Riders", id },

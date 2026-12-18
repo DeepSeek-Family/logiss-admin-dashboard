@@ -221,7 +221,8 @@ export const ridersApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: [{ type: "Riders", id: "LIST" }],
+      // Creating a rider can link an approved-list record (QA-01), so refresh that list too.
+      invalidatesTags: [{ type: "Riders", id: "LIST" }, "RiderEligibility"],
     }),
     /** Staff edits a rider's profile, Funding Source and Authorization ID. */
     updateRider: builder.mutation<
@@ -233,10 +234,13 @@ export const ridersApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
+      // A Funding Source / Auth ID / DOB edit links or unlinks approved-list records on the
+      // server; without "RiderEligibility" the approved list keeps the old Link icon until reload.
       invalidatesTags: (_result, _error, arg) => [
         { type: "Riders", id: arg.id },
         { type: "Riders", id: "LIST" },
         { type: "User", id: arg.id },
+        "RiderEligibility",
       ],
     }),
     /** Turn "100% free" (no co-pay, no card) on or off for a rider. */
