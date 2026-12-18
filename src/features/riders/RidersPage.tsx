@@ -149,11 +149,13 @@ const Riders = ({ role }: { role?: string | null }) => {
     toast.success(`${rider?.name || "Rider"} marked as ${status}`);
   };
 
-  const updateRider = (riderId: string, updatedFields: Record<string, any>) => {
-    setOverrides((prev) => ({
-      ...prev,
-      [riderId]: { ...(prev[riderId] || {}), ...updatedFields },
-    }));
+  // Edit Rider saves on the server (QA-01/02 Rev4); drop any local value so
+  // the refetched rider shows.
+  const clearRiderOverrides = (riderId: string) => {
+    setOverrides((prev) => {
+      const { [riderId]: _, ...rest } = prev;
+      return rest;
+    });
   };
 
   const historyUser = historyResponse?.data?.[0]?.userId;
@@ -239,8 +241,8 @@ const Riders = ({ role }: { role?: string | null }) => {
           <EditRiderModal
             rider={selectedRider}
             onClose={() => setShowEditModal(false)}
-            onSave={(updated) => {
-              updateRider(selectedRider.id, updated);
+            onSave={() => {
+              clearRiderOverrides(selectedRider.id);
               setShowEditModal(false);
               setEditSuccessToast(true);
               setTimeout(() => setEditSuccessToast(false), 3000);

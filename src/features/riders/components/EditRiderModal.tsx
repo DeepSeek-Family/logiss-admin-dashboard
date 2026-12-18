@@ -1,54 +1,95 @@
-import React, { useState } from "react";
-import { X, User, Phone, Mail, MapPin, HeartPulse, Check, Shield } from "lucide-react";
-import { Button } from "@/shared/components/ui";
+import React, { useMemo, useState } from "react";
+import { X, User, Check, Shield } from "lucide-react";
+import { Button, UsDateInput } from "@/shared/components/ui";
+import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
+import { useUpdateRiderMutation } from "@/redux/api/ridersApi";
 
 interface EditRiderModalProps {
   rider: any;
   onClose: () => void;
-  onSave: (updatedData: any) => void;
+  /** Called after the backend saved the change. */
+  onSave: () => void;
 }
 
+const ymdOf = (iso?: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+};
+
+const todayYmd = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * QA-01/02 (Rev4): this screen used to keep changes in the browser only and
+ * show "saved". It now saves to PATCH /user-management/:id; the Funding Source
+ * is chosen from the list, and the backend runs the approved-list check.
+ * Email is the rider's sign-in and is not edited here.
+ */
 export const EditRiderModal: React.FC<EditRiderModalProps> = ({ rider, onClose, onSave }) => {
-  const [form, setForm] = useState({
-    name: rider?.name || "",
-    email: rider?.email || "",
-    phone: rider?.phone || "",
-    status: rider?.status || "active",
-    mobility: rider?.mobility || "Ambulatory",
-    source: rider?.source || "",
-    program: rider?.program || "",
-    authorizationId: rider?.authorizationId || rider?.authId || "",
-    defaultPickup: rider?.defaultPickup || "",
-    defaultDropoff: rider?.defaultDropoff || "",
-    emergencyName: rider?.emergencyContact?.name || "",
-    emergencyRelation: rider?.emergencyContact?.relation || "",
-    emergencyPhone: rider?.emergencyContact?.phone || "",
-  });
+  const initial = useMemo(
+    () => ({
+      firstName: rider?.firstName || "",
+      middleName: rider?.middleName || "",
+      lastName: rider?.lastName || "",
+      phone: rider?.contact || rider?.phone || "",
+      dateOfBirth: ymdOf(rider?.dateOfBirth),
+      county: rider?.countyId || "",
+      authorizationId: rider?.authorizationId || rider?.authId || "",
+    }),
+    [rider],
+  );
+  const [form, setForm] = useState(initial);
+  const [error, setError] = useState("");
+  const [updateRider, { isLoading }] = useUpdateRiderMutation();
+  const { data: countyNamesResponse } = useGetCountyNamesQuery();
+  const countyOptions = useMemo(() => {
+    const list = (countyNamesResponse?.data || []).filter((c) =>
+      /^[a-f\d]{24}$/i.test(String(c._id)),
+    );
+    // Keep the rider's current Funding Source selectable even if inactive.
+    return list.filter((c) => c.isActive !== false || String(c._id) === initial.county);
+  }, [countyNamesResponse, initial.county]);
 
-  const handleChange = (field: string, value: string) => {
+  const handleChange = (field: keyof typeof form, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+    if (error) setError("");
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
-      name: form.name,
-      email: form.email,
-      phone: form.phone,
-      status: form.status,
-      mobility: form.mobility,
-      source: form.source,
-      program: form.program,
-      authorizationId: form.authorizationId,
-      defaultPickup: form.defaultPickup,
-      defaultDropoff: form.defaultDropoff,
-      emergencyContact: {
-        name: form.emergencyName,
-        relation: form.emergencyRelation,
-        phone: form.emergencyPhone,
-      },
-    });
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      setError("First and last name are required.");
+      return;
+    }
+    if (!form.dateOfBirth) {
+      setError("Date of birth is required.");
+      return;
+    }
+    // Send only what changed.
+    const body: Record<string, string> = {};
+    if (form.firstName.trim() !== initial.firstName) body.firstName = form.firstName.trim();
+    if (form.middleName.trim() !== initial.middleName) body.middleName = form.middleName.trim();
+    if (form.lastName.trim() !== initial.lastName) body.lastName = form.lastName.trim();
+    if (form.phone.trim() !== initial.phone) body.contact = form.phone.trim();
+    if (form.dateOfBirth !== initial.dateOfBirth) body.dateOfBirth = form.dateOfBirth;
+    if (form.county !== initial.county) body.county = form.county;
+    if (form.authorizationId.trim() !== initial.authorizationId)
+      body.authorizationID = form.authorizationId.trim();
+    if (!Object.keys(body).length) {
+      onClose();
+      return;
+    }
+    try {
+      await updateRider({ id: rider.id || rider._id, ...body }).unwrap();
+      onSave();
+    } catch (err: any) {
+      setError(err?.data?.message || err?.message || "Could not save the rider profile.");
+    }
   };
+
+  const inputClass =
+    "w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors";
+  const labelClass = "block text-xs font-semibold text-ink-3 mb-1.5";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
@@ -85,67 +126,73 @@ export const EditRiderModal: React.FC<EditRiderModalProps> = ({ rider, onClose, 
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Full Name *</label>
+                <label className={labelClass} htmlFor="edit-rider-first">First Name *</label>
                 <input
+                  id="edit-rider-first"
                   type="text"
                   required
-                  value={form.name}
-                  onChange={(e) => handleChange("name", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
+                  value={form.firstName}
+                  onChange={(e) => handleChange("firstName", e.target.value)}
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Phone Number *
-                </label>
+                <label className={labelClass} htmlFor="edit-rider-last">Last Name *</label>
                 <input
+                  id="edit-rider-last"
+                  type="text"
+                  required
+                  value={form.lastName}
+                  onChange={(e) => handleChange("lastName", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass} htmlFor="edit-rider-middle">Middle Name</label>
+                <input
+                  id="edit-rider-middle"
+                  type="text"
+                  value={form.middleName}
+                  onChange={(e) => handleChange("middleName", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass} htmlFor="edit-rider-dob">Date of Birth *</label>
+                <UsDateInput
+                  id="edit-rider-dob"
+                  max={todayYmd()}
+                  className={inputClass}
+                  value={form.dateOfBirth}
+                  onChange={(v) => handleChange("dateOfBirth", v)}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass} htmlFor="edit-rider-phone">Phone Number *</label>
+                <input
+                  id="edit-rider-phone"
                   type="text"
                   required
                   value={form.phone}
                   onChange={(e) => handleChange("phone", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
+                  className={inputClass}
                 />
               </div>
 
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Email Address
-                </label>
+              <div>
+                <label className={labelClass} htmlFor="edit-rider-email">Email Address</label>
                 <input
+                  id="edit-rider-email"
                   type="email"
-                  value={form.email}
-                  onChange={(e) => handleChange("email", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
+                  value={rider?.email || ""}
+                  disabled
+                  className={`${inputClass} opacity-70 cursor-not-allowed`}
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Status</label>
-                <select
-                  value={form.status}
-                  onChange={(e) => handleChange("status", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors cursor-pointer"
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Mobility Requirement
-                </label>
-                <select
-                  value={form.mobility}
-                  onChange={(e) => handleChange("mobility", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors cursor-pointer"
-                >
-                  <option value="Ambulatory">Ambulatory</option>
-                  <option value="Wheelchair">Wheelchair</option>
-                  <option value="Cane">Cane / Walker</option>
-                  <option value="Stretcher">Stretcher</option>
-                </select>
+                <p className="text-xs text-ink-4 mt-1">Sign-in email; not changed here.</p>
               </div>
             </div>
           </div>
@@ -157,117 +204,59 @@ export const EditRiderModal: React.FC<EditRiderModalProps> = ({ rider, onClose, 
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">Payer</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Powhatan DSS"
-                  value={form.source}
-                  onChange={(e) => handleChange("source", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                />
+                <label className={labelClass} htmlFor="edit-rider-county">Funding Source / Payer</label>
+                <select
+                  id="edit-rider-county"
+                  value={form.county}
+                  onChange={(e) => handleChange("county", e.target.value)}
+                  className={`${inputClass} cursor-pointer`}
+                >
+                  <option value="">None (private pay)</option>
+                  {countyOptions.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name || "Unnamed funding source"}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Authorization ID
-                </label>
+                <label className={labelClass} htmlFor="edit-rider-auth">Authorization ID</label>
                 <input
+                  id="edit-rider-auth"
                   type="text"
                   placeholder="e.g. AUTH-CHEST-9912"
                   value={form.authorizationId}
                   onChange={(e) => handleChange("authorizationId", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
+                  className={inputClass}
                 />
               </div>
             </div>
+            <p className="text-xs text-ink-4">
+              Changing the Funding Source, Authorization ID, last name or date of birth checks the
+              approved passenger list and links the matching record. Trip and payment history stay.
+            </p>
           </div>
 
-          {/* Default Locations */}
-          <div className="space-y-4 pt-4 border-t border-line-2">
-            <h4 className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin size={13} className="text-primary" /> Default Locations
-            </h4>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Home / Pickup Address
-                </label>
-                <input
-                  type="text"
-                  placeholder="Address, City, State"
-                  value={form.defaultPickup}
-                  onChange={(e) => handleChange("defaultPickup", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Primary Facility / Dropoff
-                </label>
-                <input
-                  type="text"
-                  placeholder="Hospital or Clinic Name"
-                  value={form.defaultDropoff}
-                  onChange={(e) => handleChange("defaultDropoff", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                />
-              </div>
+          {error && (
+            <div className="rounded-xl border border-urgent/30 bg-urgent/5 px-3.5 py-2.5 text-sm text-urgent">
+              {error}
             </div>
-          </div>
-
-          {/* Emergency Contact */}
-          <div className="space-y-4 pt-4 border-t border-line-2">
-            <h4 className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
-              <HeartPulse size={13} className="text-urgent" /> Emergency Contact
-            </h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Contact Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="Name"
-                  value={form.emergencyName}
-                  onChange={(e) => handleChange("emergencyName", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Relationship
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Daughter, Spouse"
-                  value={form.emergencyRelation}
-                  onChange={(e) => handleChange("emergencyRelation", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-3 mb-1.5">
-                  Contact Phone
-                </label>
-                <input
-                  type="text"
-                  placeholder="(804) 555-0000"
-                  value={form.emergencyPhone}
-                  onChange={(e) => handleChange("emergencyPhone", e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-bg/50 border border-line-2 rounded-xl text-ink outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                />
-              </div>
-            </div>
-          </div>
+          )}
 
           {/* Modal Footer */}
           <div className="pt-4 border-t border-line-2 flex items-center justify-end gap-3 sticky bottom-0 bg-white">
             <Button type="button" variant="outline" onClick={onClose} className="h-10 text-sm">
               Cancel
             </Button>
-            <Button type="submit" variant="primary" icon={Check} className="h-10 text-sm px-5">
-              Save Changes
+            <Button
+              type="submit"
+              variant="primary"
+              icon={Check}
+              className="h-10 text-sm px-5"
+              disabled={isLoading}
+            >
+              {isLoading ? "Saving…" : "Save Changes"}
             </Button>
           </div>
         </form>

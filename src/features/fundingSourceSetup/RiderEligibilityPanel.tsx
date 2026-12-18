@@ -3,6 +3,7 @@ import {
   Ban,
   Download,
   History,
+  Link2,
   Loader2,
   Pencil,
   Plus,
@@ -21,8 +22,11 @@ import {
   type EligibilityAction,
   type IEligibilityImportResult,
   type IEligibilityInput,
+  type IEligibilityMismatch,
   type IRiderEligibility,
   useChangeRiderEligibilityStatusMutation,
+  useGetReconcileCandidatesQuery,
+  useLinkRiderToEligibilityMutation,
   useCreateRiderEligibilityMutation,
   useGetRiderEligibilityHistoryQuery,
   useGetRiderEligibilityQuery,
@@ -348,6 +352,197 @@ function ImportDialog({ countyId, onClose }: { countyId: string; onClose: () => 
  * Funding Source → Rider eligibility: the approved passenger (referral) list.
  * Riders can only register / book funded trips with an active ID from here.
  */
+const MISMATCH_LABEL: Record<IEligibilityMismatch["field"], string> = {
+  authorizationId: "Authorization ID",
+  lastName: "Last name",
+  firstName: "First name",
+  dateOfBirth: "Date of birth",
+  phone: "Phone",
+  email: "Email",
+  fundingSource: "Funding Source",
+};
+
+const mismatchValue = (m: IEligibilityMismatch, side: "record" | "rider") => {
+  const v = m[side];
+  if (!v) return "—";
+  if (m.field === "dateOfBirth") return formatUsDate(v);
+  if (m.field === "fundingSource") return side === "record" ? "This Funding Source" : "Another Funding Source";
+  return v;
+};
+
+/**
+ * QA-01 (Rev4): link an approved record to an existing rider account after
+ * checking it. Differences are shown, never merged; a reason is required and
+ * kept in the record history and the system log. The rider keeps the
+ * account, trips and payments.
+ */
+function LinkRiderDialog({ rec, onClose }: { rec: IRiderEligibility; onClose: () => void }) {
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string>("");
+  const [reason, setReason] = useState("");
+  const { data, isFetching } = useGetReconcileCandidatesQuery({ id: rec._id, search: query });
+  const [link, { isLoading: linking }] = useLinkRiderToEligibilityMutation();
+  const candidates = data?.data?.candidates ?? [];
+  const chosen = candidates.find((c) => c._id === selected);
+
+  const confirm = async () => {
+    if (!chosen) return;
+    try {
+      await link({ id: rec._id, userId: chosen._id, reason: reason.trim() }).unwrap();
+      toast.success("Rider account linked");
+      onClose();
+    } catch (e) {
+      toast.error(apiErrorMessage(e, "Could not link the rider account"));
+    }
+  };
+
+  return (
+    <Modal title={`Link rider account · ${rec.authorizationId}`} onClose={onClose} wide busy={linking}>
+      <p className="text-sm text-ink-3">
+        {fullName(rec)}
+        {rec.dateOfBirth ? ` · DOB ${formatUsDate(rec.dateOfBirth)}` : ""}
+        {rec.phone ? ` · ${rec.phone}` : ""}
+        {rec.email ? ` · ${rec.email}` : ""}
+      </p>
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSelected("");
+          setQuery(search);
+        }}
+      >
+        <input
+          className={`${input} mt-0`}
+          placeholder="Search riders by name, email, phone or Authorization ID"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Button type="submit" variant="outline" size="sm">
+          Search
+        </Button>
+      </form>
+      <p className="mt-2 text-xs text-ink-4">
+        {query
+          ? `Riders matching “${query}”.`
+          : "Riders with the same Authorization ID, last name, email or phone."}
+      </p>
+
+      <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+        {isFetching ? (
+          <div className="flex items-center gap-2 py-6 text-sm text-ink-4">
+            <Loader2 size={14} className="animate-spin" /> Looking for rider accounts…
+          </div>
+        ) : candidates.length === 0 ? (
+          <p className="py-6 text-sm text-ink-4">No rider account found. Try another search.</p>
+        ) : (
+          candidates.map((c) => {
+            const blocked = Boolean(c.linkedToAuthorizationId);
+            return (
+              <label
+                key={c._id}
+                className={`block rounded-xl border p-3 text-sm ${
+                  selected === c._id ? "border-primary bg-primary/5" : "border-line-2"
+                } ${blocked ? "opacity-60" : "cursor-pointer"}`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <input
+                    type="radio"
+                    name="link-rider"
+                    className="mt-1"
+                    disabled={blocked}
+                    checked={selected === c._id}
+                    onChange={() => setSelected(c._id)}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-ink">
+                      {[c.firstName, c.middleName, c.lastName].filter(Boolean).join(" ") || "—"}
+                    </div>
+                    <div className="text-xs text-ink-4">
+                      {[
+                        c.email,
+                        c.contact,
+                        c.dateOfBirth ? `DOB ${formatUsDate(c.dateOfBirth)}` : "",
+                        c.authorizationID ? `Auth ID ${c.authorizationID}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                    {blocked ? (
+                      <div className="mt-1 text-xs text-urgent">
+                        Already linked to Authorization ID {c.linkedToAuthorizationId} of this Funding Source.
+                      </div>
+                    ) : c.mismatches.length ? (
+                      <table className="mt-2 w-full text-xs">
+                        <thead>
+                          <tr className="text-ink-4">
+                            <th className="text-left font-medium">Differs</th>
+                            <th className="text-left font-medium">Approved record</th>
+                            <th className="text-left font-medium">Rider account</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {c.mismatches.map((m) => (
+                            <tr key={m.field} className="text-warning">
+                              <td className="pr-2">{MISMATCH_LABEL[m.field]}</td>
+                              <td className="pr-2">{mismatchValue(m, "record")}</td>
+                              <td>{mismatchValue(m, "rider")}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="mt-1 text-xs text-accent">All details match.</div>
+                    )}
+                  </div>
+                </div>
+              </label>
+            );
+          })
+        )}
+      </div>
+
+      {chosen ? (
+        <>
+          {chosen.mismatches.length ? (
+            <p className="mt-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-ink-3">
+              The details above differ. Link only after confirming eligibility with the Funding Source.
+              The rider will take this Funding Source and Authorization ID {rec.authorizationId}; the
+              differences and your reason stay in the history.
+            </p>
+          ) : null}
+          <label className="mt-3 block text-sm font-medium">
+            Reason / how eligibility was verified *
+            <textarea
+              className={`${input} h-20 py-2.5`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+            />
+          </label>
+        </>
+      ) : null}
+
+      <div className="mt-5 flex justify-end gap-2.5 border-t border-line-2 pt-4">
+        <Button type="button" variant="outline" size="sm" disabled={linking} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="primary"
+          disabled={linking || !chosen || reason.trim().length < 3}
+          onClick={confirm}
+        >
+          {linking ? <Loader2 size={14} className="animate-spin" /> : null}
+          Link rider
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 export function RiderEligibilityPanel({ countyId }: { countyId: string }) {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
@@ -359,6 +554,7 @@ export function RiderEligibilityPanel({ countyId }: { countyId: string }) {
   const [acting, setActing] = useState<{ rec: IRiderEligibility; action: EligibilityAction } | null>(null);
   const [reason, setReason] = useState("");
   const [historyOf, setHistoryOf] = useState<IRiderEligibility | null>(null);
+  const [linkingRec, setLinkingRec] = useState<IRiderEligibility | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -545,6 +741,16 @@ export function RiderEligibilityPanel({ countyId }: { countyId: string }) {
                             <Icon size={15} />
                           </button>
                         ))}
+                        {!r.linkedUserId ? (
+                          <button
+                            type="button"
+                            title="Link rider account"
+                            className="rounded-lg p-1.5 text-ink-4 hover:bg-bg hover:text-ink"
+                            onClick={() => setLinkingRec(r)}
+                          >
+                            <Link2 size={15} />
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           title="History"
@@ -630,6 +836,8 @@ export function RiderEligibilityPanel({ countyId }: { countyId: string }) {
           </div>
         </Modal>
       ) : null}
+
+      {linkingRec ? <LinkRiderDialog rec={linkingRec} onClose={() => setLinkingRec(null)} /> : null}
 
       {historyOf ? (
         <Modal title={`History · ${historyOf.authorizationId}`} onClose={() => setHistoryOf(null)}>

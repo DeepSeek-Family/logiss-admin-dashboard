@@ -54,6 +54,32 @@ export interface IRider {
   isPushNotificationEnabled?: boolean;
   /** 100% free rider: no co-pay, no card needed in the app. */
   isCoPayExempt?: boolean;
+  /** Co-pay actually collected (paid bookings), from the rider detail API. */
+  paidRiderAmount?: number;
+  /** Approved passenger records linked to this rider (rider detail API). */
+  eligibility?: IRiderEligibilityLink[];
+}
+
+export interface IRiderEligibilityLink {
+  _id: string;
+  countyId: string;
+  fundingSource: string;
+  authorizationId: string;
+  status: "active" | "suspended" | "revoked" | "expired" | "not_yet_valid";
+  validTo?: string | null;
+  linkedAt?: string | null;
+}
+
+/** Staff edit of a rider (PATCH /user-management/:id). county "" = none. */
+export interface IUpdateRiderInput {
+  id: string;
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  contact?: string;
+  dateOfBirth?: string;
+  county?: string;
+  authorizationID?: string;
 }
 
 export interface IGetRidersQueryParams {
@@ -197,6 +223,22 @@ export const ridersApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [{ type: "Riders", id: "LIST" }],
     }),
+    /** Staff edits a rider's profile, Funding Source and Authorization ID. */
+    updateRider: builder.mutation<
+      { success: boolean; message: string; data: IRider },
+      IUpdateRiderInput
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/user-management/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "Riders", id: arg.id },
+        { type: "Riders", id: "LIST" },
+        { type: "User", id: arg.id },
+      ],
+    }),
     /** Turn "100% free" (no co-pay, no card) on or off for a rider. */
     updateRiderCoPayExempt: builder.mutation<
       { success: boolean; message: string; data: Pick<IRider, "_id" | "isCoPayExempt"> },
@@ -222,4 +264,5 @@ export const {
   useGetRiderHistoryQuery,
   useCreateRiderMutation,
   useUpdateRiderCoPayExemptMutation,
+  useUpdateRiderMutation,
 } = ridersApi;
