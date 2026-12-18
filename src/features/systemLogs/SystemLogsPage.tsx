@@ -24,7 +24,7 @@ const actionVariant = (action: string) =>
 const roleVariant = (role: string) => (role === "SUPER_ADMIN" ? "primary" : "warning");
 
 // Modules the backend logs; always offered, even when not on the current page.
-const LOG_MODULES = ["booking", "roles", "users"];
+const LOG_MODULES = ["booking", "riders", "roles", "users"];
 
 const safePositiveNumber = (value: string | null, fallback: number): number => {
   const parsed = Number(value);
