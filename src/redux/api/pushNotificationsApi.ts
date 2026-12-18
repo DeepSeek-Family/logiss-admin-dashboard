@@ -17,7 +17,7 @@ export type BroadcastChannel = "push" | "email" | "sms";
 export interface IBroadcastPreview {
   recipients: number;
   byRole: Record<string, number>;
-  sample: { title: string; body: string; sms: string };
+  sample: { title: string; body: string; sms: string; smsIncludesTitle?: boolean };
 }
 
 export interface IPushNotificationResponse {

@@ -21,6 +21,21 @@ import {
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { AUDIENCE_LABEL, CHANNEL_LABEL, CHANNEL_ORDER, formatWhen, selectClass } from "../shared";
 
+/** Why a delivery was skipped, in words. */
+const REASON_LABEL: Record<string, string> = {
+  no_staff:
+    "No one else to tell: the person who made the change isn't notified, and no other staff in this group can see this record.",
+  no_routing_address: "No email or phone set for this team on the Routing tab.",
+  not_configured: "SMS provider is not set up yet.",
+  preference_off: "Turned off in this person's notification preferences.",
+  no_email: "This person has no email address.",
+  no_phone: "This person has no mobile number.",
+  no_sms_consent: "This person hasn't agreed to text messages.",
+  already_notified: "Already notified about this.",
+  test_mode_no_address: "Test mode is on but has no test address.",
+};
+const reasonLabel = (reason: string) => REASON_LABEL[reason] ?? reason.replace(/_/g, " ");
+
 const STATUS_LABEL: Record<DeliveryStatus, string> = {
   queued: "Queued",
   sent: "Sent",
@@ -256,7 +271,7 @@ export const DeliveriesTab = ({ catalog }: { catalog: NotifyCatalog }) => {
                           {STATUS_LABEL[d.status] ?? d.status}
                         </Badge>
                         {d.reason && (
-                          <p className="text-xs text-ink-4 mt-1">{d.reason.replace(/_/g, " ")}</p>
+                          <p className="text-xs text-ink-4 mt-1">{reasonLabel(d.reason)}</p>
                         )}
                         {d.resentBy && <p className="text-xs text-ink-4 mt-1">Resent</p>}
                       </td>

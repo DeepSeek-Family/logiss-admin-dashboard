@@ -95,15 +95,25 @@ const EventRow = ({
                     {AUDIENCE_LABEL[a]}
                   </span>
                   {allowed.map((c) => {
-                    const checked = draft.channels[a]?.includes(c) ?? false;
+                    // Sent by the older code path, not by this switch.
+                    const existing = legacy.includes(c);
+                    const checked = existing || (draft.channels[a]?.includes(c) ?? false);
                     return (
                       <label
                         key={c}
-                        className={`inline-flex items-center gap-1.5 text-xs ${off ? "text-ink-4" : "text-ink-2"} cursor-pointer`}
+                        title={
+                          existing
+                            ? "Already sent by the existing system. Always on; it can't be switched here."
+                            : c === "sms" && !smsReady
+                              ? "Can be chosen now. Nothing is sent until the SMS provider is set up."
+                              : undefined
+                        }
+                        className={`inline-flex items-center gap-1.5 text-xs ${off || existing ? "text-ink-4" : "text-ink-2"} ${existing ? "cursor-not-allowed" : "cursor-pointer"}`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={existing}
                           onChange={() => toggleChannel(a, c)}
                           className="h-4 w-4 rounded border-line accent-primary"
                         />
@@ -208,6 +218,21 @@ export const EventsTab = ({ catalog }: { catalog: NotifyCatalog }) => {
           debounceMs={250}
           placeholder="Search by name or N-number"
         />
+      </div>
+
+      <div className="rounded-lg border border-line-2 bg-bg px-4 py-3 text-xs text-ink-3 space-y-1">
+        <p>
+          Each row shows only the channels this notice can use for that person. A missing
+          channel (for example no SMS) is not part of that notice.
+        </p>
+        <p>
+          <span className="font-semibold">(existing)</span>: already sent by the existing
+          system, so it is always on and can't be switched here.
+        </p>
+        <p>
+          <span className="font-semibold">(provider off)</span>: SMS can be chosen now, but
+          nothing is sent until the SMS provider is set up.
+        </p>
       </div>
 
       {groups.length === 0 && (

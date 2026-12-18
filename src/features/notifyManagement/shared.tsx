@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatUsDateTime } from "@/utils/helpers";
 import { Plus, X } from "lucide-react";
 import type {
   NotifyAudience,
@@ -210,13 +211,5 @@ export const ListEditor = ({
   );
 };
 
-export const formatWhen = (iso?: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "—";
+/** Business time zone with its name (e.g. "12/18/2026, 3:05 PM EST"), like Push history. */
+export const formatWhen = (iso?: string | null) => (iso ? formatUsDateTime(iso) || "—" : "—");

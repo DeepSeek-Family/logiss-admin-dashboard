@@ -69,6 +69,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const [selectedTrips, setSelectedTrips] = useState<string[]>([]);
   const [showManualModal, setShowManualModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  // Trip cancelled from a list row (no booking open); else the open booking.
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [showBulkCancelModal, setShowBulkCancelModal] = useState(false);
   const [bookingSearch, setBookingSearch] = useState(
     () => searchParams.get("searchTerm") || searchParams.get("search") || "",
@@ -241,6 +243,18 @@ const Bookings = ({ role }: { role?: string | null }) => {
       return;
     }
     if (isDriverAssign && !allowed("assign")) return;
+
+    // Cancelling asks for the reason (Cancel Booking dialog), like the
+    // booking panel does, instead of a bare status confirm.
+    if (
+      !skipConfirm &&
+      String(patch.status ?? patch.bookingStatus ?? "").toLowerCase() === "cancelled"
+    ) {
+      if (!allowed("cancel")) return;
+      setCancelTargetId(String(id));
+      setShowCancelModal(true);
+      return;
+    }
 
     const existingStatus = existingTrip?.status || existingTrip?.rawStatus || "";
     const patchStatus = patch.status || patch.bookingStatus || patch.isApproved;
@@ -536,6 +550,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
   const handleReject = () => {
     if (!allowed("cancel")) return;
+    setCancelTargetId(null);
     setShowCancelModal(true);
   };
 
@@ -598,6 +613,15 @@ const Bookings = ({ role }: { role?: string | null }) => {
     ? findFundingPolicy(
         selectedBooking.fundingSourceId || selectedBooking.fundingSource || undefined,
       )
+    : null;
+  const cancelId = cancelTargetId ?? selectedBookingId;
+  const cancelTrip = cancelId
+    ? bookingsList.find(
+        (t: any) => String(t?.id) === String(cancelId) || String(t?._id) === String(cancelId),
+      )
+    : null;
+  const cancelPolicy = cancelTrip
+    ? findFundingPolicy(cancelTrip.fundingSourceId || cancelTrip.fundingSource || undefined)
     : null;
   const assignedDriver = selectedBooking?.driverId
     ? mergedDrivers.find((d: any) => d.id === selectedBooking.driverId)
@@ -684,7 +708,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 selectedTrips.map((id) =>
                   updateBookingMutation({
                     id,
-                    payload: { isApproved: "rejected", bookingStatus: "cancelled" },
+                    payload: {
+                      isApproved: "rejected",
+                      bookingStatus: "cancelled",
+                      cancellationReason: reason,
+                    },
                   }).unwrap(),
                 ),
               );
@@ -701,24 +729,40 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
       {showCancelModal && (
         <CancelTripModal
-          onClose={() => setShowCancelModal(false)}
-          freeCancelHours={selectedCancelPolicy?.freeCancelHours}
-          lateCancelCharge={selectedCancelPolicy?.lateCancelCharge}
-          noShowCharge={selectedCancelPolicy?.noShowCharge}
+          onClose={() => {
+            setShowCancelModal(false);
+            setCancelTargetId(null);
+          }}
+          freeCancelHours={cancelPolicy?.freeCancelHours}
+          lateCancelCharge={cancelPolicy?.lateCancelCharge}
+          noShowCharge={cancelPolicy?.noShowCharge}
           onConfirm={async (reason) => {
-            if (selectedBookingId && selectedBooking) {
+            if (cancelId && cancelTrip) {
+              // Still waiting for approval = declined; otherwise cancelled.
+              const pendingTrip =
+                cancelTrip.status === "pending_review" || cancelTrip.status === "pending";
               try {
                 await updateBookingMutation({
-                  id: selectedBookingId,
-                  payload: { isApproved: "rejected", bookingStatus: "cancelled" },
+                  id: cancelId,
+                  payload: {
+                    isApproved: "rejected",
+                    bookingStatus: "cancelled",
+                    cancellationReason: reason,
+                  },
                 }).unwrap();
-                toast.success("Booking declined");
-                closeBooking();
+                toast.success(pendingTrip ? "Booking declined" : "Booking cancelled");
+                if (cancelId === selectedBookingId) closeBooking();
                 refresh();
               } catch (e: any) {
-                toast.error(apiErrorMessage(e, "Failed to decline booking"));
+                toast.error(
+                  apiErrorMessage(
+                    e,
+                    pendingTrip ? "Failed to decline booking" : "Failed to cancel booking",
+                  ),
+                );
               }
             }
+            setCancelTargetId(null);
             setShowCancelModal(false);
           }}
         />

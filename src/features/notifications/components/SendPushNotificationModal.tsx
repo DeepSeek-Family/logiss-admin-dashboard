@@ -101,6 +101,18 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
   // Any change makes the last preview stale.
   useEffect(() => setPreview(null), [audience, title, message, countyIds, channels]);
 
+  // The send button names the real audience. The local totals don't know
+  // the Funding Source filter, so with a filter the count comes only from the
+  // server preview (same targeting as sending), and sending waits for it.
+  const filtered = countyIds.length > 0;
+  const fundingLabel = !filtered
+    ? ""
+    : countyIds.length === 1
+      ? ` in ${counties.find((c) => c._id === countyIds[0])?.name ?? "1 Funding Source"}`
+      : ` in ${countyIds.length} Funding Sources`;
+  const sendCount = preview ? preview.recipients : filtered ? null : selected.count;
+  const needsPreview = filtered && !preview;
+
   const payload = () => ({
     title: title.trim(),
     description: message.trim(),
@@ -144,11 +156,15 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
         toast.error("Choose at least one channel.");
         return;
       }
+      if (needsPreview) {
+        toast.error("Preview recipients first, so you can see who this goes to.");
+        return;
+      }
       await sendPushNotification(payload()).unwrap();
 
       // Dispatchers get a stored notification from the server (bell +
       // Notifications page), so no local copy is kept here any more.
-      toast.success(`Push sent to ${selected.label}`);
+      toast.success(`Sent to ${selected.label}${fundingLabel}`);
       onSent?.();
       onClose();
     } catch (err: any) {
@@ -326,7 +342,9 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
                     <p className="text-sm font-semibold text-ink">{preview.sample.title}</p>
                     <p className="text-sm text-ink-2">{preview.sample.body}</p>
                     {channels.includes("sms") && preview.sample.sms && (
-                      <p className="text-xs text-ink-4">SMS: {preview.sample.sms}</p>
+                      <p className="text-xs text-ink-4">
+                        SMS (sent without the title): {preview.sample.sms}
+                      </p>
                     )}
                   </div>
                 )}
@@ -348,9 +366,17 @@ export const SendPushNotificationModal = ({ onClose, onSent }: SendPushNotificat
             <Button type="button" variant="outline" onClick={onClose} disabled={isSending}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSending || !title.trim() || !message.trim()}>
+            <Button
+              type="submit"
+              disabled={isSending || needsPreview || !title.trim() || !message.trim()}
+              title={needsPreview ? "Preview recipients first" : undefined}
+            >
               {isSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-              {isSending ? "Sending…" : `Send to ${selected.label} (${selected.count})`}
+              {isSending
+                ? "Sending…"
+                : needsPreview
+                  ? `Preview to send to ${selected.label}${fundingLabel}`
+                  : `Send to ${selected.label}${fundingLabel} (${sendCount})`}
             </Button>
           </div>
         </form>
