@@ -4,6 +4,7 @@ import { Card, Button } from "@/shared/components/ui";
 import { PwField } from "./PwField";
 import { useChangePasswordMutation } from "@/redux/api/authApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { MfaCard } from "./MfaCard";
 
 export const SecurityTab = () => {
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
@@ -102,6 +103,7 @@ export const SecurityTab = () => {
           </div>
         </form>
       </Card>
+      <MfaCard />
     </div>
   );
 };

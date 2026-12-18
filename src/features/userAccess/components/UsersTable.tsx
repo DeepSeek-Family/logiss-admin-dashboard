@@ -10,6 +10,8 @@ interface UsersTableProps {
   onRevokeAccess: (user: any) => void;
   onRestoreAccess: (user: any) => void;
   onResendInvite?: (user: any) => void;
+  /** Phase 3, Super Admin only: clear the user's MFA (lost phone). */
+  onResetMfa?: (user: any) => void;
 }
 
 const scopeTriggerClass =
@@ -20,6 +22,7 @@ export const UsersTable = ({
   onRevokeAccess,
   onRestoreAccess,
   onResendInvite,
+  onResetMfa,
 }: UsersTableProps) => {
   // Keep the id, not a copy: the modal then reads the current row after a save or refetch.
   const [scopeUserId, setScopeUserId] = useState<string | null>(null);
@@ -149,6 +152,11 @@ export const UsersTable = ({
                       >
                         {user.status}
                       </Badge>
+                      {user.mfaEnabled && (
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                          <ShieldCheck size={11} /> MFA on
+                        </p>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-xs text-ink-4">{user.addedOn}</span>
@@ -173,6 +181,16 @@ export const UsersTable = ({
                           className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-bg text-ink-3 border-line hover:bg-ink hover:text-white"
                         >
                           <Send size={12} /> Resend Invite
+                        </button>
+                      )}
+                      {user.mfaEnabled && onResetMfa && (
+                        <button
+                          type="button"
+                          onClick={() => onResetMfa(user)}
+                          title="Lost phone: clear MFA so they set it up again"
+                          className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-bg text-ink-3 border-line hover:bg-ink hover:text-white"
+                        >
+                          <ShieldCheck size={12} /> Reset MFA
                         </button>
                       )}
                       {user.id !== "LOGISS-882" && (

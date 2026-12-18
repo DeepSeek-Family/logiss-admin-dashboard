@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { UserPlus, Loader2, Users, ShieldCheck } from "lucide-react";
+import { UserPlus, Loader2, Users, ShieldCheck, MailCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, EmptyState, QueryFeedback, ConfirmationModal } from "@/shared/components/ui";
 import { useUsers, type User } from "@/hooks/useUsers";
@@ -8,11 +8,13 @@ import {
   useRemoveDashboardAccessMutation,
   useResendDispatcherInviteMutation,
 } from "@/redux/api/dispatcherManagementApi";
+import { useMfaResetMutation } from "@/redux/api/mfaApi";
 
 import {
   InviteUserModal,
   UsersTable,
   RolesPanel,
+  InvitationsPanel,
   DEFAULT_DISPATCH_PERMISSIONS,
   type InviteData,
 } from "@/features/userAccess";
@@ -27,7 +29,9 @@ const emptyInviteData = (): InviteData => ({
 
 const UserAccess = ({ role }: { role?: string | null }) => {
   const { users, loading, isError, loadError, toggleStatus, inviteUser, refetch } = useUsers();
-  const [tab, setTab] = useState<"users" | "roles">("users");
+  const [tab, setTab] = useState<"users" | "roles" | "invites">("users");
+  const [mfaTarget, setMfaTarget] = useState<User | null>(null);
+  const [resetMfa, { isLoading: resettingMfa }] = useMfaResetMutation();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteData, setInviteData] = useState<InviteData>(emptyInviteData);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
@@ -37,6 +41,17 @@ const UserAccess = ({ role }: { role?: string | null }) => {
   const [removeDashboardAccess] = useRemoveDashboardAccessMutation();
   // QA-18: the email belongs to a rider/driver; server's explanation shown here.
   const [linkPrompt, setLinkPrompt] = useState<string | null>(null);
+
+  const confirmResetMfa = async () => {
+    if (!mfaTarget) return;
+    try {
+      await resetMfa(mfaTarget.id).unwrap();
+      toast.success(`MFA reset for ${mfaTarget.email}. They set it up again at their next sign-in.`);
+      setMfaTarget(null);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to reset MFA"));
+    }
+  };
 
   const handleResendInvite = async (user: User) => {
     try {
@@ -133,6 +148,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
           [
             { key: "users", label: "Users", icon: Users },
             { key: "roles", label: "Roles", icon: ShieldCheck },
+            { key: "invites", label: "Invitations", icon: MailCheck },
           ] as const
         ).map((t) => (
           <button
@@ -154,6 +170,8 @@ const UserAccess = ({ role }: { role?: string | null }) => {
 
       {tab === "roles" ? (
         <RolesPanel />
+      ) : tab === "invites" ? (
+        <InvitationsPanel />
       ) : users.length === 0 ? (
         <EmptyState
           icon={Users}
@@ -172,6 +190,7 @@ const UserAccess = ({ role }: { role?: string | null }) => {
             if (user.status === "active") setRevokeTarget(user);
           }}
           onResendInvite={handleResendInvite}
+          onResetMfa={role === "admin" ? (user) => setMfaTarget(user) : undefined}
           onRestoreAccess={async (user) => {
             try {
               await toggleStatus(user.id);
@@ -192,6 +211,21 @@ const UserAccess = ({ role }: { role?: string | null }) => {
           isSubmitting={inviteSubmitting}
         />
       )}
+
+      <ConfirmationModal
+        isOpen={Boolean(mfaTarget)}
+        title="Reset MFA?"
+        message={
+          mfaTarget
+            ? `${mfaTarget.email} is signed out everywhere and signs in with their password only, or sets MFA up again if it is required. Use this when they lost their phone and recovery codes.`
+            : ""
+        }
+        confirmText="Reset MFA"
+        variant="urgent"
+        isLoading={resettingMfa}
+        onConfirm={confirmResetMfa}
+        onClose={() => !resettingMfa && setMfaTarget(null)}
+      />
 
       <ConfirmationModal
         isOpen={Boolean(linkPrompt)}

@@ -37,6 +37,8 @@ export interface IDispatcher {
   /** QA-18: ["DISPATCHER"] when a rider/driver account also has dashboard access. */
   extraRoles?: string[];
   dataScope?: IDataScope;
+  /** Phase 3: only `enabled` is ever sent. */
+  mfa?: { enabled?: boolean };
   dateOfBirth?: string;
   isBanned?: boolean;
   isAdminVerifiedDriver?: boolean;
@@ -220,6 +222,7 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         url: `/user/dispatcher/${id}/resend-invite`,
         method: "POST",
       }),
+      invalidatesTags: [{ type: "Dispatchers", id: "INVITES" }],
     }),
     /** QA-18: take dashboard access from a rider/driver; their app account stays. */
     removeDashboardAccess: builder.mutation<{ success: boolean; message?: string }, string>({

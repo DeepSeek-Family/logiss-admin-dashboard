@@ -9,6 +9,8 @@ import { REDIRECT_AFTER_LOGIN_KEY } from "@/constants/auth-storage";
 import { ROUTES } from "@/constants/routes";
 import { AuthLayout } from "./components/AuthLayout";
 import { RoleSelector, LoginForm } from "@/features/auth";
+import { MfaStep } from "./components/MfaStep";
+import type { LoginResponse } from "@/redux/api/authApi";
 
 /**
  * The browser's notification prompt can stay open forever: don't let it hold
@@ -30,6 +32,8 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
   // True from the click until the dashboard opens (or an error), so the
   // spinner also covers the notification-permission step before the request.
   const [submitting, setSubmitting] = useState(false);
+  // Phase 3: password accepted, code (or MFA setup) still needed.
+  const [mfa, setMfa] = useState<{ mode: "verify" | "setup"; token: string } | null>(null);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
@@ -61,6 +65,73 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
     return currentRole === "admin" ? ROUTES.dashboard : ROUTES.operations;
   };
 
+  /** Stores the session and opens the dashboard. False when there is no token. */
+  const finishLogin = (response: LoginResponse): boolean => {
+    const data = response.data;
+    const dataObj =
+      typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
+    const nested =
+      dataObj && typeof dataObj.data === "object" && dataObj.data !== null
+        ? (dataObj.data as Record<string, unknown>)
+        : null;
+    const accessToken =
+      (typeof data === "string" && data.length > 20 ? data : null) ||
+      (dataObj?.accessToken as string | undefined) ||
+      (dataObj?.token as string | undefined) ||
+      (dataObj?.access_token as string | undefined) ||
+      (nested?.accessToken as string | undefined) ||
+      (nested?.token as string | undefined) ||
+      (nested?.access_token as string | undefined) ||
+      response.accessToken ||
+      response.token;
+
+    const refreshToken =
+      (dataObj?.refreshToken as string | undefined) ||
+      (dataObj?.refresh_token as string | undefined) ||
+      (nested?.refreshToken as string | undefined) ||
+      response.refreshToken;
+
+    const user =
+      (dataObj?.user as { role?: string } | undefined) ||
+      (nested?.user as { role?: string } | undefined) ||
+      (dataObj as { role?: string } | null) ||
+      response.user;
+
+    const rawRole =
+      (
+        user?.role ||
+        (dataObj?.role as string | undefined) ||
+        response.role ||
+        selectedRole ||
+        "admin"
+      )
+        ?.toString()
+        ?.toLowerCase() || "admin";
+    const loggedInRole = rawRole.includes("dispatch") ? "dispatcher" : "admin";
+
+    if (!accessToken) {
+      toast.error(
+        response?.message || "Authentication failed: Server did not return an access token.",
+      );
+      return false;
+    }
+
+    dispatch(
+      setCredentials({
+        accessToken,
+        refreshToken,
+        role: loggedInRole,
+        user,
+      }),
+    );
+    toast.success(response.message || "Login successful!");
+    setRole(loggedInRole);
+
+    const destination = getPostLoginDestination(loggedInRole);
+    navigate(destination, { replace: true });
+    return true;
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return; // ignore a second click while logging in
@@ -69,70 +140,22 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
     try {
       const fcmToken = await fcmTokenOrSkip();
       const response = await login({ email, password, fcmToken, deviceToken: fcmToken }).unwrap();
+      const step2 =
+        response?.data && typeof response.data === "object"
+          ? (response.data as {
+              mfaToken?: string;
+              mfaRequired?: boolean;
+              mfaSetupRequired?: boolean;
+            })
+          : null;
+      if (step2?.mfaToken) {
+        setPassword("");
+        setMfa({ mode: step2.mfaSetupRequired ? "setup" : "verify", token: step2.mfaToken });
+        setStep(3);
+        return;
+      }
       if (response && (response.success || response.data)) {
-        const data = response.data;
-        const dataObj =
-          typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
-        const nested =
-          dataObj && typeof dataObj.data === "object" && dataObj.data !== null
-            ? (dataObj.data as Record<string, unknown>)
-            : null;
-        const accessToken =
-          (typeof data === "string" && data.length > 20 ? data : null) ||
-          (dataObj?.accessToken as string | undefined) ||
-          (dataObj?.token as string | undefined) ||
-          (dataObj?.access_token as string | undefined) ||
-          (nested?.accessToken as string | undefined) ||
-          (nested?.token as string | undefined) ||
-          (nested?.access_token as string | undefined) ||
-          response.accessToken ||
-          response.token;
-
-        const refreshToken =
-          (dataObj?.refreshToken as string | undefined) ||
-          (dataObj?.refresh_token as string | undefined) ||
-          (nested?.refreshToken as string | undefined) ||
-          response.refreshToken;
-
-        const user =
-          (dataObj?.user as { role?: string } | undefined) ||
-          (nested?.user as { role?: string } | undefined) ||
-          (dataObj as { role?: string } | null) ||
-          response.user;
-
-        const rawRole =
-          (
-            user?.role ||
-            (dataObj?.role as string | undefined) ||
-            response.role ||
-            selectedRole ||
-            "admin"
-          )
-            ?.toString()
-            ?.toLowerCase() || "admin";
-        const loggedInRole = rawRole.includes("dispatch") ? "dispatcher" : "admin";
-
-        if (!accessToken) {
-          toast.error(
-            response?.message || "Authentication failed: Server did not return an access token.",
-          );
-          return;
-        }
-
-        dispatch(
-          setCredentials({
-            accessToken,
-            refreshToken,
-            role: loggedInRole,
-            user,
-          }),
-        );
-        toast.success(response.message || "Login successful!");
-        setRole(loggedInRole);
-
-        const destination = getPostLoginDestination(loggedInRole);
-        navigated = true;
-        navigate(destination, { replace: true });
+        navigated = finishLogin(response);
         return;
       } else {
         toast.error(response?.message || "Login failed. Please check your credentials.");
@@ -155,6 +178,21 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
   return (
     <AuthLayout>
       {step === 1 && <RoleSelector handleRoleSelect={handleRoleSelect} />}
+
+      {step === 3 && mfa && (
+        <MfaStep
+          mode={mfa.mode}
+          mfaToken={mfa.token}
+          email={email}
+          onSession={(session, message) =>
+            finishLogin({ success: true, message: message ?? "Login successful!", data: session })
+          }
+          onBack={() => {
+            setMfa(null);
+            setStep(2);
+          }}
+        />
+      )}
 
       {step === 2 && (
         <LoginForm

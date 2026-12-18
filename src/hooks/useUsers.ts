@@ -31,6 +31,8 @@ export interface User {
   appAccount?: "driver" | "rider";
   /** QA-17: Funding Sources whose data this user sees. */
   dataScope?: IDataScope;
+  /** Phase 3: authenticator-app MFA is on. */
+  mfaEnabled?: boolean;
 }
 
 export const useUsers = () => {
@@ -70,6 +72,7 @@ export const useUsers = () => {
     roleActive: d.roleId ? d.roleId.isActive !== false : undefined,
     rolePermissions: d.roleId?.permissions,
     dataScope: d.dataScope,
+    mfaEnabled: Boolean(d.mfa?.enabled),
   }));
 
   const toggleStatus = async (id: string) => {
