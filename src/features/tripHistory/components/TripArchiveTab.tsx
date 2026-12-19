@@ -572,7 +572,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       <div className="w-2.5 h-2.5 rounded-full border-2 border-primary shrink-0" />
                       <RouteLocationLabel
                         locationRaw={trip.pickupLocationRaw}
-                        displayFallback={trip?.pickup}
+                        displayFallback={trip?.pickupAddressText || trip?.pickup}
                       />
 
                       {trip?.stop || (trip?.stops && trip.stops.length > 0) ? (
@@ -591,7 +591,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       <MapPin size={13} className="text-urgent shrink-0" />
                       <RouteLocationLabel
                         locationRaw={trip.dropOffLocationRaw}
-                        displayFallback={trip?.dropoff}
+                        displayFallback={trip?.dropoffAddressText || trip?.dropoff}
                         className="text-ink-2"
                       />
                     </div>

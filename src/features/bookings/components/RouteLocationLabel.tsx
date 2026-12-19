@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { parseLatLng } from "@/features/bookings/utils/helpers";
-import { reverseGeocodeLngLat } from "@/utils/geofenceEngine";
+import { isPlusCode, labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import { loadGoogleMapsScript } from "@/shared/components/ui/GoogleAddressInput";
 import { normalizeAddressText } from "@/utils/addressText";
 
@@ -28,16 +28,18 @@ export const RouteLocationLabel = ({
 }: RouteLocationLabelProps) => {
   const parsed = useMemo(() => parseLatLng(locationRaw), [locationRaw]);
   const fallback = normalizeAddressText(displayFallback);
+  /** Stored street address text: shown as is, no lookup. */
+  const addressText = fallback && !looksLikeCoordinateLabel(fallback) && !isPlusCode(fallback) ? fallback : "";
 
   const [text, setText] = useState(() => {
-    if (fallback && !looksLikeCoordinateLabel(fallback)) return fallback;
+    if (addressText) return addressText;
     if (parsed) return "Loading…";
     return fallback || "—";
   });
 
   useEffect(() => {
-    if (fallback && !looksLikeCoordinateLabel(fallback)) {
-      setText(fallback);
+    if (addressText) {
+      setText(addressText);
       return;
     }
     if (!parsed) {
@@ -58,13 +60,14 @@ export const RouteLocationLabel = ({
       }
       const addr = await reverseGeocodeLngLat(parsed.lng, parsed.lat);
       if (cancelled) return;
-      setText(normalizeAddressText(addr) || fallback || `${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}`);
+      // No street address anywhere: coordinates, labelled as such.
+      setText(normalizeAddressText(addr) || labelledCoordinates(parsed.lat, parsed.lng));
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [parsed?.lat, parsed?.lng, fallback]);
+  }, [parsed?.lat, parsed?.lng, fallback, addressText]);
 
   const widthClass = wrap || /\bmax-w-/.test(className) ? "" : "max-w-[120px]";
 

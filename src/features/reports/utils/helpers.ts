@@ -116,8 +116,15 @@ export const parseReportCoordinates = (value: unknown): { lat: number; lng: numb
     return null;
   };
 
+  const latLng = (lat: number, lng: number) =>
+    Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+      ? { lat, lng }
+      : null;
+
+  // Stored booking points are GeoJSON [longitude, latitude]. Before, the pair
+  // went through validPair, which reads [-77.59, 37.39] as lat -77.59.
   if (Array.isArray(value) && value.length >= 2) {
-    return validPair(Number(value[0]), Number(value[1]));
+    return latLng(Number(value[1]), Number(value[0]));
   }
 
   if (value && typeof value === "object") {
@@ -126,10 +133,14 @@ export const parseReportCoordinates = (value: unknown): { lat: number; lng: numb
       point.location && typeof point.location === "object"
         ? (point.location as Record<string, unknown>)
         : point;
-    const first = nested.lng ?? nested.longitude ?? nested.lat ?? nested.latitude;
-    const second = nested.lat ?? nested.latitude ?? nested.lng ?? nested.longitude;
-    if (first != null && second != null) {
-      return validPair(Number(first), Number(second));
+    if (Array.isArray(nested.coordinates)) {
+      return latLng(Number(nested.coordinates[1]), Number(nested.coordinates[0]));
+    }
+    // Named fields: no guessing which is which.
+    const lat = nested.lat ?? nested.latitude;
+    const lng = nested.lng ?? nested.longitude;
+    if (lat != null && lng != null) {
+      return latLng(Number(lat), Number(lng));
     }
   }
 
@@ -150,7 +161,8 @@ export const parseReportCoordinates = (value: unknown): { lat: number; lng: numb
       if (!/^-?\d{1,3}\.\d{4,10}$/.test(firstPart) || !/^-?\d{1,2}\.\d{4,10}$/.test(secondPart))
         continue;
 
-      const point = validPair(Number(firstPart), Number(secondPart));
+      // Written as stored: longitude (3 digits) then latitude (2 digits).
+      const point = latLng(Number(secondPart), Number(firstPart));
       if (!point) continue;
       const degreeDigits = secondPart.match(/^-?(\d+)/)?.[1].length ?? 0;
       compactCandidates.push({ point, score: degreeDigits });

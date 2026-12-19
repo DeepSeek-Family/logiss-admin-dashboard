@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { loadGoogleMapsScript } from "@/shared/components/ui/GoogleAddressInput";
-import { reverseGeocodeLngLat } from "@/utils/geofenceEngine";
+import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import { parseReportCoordinates } from "../utils/helpers";
 
 interface ReportLocationFieldProps {
@@ -33,7 +33,7 @@ export const ReportLocationField = ({ label, value }: ReportLocationFieldProps) 
       }
       const address = await reverseGeocodeLngLat(longitude, latitude);
       if (!cancelled) {
-        setLocationLabel(address || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+        setLocationLabel(address || labelledCoordinates(latitude, longitude));
       }
     })();
 

@@ -52,6 +52,9 @@ export const tripStopCount = (trip: { stopAddressRaw?: unknown; stops?: string[]
 export const tripRoutePoints = (trip: {
   pickupLocationRaw?: unknown;
   pickup?: string;
+  /** Street address as booked; preferred over coordinates. */
+  pickupAddressText?: string;
+  dropoffAddressText?: string;
   stopAddressRaw?: unknown;
   stops?: string[];
   dropOffLocationRaw?: unknown;
@@ -61,7 +64,7 @@ export const tripRoutePoints = (trip: {
     {
       kind: "pickup",
       raw: trip.pickupLocationRaw ?? trip.pickup,
-      displayFallback: trip.pickup,
+      displayFallback: trip.pickupAddressText || trip.pickup,
     },
   ];
 
@@ -77,7 +80,7 @@ export const tripRoutePoints = (trip: {
   points.push({
     kind: "dropoff",
     raw: trip.dropOffLocationRaw ?? trip.dropoff,
-    displayFallback: trip.dropoff,
+    displayFallback: trip.dropoffAddressText || trip.dropoff,
   });
 
   return points;

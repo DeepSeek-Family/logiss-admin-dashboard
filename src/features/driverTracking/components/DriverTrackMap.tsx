@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Loader2, MapPin, MapPinOff, Minus, Plus, RotateCcw } from "lucide-react";
 import { loadGoogleMapsScript } from "@/shared/components/ui";
 import { metersBetween } from "@/utils/googleDrivingRoute";
+import { reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import type { IDriverTrackPoint } from "@/redux/api/driverTrackingApi";
 import {
   formatLatLng,
@@ -18,7 +19,7 @@ const COLOR_END = "#E5484D";
 /** Segments shorter than this get no arrow (GPS repeat of the same spot). */
 const MIN_ARROW_SEGMENT_METERS = 1;
 
-const addressCache = new Map<string, string>();
+const addressCache = new Map<string, string | null>();
 
 const escapeHtml = (value: string) =>
   value.replace(
@@ -32,19 +33,22 @@ const infoContent = (
   point: IDriverTrackPoint,
   index: number,
   total: number,
-  address: string | null,
+  /** undefined = still looking it up; null = no street address. */
+  address: string | null | undefined,
 ) => {
   const label =
     index === 0 ? "Start" : index === total - 1 ? "End" : `Point ${index + 1} of ${total}`;
-  const addressLine = address
-    ? `<div style="font-size:12px;color:#2A3340;margin-top:4px;">${escapeHtml(address)}</div>`
-    : "";
+  // Street address (server reverse geocode); while it loads, or when there is
+  // none, the coordinates below are the location, labelled as GPS.
+  const addressLine = `<div style="font-size:12px;color:#2A3340;margin-top:4px;">${escapeHtml(
+    address === undefined ? "Looking up address…" : address || "No street address found",
+  )}</div>`;
   return `
     <div style="font-family:Inter,system-ui,sans-serif;padding:2px;max-width:240px;">
       <div style="font-size:12px;color:#5F6B7A;">${escapeHtml(label)}</div>
       <div style="font-weight:600;font-size:14px;color:#121826;margin-top:2px;">${escapeHtml(formatPointTime(point.t))} · ${escapeHtml(formatMph(point.speedMph))}</div>
       ${addressLine}
-      <div style="font-size:12px;color:#5F6B7A;margin-top:4px;">${escapeHtml(formatLatLng(point.lat, point.lng))}</div>
+      <div style="font-size:12px;color:#5F6B7A;margin-top:4px;">GPS ${escapeHtml(formatLatLng(point.lat, point.lng))}</div>
       <a href="${googleMapsPointUrl(point.lat, point.lng)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;font-size:12px;color:#2969CD;margin-top:6px;font-weight:600;">Open in Google Maps</a>
     </div>`;
 };
@@ -241,17 +245,20 @@ export const DriverTrackMap: React.FC<DriverTrackMapProps> = ({
 
     const key = pointKey(point);
     infoWindow.setContent(
-      infoContent(point, selectedIndex, points.length, addressCache.get(key) ?? null),
+      infoContent(
+        point,
+        selectedIndex,
+        points.length,
+        addressCache.has(key) ? (addressCache.get(key) ?? null) : undefined,
+      ),
     );
     infoWindow.open({ map, anchor: highlight });
     if (!map.getBounds()?.contains(position)) map.panTo(position);
 
-    if (!addressCache.has(key) && google.maps.Geocoder) {
-      new google.maps.Geocoder()
-        .geocode({ location: position })
-        .then((res: any) => {
-          const address = res?.results?.[0]?.formatted_address;
-          if (!address) return;
+    if (!addressCache.has(key)) {
+      // Server first (backend key), then Nominatim / browser Geocoder.
+      void reverseGeocodeLngLat(point.lng, point.lat)
+        .then((address) => {
           addressCache.set(key, address);
           if (gen !== selectionGenRef.current) return;
           infoWindow.setContent(infoContent(point, selectedIndex, points.length, address));
@@ -291,7 +298,7 @@ export const DriverTrackMap: React.FC<DriverTrackMapProps> = ({
           <MapPin size={24} className="text-urgent opacity-40 mb-2" />
           <p className="text-xs font-semibold text-ink">Google Maps Unavailable</p>
           <p className="text-xs text-ink-4 mt-0.5">
-            Check VITE_GOOGLE_MAPS — enable Maps JS &amp; Geocoding APIs
+            Check VITE_GOOGLE_MAPS — the browser key needs Maps JavaScript API for this site
           </p>
         </div>
       )}

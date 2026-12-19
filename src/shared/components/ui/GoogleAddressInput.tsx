@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, MapPin } from "lucide-react";
+import {
+  newPlacesSessionToken,
+  serverAutocomplete,
+  serverPlaceDetails,
+} from "@/utils/serverMaps";
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS || "";
 
@@ -20,7 +25,7 @@ export const loadGoogleMapsScript = (): Promise<void> => {
     (window as any).gm_authFailure = () => {
       (window as any).__logissMapsAuthFailed = true;
       console.error(
-        `[Maps] Google rejected the Maps API key for ${window.location.origin}. Allow this domain in the key's HTTP referrers and enable Maps JavaScript API + Places API (New) + Routes API (billing on).`,
+        `[Maps] Google rejected the Maps API key for ${window.location.origin}. Allow this domain in the key's HTTP referrers and enable Maps JavaScript API (billing on). Address search, addresses and routes go through the server key; Places API (New) / Routes / Geocoding on this key are only a fallback.`,
       );
       window.dispatchEvent(new Event(MAPS_AUTH_FAILURE_EVENT));
     };
@@ -94,6 +99,8 @@ interface PlacesLibrary {
     }) => Promise<{ suggestions: { placePrediction: PlacePrediction | null }[] }>;
   };
   AutocompleteSessionToken: new () => unknown;
+  /** Place by id (used when the server picked the suggestion but its details call failed). */
+  Place?: new (opts: { id: string }) => ReturnType<PlacePrediction["toPlace"]>;
 }
 
 interface PlacePrediction {
@@ -135,8 +142,30 @@ interface Suggestion {
   id: string;
   main: string;
   secondary: string;
-  prediction: PlacePrediction;
+  /** Browser (Places library) suggestion; absent when it came from our server. */
+  prediction?: PlacePrediction;
 }
+
+/** Browser Places (New) details for a suggestion: address text + [lat, lng]. */
+const browserPlaceDetails = async (
+  s: Suggestion,
+): Promise<{ address: string | null; coords: [number, number] | null }> => {
+  let place: ReturnType<PlacePrediction["toPlace"]> | null = null;
+  if (s.prediction) {
+    place = s.prediction.toPlace();
+  } else {
+    const places = await loadPlacesLibrary();
+    if (places?.Place) place = new places.Place({ id: s.id });
+  }
+  if (!place) return { address: null, coords: null };
+  await place.fetchFields({ fields: ["formattedAddress", "displayName", "location"] });
+  const lat = Number(place.location?.lat());
+  const lng = Number(place.location?.lng());
+  return {
+    address: place.formattedAddress || place.displayName || null,
+    coords: Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null,
+  };
+};
 
 interface GoogleAddressInputProps {
   value: string;
@@ -159,6 +188,8 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
   const onChangeRef = useRef(onChange);
   const onSelectCoordsRef = useRef(onSelectCoords);
   const sessionTokenRef = useRef<unknown>(null);
+  /** Session token for the server (string); the browser one above is an object. */
+  const serverSessionRef = useRef<string | null>(null);
   const requestIdRef = useRef(0);
   const debounceRef = useRef<number | undefined>(undefined);
 
@@ -199,6 +230,22 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
     setLoading(true);
     setOpen(true);
     debounceRef.current = window.setTimeout(async () => {
+      // 1) Our server (backend key: works whatever APIs the browser key allows).
+      if (!serverSessionRef.current) serverSessionRef.current = newPlacesSessionToken();
+      const fromServer = await serverAutocomplete(query, serverSessionRef.current);
+      if (requestId !== requestIdRef.current) return;
+      if (fromServer) {
+        const next: Suggestion[] = fromServer.map((p) => ({
+          id: p.placeId,
+          main: p.main || p.text || "",
+          secondary: p.secondary || "",
+        }));
+        setSuggestions(next);
+        setHighlight(next.length ? 0 : -1);
+        setLoading(false);
+        return;
+      }
+      // 2) Fallback: Places (New) in the browser with the browser key.
       const places = await loadPlacesLibrary();
       if (requestId !== requestIdRef.current) return;
       if (!places) {
@@ -247,16 +294,26 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
       setSuggestions([]);
       setLoading(false);
       const fallback = [s.main, s.secondary].filter(Boolean).join(", ");
+      const serverSession = serverSessionRef.current;
       try {
-        const place = s.prediction.toPlace();
-        await place.fetchFields({ fields: ["formattedAddress", "displayName", "location"] });
-        const address = place.formattedAddress || place.displayName || fallback;
+        let address: string | null = null;
+        let coords: [number, number] | null = null;
+        if (!s.prediction && serverSession) {
+          const details = await serverPlaceDetails(s.id, serverSession);
+          if (details) {
+            address = details.formattedAddress || details.displayName || null;
+            if (Number.isFinite(details.lat) && Number.isFinite(details.lng)) {
+              coords = [Number(details.lat), Number(details.lng)];
+            }
+          }
+        }
+        if (!address && !coords) {
+          ({ address, coords } = await browserPlaceDetails(s));
+        }
         // Text first: parents clear the old coordinates when the text changes.
-        onChangeRef.current(address);
-        const lat = Number(place.location?.lat());
-        const lng = Number(place.location?.lng());
-        if (onSelectCoordsRef.current && Number.isFinite(lat) && Number.isFinite(lng)) {
-          onSelectCoordsRef.current([lat, lng]);
+        onChangeRef.current(address || fallback);
+        if (onSelectCoordsRef.current && coords) {
+          onSelectCoordsRef.current(coords);
         }
       } catch (err) {
         console.warn("Google Places (New) place details failed", err);
@@ -264,6 +321,7 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
       } finally {
         // One session = typing + one details call (Google bills it as one).
         sessionTokenRef.current = null;
+        serverSessionRef.current = null;
       }
     },
     [close],

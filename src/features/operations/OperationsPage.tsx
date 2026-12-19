@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Truck, Users, BarChart3, AlertTriangle, Loader2, Car } from "lucide-react";
-import { StatCard } from "@/shared/components/ui";
+import { Truck, Users, BarChart3, AlertTriangle, Loader2, Car, Navigation } from "lucide-react";
+import { Card, StatCard } from "@/shared/components/ui";
 import { useTrips } from "@/hooks/useTrips";
 import {
   useGetAllReportsQuery,
@@ -13,6 +13,7 @@ import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { ROUTES } from "@/constants/routes";
 
 import { ActiveTripsTable, PendingBookingsPanel, OpenReportsPanel } from "@/features/operations";
+import { TripMap } from "@/features/liveTrips";
 
 const canViewDashboardWidgets = (role?: string | null) =>
   !role || role === "admin" || role === "dispatcher";
@@ -21,6 +22,8 @@ const Operations = ({ role }: { role?: string | null }) => {
   const navigate = useNavigate();
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  /** Trip picked on the dispatch map (driver marker click): its route is drawn. */
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
 
   const { trips, loading: tripsLoading } = useTrips();
   const { data: reportsData, isLoading: reportsLoading } = useGetAllReportsQuery({
@@ -59,6 +62,14 @@ const Operations = ({ role }: { role?: string | null }) => {
 
   const loading = tripsLoading || reportsLoading || activeDriversLoading;
   const showInitialLoader = loading && !(trips?.length || activeDuties.length || reports?.length);
+
+  const selectedTrip = useMemo(
+    () =>
+      selectedTripId
+        ? (trips || []).find((t: any) => String(t?.id ?? t?._id) === String(selectedTripId)) ?? null
+        : null,
+    [trips, selectedTripId],
+  );
 
   const pendingTrips = (trips || []).filter((t: any) => t?.status === "pending_review");
   const openReports = (reports || []).filter((r) => {
@@ -146,6 +157,36 @@ const Operations = ({ role }: { role?: string | null }) => {
           accent="warning"
         />
       </div>
+
+      {/* Dispatch map (QA-15 TripMap, same as Live Trips): every working driver at
+          their last position; click a driver for their address and trip route. */}
+      {canViewDashboardWidgets(role) && (
+        <Card className="overflow-hidden p-0">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-line-2">
+            <div className="flex items-center gap-2">
+              <Navigation size={14} className="text-primary" />
+              <h3 className="text-sm font-semibold text-ink">Dispatch Map</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.live)}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Open Live Trips
+            </button>
+          </div>
+          <div className="p-3">
+            <TripMap
+              drivers={[]}
+              trips={trips}
+              selectedDriver={null}
+              selectedTrip={selectedTrip}
+              setSelectedTripId={setSelectedTripId}
+              className="h-[380px]"
+            />
+          </div>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
