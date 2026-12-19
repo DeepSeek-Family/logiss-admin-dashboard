@@ -763,6 +763,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           freeCancelHours={cancelPolicy?.freeCancelHours}
           lateCancelCharge={cancelPolicy?.lateCancelCharge}
           noShowCharge={cancelPolicy?.noShowCharge}
+          bookingId={cancelId ? String(cancelId) : undefined}
           onConfirm={async (reason) => {
             if (cancelId && cancelTrip) {
               // Still waiting for approval = declined; otherwise cancelled

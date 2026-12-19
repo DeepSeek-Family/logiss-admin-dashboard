@@ -33,7 +33,7 @@ import { Card, Avatar, Badge, Button, TripStatusBadge } from "@/shared/component
 import { useTrips } from "@/hooks/useTrips";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
 import { useDrivers } from "@/hooks/useDrivers";
-import { tripTypeLabel, formatTime } from "@/utils/helpers";
+import { tripTypeLabel, formatTime, formatTripId } from "@/utils/helpers";
 import {
   EmergencyProtocolModal,
   LiveTripRiderProfile,
@@ -149,7 +149,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                 >
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-ink-4">#{trip.id}</span>
+                      <span className="text-xs text-ink-4">{formatTripId(trip.id)}</span>
                       {trip.isUrgent && (
                         <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">
                           Urgent
@@ -217,7 +217,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
               {/* Header */}
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-ink-4">#{selectedTrip.id}</span>
+                  <span className="text-xs text-ink-4">{formatTripId(selectedTrip.id)}</span>
                   <TripStatusBadge status={selectedTrip.status} />
                   <span className="text-xs text-ink-4">
                     Pickup{" "}

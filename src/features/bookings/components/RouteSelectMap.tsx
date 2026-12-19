@@ -15,6 +15,8 @@ export type RouteSelection = {
   status: "idle" | "loading" | "ready" | "unavailable";
   outbound: number | null;
   return: number | null;
+  /** QA 2026-12-19: drive minutes of the picked outbound route, as its card shows them. */
+  outboundMinutes?: number | null;
 };
 
 interface RouteSelectMapProps {
@@ -30,9 +32,13 @@ const OTHER_COLOR = "#9AA4B2";
 
 const formatMiles = (meters: number) => `${metersToMiles(meters).toFixed(2)} mi`;
 
+/** Whole minutes as the route card shows them (also sent for the pickup suggestion). */
+export const routeMinutes = (seconds: number | null | undefined) =>
+  seconds == null || !Number.isFinite(seconds) ? null : Math.max(1, Math.round(seconds / 60));
+
 const formatDuration = (seconds: number | null) => {
   if (seconds == null) return "";
-  const minutes = Math.max(1, Math.round(seconds / 60));
+  const minutes = routeMinutes(seconds) ?? 1;
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -166,6 +172,7 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
       status: missing ? "unavailable" : "ready",
       outbound,
       return: ret,
+      outboundMinutes: routeMinutes(routes.outbound[picked.outbound]?.durationSeconds),
     });
   }, [routes, picked, roundTrip, loading, hasPoints, scriptReady]);
 

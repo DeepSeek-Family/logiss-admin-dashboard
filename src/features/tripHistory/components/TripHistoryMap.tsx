@@ -13,7 +13,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Card, Avatar, TripStatusBadge, loadGoogleMapsScript } from "@/shared/components/ui";
-import { formatTime, formatShortDate, money } from "@/utils/helpers";
+import { formatTime, formatShortDate, money, formatTripId } from "@/utils/helpers";
 import {
   parseLatLng,
   extractBookingStopsCoords,
@@ -24,6 +24,34 @@ import {
   getDrivingRouteDetails,
   type DrivingRouteDetails,
 } from "@/utils/googleDrivingRoute";
+import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
+import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
+
+type LatLng = { lat: number; lng: number };
+
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] || ch,
+  );
+
+/**
+ * Street address of a trip place: the text saved with the booking, else a
+ * reverse geocode of its point (server first), else the coordinates, labelled.
+ */
+const resolvePlaceText = async (stored: string | undefined, point: LatLng | null) => {
+  if (stored) return stored;
+  if (!point) return "N/A";
+  const address = await reverseGeocodeLngLat(point.lng, point.lat);
+  return address || labelledCoordinates(point.lat, point.lng);
+};
+
+/** Pickup / stop / drop-off points of a trip ([lng, lat] stored, read as such). */
+const tripPoints = (t: any) => ({
+  pickup: parseLatLng(t.pickupLocationRaw || t.pickupLocation || t.pickup),
+  dropoff: parseLatLng(t.dropOffLocationRaw || t.dropOffLocation || t.dropoff),
+  stops: extractBookingStopsCoords(t),
+});
 
 const formatRouteDuration = (seconds: number | null): string => {
   if (seconds == null) return "—";
@@ -34,8 +62,14 @@ const formatRouteDuration = (seconds: number | null): string => {
   return remainder ? `${hours} hr ${remainder} min` : `${hours} hr`;
 };
 
-const getTrafficCondition = (route: DrivingRouteDetails | null) => {
-  if (!route?.trafficAware || !route.staticDurationSeconds || !route.durationSeconds) {
+const getTrafficCondition = (route: DrivingRouteDetails | null, loading = false) => {
+  if (!route) {
+    return {
+      label: loading ? "Checking traffic…" : "No route selected",
+      className: "bg-bg text-ink-4 border-line-2",
+    };
+  }
+  if (!route.trafficAware || !route.staticDurationSeconds || !route.durationSeconds) {
     return { label: "Live traffic unavailable", className: "bg-bg text-ink-4 border-line-2" };
   }
   const ratio = route.durationSeconds / route.staticDurationSeconds;
@@ -76,6 +110,8 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
   const polylinesRef = useRef<any[]>([]);
   const routeDrawGenRef = useRef(0);
   const infoWindowRef = useRef<any>(null);
+  /** Bumped on every info window open, so a late address lookup can't overwrite a newer one. */
+  const infoGenRef = useRef(0);
 
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -173,10 +209,26 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
     setRouteDetails(null);
     setRouteDetailsLoading(Boolean(selectedId));
 
+    /** Info window for one place: stored address at once, else looked up. */
+    const openPlaceInfo = (marker: any, label: string, stored: string | undefined, point: LatLng) => {
+      const info = infoWindowRef.current;
+      if (!info) return;
+      const gen = ++infoGenRef.current;
+      const render = (text: string) => `
+        <div style="font-family: sans-serif; padding: 4px; max-width: 240px;">
+          <div style="font-weight: 600; font-size: 13px; color: #111;">${escapeHtml(label)}</div>
+          <div style="font-size: 12px; color: #333; margin-top: 4px;">${escapeHtml(text)}</div>
+        </div>`;
+      info.setContent(render(stored || "Looking up address…"));
+      info.open(map, marker);
+      if (stored) return;
+      void resolvePlaceText(undefined, point).then((text) => {
+        if (gen === infoGenRef.current) info.setContent(render(text));
+      });
+    };
+
     historyTrips.forEach((t: any) => {
-      const pCoord = parseLatLng(t.pickupLocationRaw || t.pickupLocation || t.pickup);
-      const dCoord = parseLatLng(t.dropOffLocationRaw || t.dropOffLocation || t.dropoff);
-      const stopsCoords = extractBookingStopsCoords(t);
+      const { pickup: pCoord, dropoff: dCoord, stops: stopsCoords } = tripPoints(t);
 
       const isSel = t.id === selectedId;
 
@@ -190,7 +242,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           const pMarker = new google.maps.Marker({
             position: pCoord,
             map,
-            title: `Pickup: ${t.pickup || "Pickup Location"}`,
+            title: `Pickup: ${t.pickupAddressText || "Pickup Location"}`,
             icon: {
               path: google.maps.SymbolPath.CIRCLE,
               scale: 9,
@@ -200,6 +252,9 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
               strokeWeight: 2.5,
             },
           });
+          pMarker.addListener("click", () =>
+            openPlaceInfo(pMarker, "Pickup", t.pickupAddressText, pCoord),
+          );
           markersRef.current.push(pMarker);
         }
 
@@ -211,7 +266,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           const sMarker = new google.maps.Marker({
             position: sCoord,
             map,
-            title: `Stop ${idx + 1}: ${t.stops?.[idx] || "Drop Stop"}`,
+            title: `Stop ${idx + 1}: ${(idx === 0 && t.stopAddressText) || "Stop"}`,
             icon: {
               path: google.maps.SymbolPath.CIRCLE,
               scale: 8,
@@ -221,6 +276,14 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
               strokeWeight: 2.5,
             },
           });
+          sMarker.addListener("click", () =>
+            openPlaceInfo(
+              sMarker,
+              `Stop ${idx + 1}`,
+              idx === 0 ? t.stopAddressText : undefined,
+              sCoord,
+            ),
+          );
           markersRef.current.push(sMarker);
         });
 
@@ -232,7 +295,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           const dMarker = new google.maps.Marker({
             position: dCoord,
             map,
-            title: `Drop-off: ${t.dropoff || "Drop-off Location"}`,
+            title: `Drop-off: ${t.dropoffAddressText || "Drop-off Location"}`,
             icon: {
               path: google.maps.SymbolPath.CIRCLE,
               scale: 9,
@@ -242,6 +305,9 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
               strokeWeight: 2.5,
             },
           });
+          dMarker.addListener("click", () =>
+            openPlaceInfo(dMarker, "Drop-off", t.dropoffAddressText, dCoord),
+          );
           markersRef.current.push(dMarker);
         }
 
@@ -294,21 +360,36 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
 
           marker.addListener("click", () => {
             onSelect(t.id);
-            if (infoWindowRef.current) {
-              const stopsText = stopsCoords.length
-                ? `<div style="font-size:12px; margin-top:2px;"><b>Stops:</b> ${stopsCoords.length} stop(s)</div>`
-                : "";
-              infoWindowRef.current.setContent(`
-                <div style="font-family: sans-serif; padding: 4px; max-width: 220px;">
-                  <div style="font-weight: 600; font-size: 13px; color: #111;">${t.rider?.name || "Rider"}</div>
-                  <div style="font-size: 12px; color: #666; margin-top: 2px;">#${t.id} · ${formatTime(t.scheduledTime)}</div>
-                  <div style="font-size: 12px; margin-top: 6px;"><b>Pickup:</b> ${t.pickup || "N/A"}</div>
+            const info = infoWindowRef.current;
+            if (!info) return;
+            const gen = ++infoGenRef.current;
+            const stopsText = stopsCoords.length
+              ? `<div style="font-size:12px; margin-top:2px;"><b>Stops:</b> ${stopsCoords.length} stop(s)</div>`
+              : "";
+            const render = (pickupText: string, dropoffText: string) => `
+                <div style="font-family: sans-serif; padding: 4px; max-width: 240px;">
+                  <div style="font-weight: 600; font-size: 13px; color: #111;">${escapeHtml(t.rider?.name || "Rider")}</div>
+                  <div style="font-size: 12px; color: #666; margin-top: 2px;">#${escapeHtml(String(t.id))} · ${escapeHtml(formatTime(t.scheduledTime))}</div>
+                  <div style="font-size: 12px; margin-top: 6px;"><b>Pickup:</b> ${escapeHtml(pickupText)}</div>
                   ${stopsText}
-                  <div style="font-size: 12px; margin-top: 2px;"><b>Drop-off:</b> ${t.dropoff || "N/A"}</div>
+                  <div style="font-size: 12px; margin-top: 2px;"><b>Drop-off:</b> ${escapeHtml(dropoffText)}</div>
                 </div>
-              `);
-              infoWindowRef.current.open(map, marker);
-            }
+              `;
+            const loading = "Looking up address…";
+            info.setContent(
+              render(
+                t.pickupAddressText || (pCoord ? loading : "N/A"),
+                t.dropoffAddressText || (dCoord ? loading : "N/A"),
+              ),
+            );
+            info.open(map, marker);
+            if (t.pickupAddressText && t.dropoffAddressText) return;
+            void Promise.all([
+              resolvePlaceText(t.pickupAddressText, pCoord),
+              resolvePlaceText(t.dropoffAddressText, dCoord),
+            ]).then(([pickupText, dropoffText]) => {
+              if (gen === infoGenRef.current) info.setContent(render(pickupText, dropoffText));
+            });
           });
 
           markersRef.current.push(marker);
@@ -343,25 +424,26 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
     if (!mapInstanceRef.current || !(window as any).google?.maps) return;
     const google = (window as any).google;
     const bounds = new google.maps.LatLngBounds();
-    let count = 0;
-    historyTrips.forEach((t: any) => {
-      const p = parseLatLng(t.pickupLocationRaw || t.pickupLocation || t.pickup);
-      const d = parseLatLng(t.dropOffLocationRaw || t.dropOffLocation || t.dropoff);
-      if (p) {
-        bounds.extend(p);
-        count++;
-      }
-      if (d) {
-        bounds.extend(d);
-        count++;
-      }
+    const plotted: LatLng[] = [];
+    // Same points the map shows: the selected trip's places, or every trip's main point.
+    const selectedTrip = selectedId ? historyTrips.find((t: any) => t.id === selectedId) : null;
+    (selectedTrip ? [selectedTrip] : historyTrips).forEach((t: any) => {
+      const { pickup, dropoff, stops } = tripPoints(t);
+      const points = selectedTrip ? [pickup, ...stops, dropoff] : [pickup || dropoff];
+      points.forEach((p) => {
+        if (p) plotted.push(p);
+      });
     });
-    if (count > 0) {
+    plotted.forEach((p) => bounds.extend(p));
+    if (plotted.length === 1) {
+      mapInstanceRef.current.setCenter(plotted[0]);
+      mapInstanceRef.current.setZoom(14);
+    } else if (plotted.length > 1) {
       mapInstanceRef.current.fitBounds(bounds, { top: 40, bottom: 40, left: 40, right: 40 });
     }
   };
 
-  const trafficCondition = getTrafficCondition(routeDetails);
+  const trafficCondition = getTrafficCondition(routeDetails, routeDetailsLoading);
   const trafficDelaySeconds =
     routeDetails?.trafficAware &&
     routeDetails.durationSeconds != null &&
@@ -409,7 +491,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
               <MapPin size={24} className="text-urgent opacity-40 mb-2" />
               <p className="text-xs font-semibold text-ink">Google Maps Unavailable</p>
               <p className="text-xs text-ink-4 mt-0.5">
-                Check VITE_GOOGLE_MAPS — enable Maps JS, Places, Geocoding &amp; Routes APIs
+                Check VITE_GOOGLE_MAPS — the browser key needs Maps JavaScript API for this site
               </p>
             </div>
           )}
@@ -452,7 +534,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                     {selected?.rider?.name || "Unknown"}
                   </p>
                   <p className="text-xs text-ink-4">
-                    #{selected.id} · {formatShortDate(selected.scheduledTime)} ·{" "}
+                    {formatTripId(selected.id)} · {formatShortDate(selected.scheduledTime)} ·{" "}
                     {formatTime(selected.scheduledTime)}
                   </p>
                 </div>
@@ -491,9 +573,13 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                 <div className="w-3 h-3 rounded-full border-2 border-primary bg-white shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-xs text-ink-4">Pickup</p>
-                  <p className="text-xs font-medium text-ink leading-snug">
-                    {selected.pickup || "—"}
-                  </p>
+                  <RouteLocationLabel
+                    key={`p-${selected.id}`}
+                    wrap
+                    locationRaw={selected.pickupLocationRaw}
+                    displayFallback={selected.pickupAddressText || selected.pickup}
+                    className="text-xs font-medium text-ink leading-snug"
+                  />
                 </div>
               </div>
               {selected.stop && (
@@ -511,7 +597,13 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                     <div className="w-3 h-3 rounded-full border-2 border-warning bg-white shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <p className="text-xs text-ink-4">Stop {i + 1}</p>
-                      <p className="text-xs font-medium text-ink leading-snug">{s}</p>
+                      <RouteLocationLabel
+                        key={`s-${selected.id}-${i}`}
+                        wrap
+                        locationRaw={s}
+                        displayFallback={(i === 0 && selected.stopAddressText) || s}
+                        className="text-xs font-medium text-ink leading-snug"
+                      />
                     </div>
                   </div>
                 ))}
@@ -519,9 +611,13 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                 <MapPin size={13} className="text-urgent shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-xs text-ink-4">Drop-off</p>
-                  <p className="text-xs font-medium text-ink leading-snug">
-                    {selected.dropoff || "—"}
-                  </p>
+                  <RouteLocationLabel
+                    key={`d-${selected.id}`}
+                    wrap
+                    locationRaw={selected.dropOffLocationRaw}
+                    displayFallback={selected.dropoffAddressText || selected.dropoff}
+                    className="text-xs font-medium text-ink leading-snug"
+                  />
                 </div>
               </div>
             </div>

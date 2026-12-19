@@ -43,6 +43,7 @@ import toast from "react-hot-toast";
 import { getDefaultRoute } from "@/routes/appRoutes";
 import { useGetCurrentUserProfileQuery } from "@/redux/api/userApi";
 import { resolveMediaUrl } from "@/utils/imageUrl";
+import { formatTripId } from "@/utils/helpers";
 import {
   getUserDisplayId,
   getUserFullName,
@@ -295,7 +296,7 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
       return {
         type: 'trip',
         label: riderName,
-        sub: `#${String(tripId).slice(-6)} · ${status.replace(/_/g, ' ')}`,
+        sub: `${formatTripId(tripId)} · ${status.replace(/_/g, ' ')}`,
         dest: ['pending_review', 'confirmed', 'pending'].includes(status) ? ROUTES.bookings :
           ['in_trip', 'en_route', 'arrived', 'assigned', 'in-progress'].includes(status) ? ROUTES.live : ROUTES.trips,
       };

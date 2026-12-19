@@ -25,6 +25,9 @@ export interface INotificationItem {
   urgency?: "passive" | "normal" | "urgent";
   ackRequired?: boolean;
   acknowledgedAt?: string | null;
+  /** QA 2026-12-19: closed by the system (e.g. the trip was cancelled). */
+  resolvedAt?: string | null;
+  resolvedReason?: string;
   [key: string]: any;
 }
 

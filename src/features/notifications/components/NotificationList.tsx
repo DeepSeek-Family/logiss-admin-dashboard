@@ -181,7 +181,7 @@ export const NotificationList = ({
             </p>
           )}
 
-          {(notif.action || (notif.needsAck && onAcknowledge) || notif.acknowledgedAt) && (
+          {(notif.action || (notif.needsAck && onAcknowledge) || notif.acknowledgedAt || notif.resolvedAt) && (
             <div className="flex items-center gap-3 mt-2">
               {notif.needsAck && onAcknowledge && (
                 <button
@@ -200,6 +200,12 @@ export const NotificationList = ({
               )}
               {notif.acknowledgedAt && (
                 <span className="text-xs text-ink-4">Acknowledged {timeAgo(notif.acknowledgedAt)}</span>
+              )}
+              {!notif.acknowledgedAt && notif.resolvedAt && (
+                <span className="text-xs text-ink-4">
+                  Resolved{notif.resolvedReason ? ` (${notif.resolvedReason.toLowerCase()})` : ""}{" "}
+                  {timeAgo(notif.resolvedAt)}
+                </span>
               )}
               {notif.action && (
                 <span className={`text-xs font-semibold flex items-center gap-1 ${notif.color}`}>

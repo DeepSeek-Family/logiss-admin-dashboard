@@ -1,4 +1,5 @@
 import React from "react";
+import { formatTripId } from "@/utils/helpers";
 import { X, Repeat, MapPin, Search, ChevronRight } from "lucide-react";
 import { Avatar, Badge } from "@/shared/components/ui";
 
@@ -44,7 +45,7 @@ export const QuickDispatchModal: React.FC<QuickDispatchModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-semibold text-ink">Quick Dispatch</h3>
-              <p className="text-xs text-ink-4">#{dispatchModalTrip.tripId}</p>
+              <p className="text-xs text-ink-4">{formatTripId(dispatchModalTrip.tripId)}</p>
             </div>
           </div>
           <button

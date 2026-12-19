@@ -12,6 +12,9 @@ export interface IBookingUser {
   lastName: string;
   profile?: string;
   id?: string;
+  /** Staff lists only (QA 2026-12-19): phone and date of birth. */
+  contact?: string;
+  dateOfBirth?: string;
 }
 
 export interface IMobilityRequirement {
@@ -523,6 +526,12 @@ export const bookingApi = baseApi.injectEndpoints({
         body,
       }),
     }),
+    /** QA 2026-12-19: what a cancel / no-show of this trip would charge now. */
+    getCancelPreview: builder.query<ICancelPreview, string>({
+      query: (id) => ({ url: `/booking/${id}/cancel-preview`, method: "GET" }),
+      transformResponse: (r: { data: ICancelPreview }) => r.data,
+      keepUnusedDataFor: 0,
+    }),
     /** Suggested pickup = appointment − driving time (traffic) − arrival buffer. */
     suggestPickup: builder.mutation<
       { success: boolean; message?: string; data: IPickupSuggestion },
@@ -627,6 +636,21 @@ export const bookingApi = baseApi.injectEndpoints({
   overrideExisting: false,
 });
 
+export interface ICancelFee {
+  passengerCoPay: number;
+  organizationContribution: number;
+  totalPrice: number;
+  freeCancel: boolean;
+  hoursBeforePickup: number | null;
+  freeWindowHours: number | null;
+}
+
+/** GET /booking/:id/cancel-preview */
+export interface ICancelPreview {
+  cancel: ICancelFee;
+  noShow: ICancelFee;
+}
+
 export interface IPickupSuggestionBody {
   pickupLocation: [number, number];
   dropOffLocation: [number, number];
@@ -635,6 +659,8 @@ export interface IPickupSuggestionBody {
   userId?: string;
   serviceDate: string;
   appointmentTime: string;
+  /** QA 2026-12-19: minutes of the route picked on the map; the suggestion uses them. */
+  routeDurationMinutes?: number;
 }
 
 export interface IPickupSuggestion {
@@ -654,6 +680,8 @@ export interface IPickupSuggestion {
   meetsMinimumNotice: boolean;
   /** True when the suggested pickup time is already over (business time). */
   pickupInPast?: boolean;
+  /** QA 2026-12-19: "selected_route" = the picked route's minutes; "estimate" = traffic estimate. */
+  durationSource?: "selected_route" | "estimate";
 }
 
 export interface IBookingRulesCheckBody {
@@ -699,6 +727,7 @@ export const {
   useCalculateBookingPriceMutation,
   useCheckBookingRulesMutation,
   useSuggestPickupMutation,
+  useGetCancelPreviewQuery,
   useManualCreateBookingMutation,
   useUpdateBookingMutation,
   useGetAllAssignedBookingsQuery,

@@ -1,4 +1,5 @@
 import React from "react";
+import { formatTripId } from "@/utils/helpers";
 import { X, Clock, ChevronLeft } from "lucide-react";
 import { Card, Avatar, Badge } from "@/shared/components/ui";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
@@ -36,7 +37,7 @@ export const TripFocusMode: React.FC<TripFocusModeProps> = ({
             </div>
             <p className="text-sm font-medium text-ink-3">
               Monitoring active assignment{" "}
-              <span className="font-medium text-primary ">#{selectedTrip.id}</span> ·{" "}
+              <span className="font-medium text-primary ">{formatTripId(selectedTrip.id)}</span> ·{" "}
               {selectedTrip.program || "General Program"}
             </p>
           </div>

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { AlertTriangle, Clock, X } from "lucide-react";
 import { Card, Button } from "@/shared/components/ui";
+import { useGetCancelPreviewQuery } from "@/redux/api/bookingApi";
+import { money } from "@/utils/helpers";
 
 interface CancelTripModalProps {
   onClose: () => void;
@@ -10,6 +12,8 @@ interface CancelTripModalProps {
   freeCancelHours?: number;
   lateCancelCharge?: number;
   noShowCharge?: number;
+  /** Single cancel: the trip, so the dialog can show its actual fee. */
+  bookingId?: string;
 }
 
 export const CancelTripModal = ({
@@ -19,8 +23,14 @@ export const CancelTripModal = ({
   freeCancelHours = 2,
   lateCancelCharge = 0,
   noShowCharge = 0,
+  bookingId,
 }: CancelTripModalProps) => {
   const [reason, setReason] = useState("Rider Request");
+  // QA 2026-12-19: the server's own calculation (same as the cancel uses).
+  const { data: preview, isFetching: previewLoading } = useGetCancelPreviewQuery(bookingId ?? "", {
+    skip: !bookingId || count > 1,
+  });
+  const fee = preview ? (reason === "No Show" ? preview.noShow : preview.cancel) : null;
   const reasons = [
     {
       id: "Rider Request",
@@ -106,7 +116,15 @@ export const CancelTripModal = ({
           <div className="flex items-center gap-2 text-primary">
             <Clock size={16} />
             <span className="text-xs font-medium">
-              Free if cancelled {freeCancelHours}h+ before pickup
+              {previewLoading
+                ? "Checking the fee…"
+                : fee
+                  ? fee.totalPrice > 0
+                    ? `${reason === "No Show" ? "No-show" : "Cancellation"} fee: ${money(fee.totalPrice)} (passenger ${money(fee.passengerCoPay)} / payer ${money(fee.organizationContribution)})`
+                    : reason === "No Show"
+                      ? "No no-show fee for this trip"
+                      : `No fee: ${fee.hoursBeforePickup ?? "?"}h before pickup (free ${fee.freeWindowHours ?? freeCancelHours}h+ ahead)`
+                  : `Free if cancelled ${freeCancelHours}h+ before pickup`}
             </span>
           </div>
           <div className="flex gap-3">

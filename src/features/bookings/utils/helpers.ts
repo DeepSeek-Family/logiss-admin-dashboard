@@ -240,6 +240,19 @@ const personName = (
 import { extractGpsFromAddress } from "@/utils/geofenceEngine";
 import { normalizeAddressText } from "@/utils/addressText";
 
+/** Whole years from a date of birth (UTC date parts), or null. */
+const ageFromDob = (iso?: string | null): number | null => {
+  if (!iso) return null;
+  const dob = new Date(iso);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getUTCFullYear() - dob.getUTCFullYear();
+  const m = today.getUTCMonth() - dob.getUTCMonth();
+  if (m < 0 || (m === 0 && today.getUTCDate() < dob.getUTCDate())) age--;
+  return age >= 0 ? age : null;
+};
+import { parseRouteCoordinate } from "@/utils/googleMaps";
+
 const personInitials = (person?: Pick<IBookingUser, "firstName" | "lastName"> | null): string => {
   if (!person) return "";
   return `${person.firstName?.[0] || ""}${person.lastName?.[0] || ""}`.toUpperCase();
@@ -283,8 +296,21 @@ export const to2NumArrayLoc = (val: any): [number, number] | undefined => {
   return extractGpsFromAddress(strVal);
 };
 
+/**
+ * A point for the map from a stored booking value or user text.
+ *
+ * Stored points (arrays and GeoJSON objects) are [longitude, latitude], the
+ * order the backend, the app and the booking form save. Before, an array was
+ * read as [latitude, longitude] unless its first value was beyond ±90, which
+ * never happens in Virginia (lng ≈ -77): a Richmond trip [-77.59, 37.39] became
+ * lat -77.59 (Antarctica), so Trip History centred there, routes were near zero
+ * and reverse geocoding returned plus codes.
+ *
+ * Text ("37.39, -77.59", what a person types) stays latitude first.
+ */
 export const parseLatLng = (val: any): { lat: number; lng: number } | null => {
   if (val == null || val === "") return null;
+  if (typeof val === "object") return parseRouteCoordinate(val);
   const loc = to2NumArrayLoc(val);
   if (!loc || !Number.isFinite(loc[0]) || !Number.isFinite(loc[1])) return null;
   let [n1, n2] = loc;
@@ -320,12 +346,19 @@ export const extractBookingStopsCoords = (b: any): { lat: number; lng: number }[
   return parsed ? [parsed] : [];
 };
 
+/**
+ * Text for a stored place. A stored point is [longitude, latitude]; as text it
+ * is written "latitude, longitude" (how people read and type coordinates, and
+ * how parseLatLng / to2NumArrayLoc read text back). Before, the pair was
+ * written as stored ("-77.59, 37.39"), so the popup showed "lng, lat" and an
+ * edited trip could save the point reversed.
+ */
 export const formatLocationString = (val: any): string => {
   if (val == null || val === "") return "N/A";
   if (Array.isArray(val)) {
     const clean = val.filter((x) => x != null && x !== "");
     if (clean.length === 2 && !isNaN(Number(clean[0])) && !isNaN(Number(clean[1]))) {
-      return `${clean[0]}, ${clean[1]}`;
+      return `${clean[1]}, ${clean[0]}`;
     }
     return clean.join(", ");
   }
@@ -423,7 +456,8 @@ export const parseStopsArray = (stopAddressVal: any): string[] => {
   if (Array.isArray(stopAddressVal)) {
     const clean = stopAddressVal.filter((x) => x != null && x !== "");
     if (clean.length === 2 && !isNaN(Number(clean[0])) && !isNaN(Number(clean[1]))) {
-      return [`${clean[0]}, ${clean[1]}`];
+      // Stored [lng, lat] -> "lat, lng" text (see formatLocationString).
+      return [`${clean[1]}, ${clean[0]}`];
     }
     return clean.map((s) => (Array.isArray(s) ? formatLocationString(s) : String(s)));
   }
@@ -496,13 +530,17 @@ export const mapApiBooking = (b: IBooking) => {
       name: riderName,
       initials: personInitials(userObj) || "R",
       profile: userObj?.profile,
-      phone: (userObj as any)?.phone,
+      // QA 2026-12-19: the user record keeps the phone in `contact`.
+      phone: (userObj as any)?.phone || (userObj as any)?.contact || undefined,
       email: (userObj as any)?.email,
+      dateOfBirth: (userObj as any)?.dateOfBirth,
+      age: ageFromDob((userObj as any)?.dateOfBirth) ?? undefined,
     },
     pickup: formatLocationString(b.pickupLocation),
     /** Street address as booked (shown instead of coordinates). */
     pickupAddressText: normalizeAddressText((b as any).pickupAddress) || undefined,
     dropoffAddressText: normalizeAddressText((b as any).dropOffAddress) || undefined,
+    stopAddressText: normalizeAddressText((b as any).stopAddressText) || undefined,
     pickupLocationRaw: b.pickupLocation,
     dropoff: formatLocationString(b.dropOffLocation),
     dropOffLocationRaw: b.dropOffLocation,
@@ -588,6 +626,15 @@ export const mapApiBooking = (b: IBooking) => {
     totalPrice,
     organizationContribution: fundingSourceCharge,
     passengerCoPay: passengerCopay,
+    // QA 2026-12-19: quote as booked, kept when a cancel / no-show changed the fare.
+    originalQuote:
+      (b as any).originalQuote && typeof (b as any).originalQuote === "object"
+        ? {
+            totalPrice: toMoney((b as any).originalQuote.totalPrice),
+            passengerCopay: toMoney((b as any).originalQuote.passengerCoPay),
+            fundingSourceCharge: toMoney((b as any).originalQuote.organizationContribution),
+          }
+        : undefined,
     pricingLegs,
     pricingZoneLabel,
     primaryPricingZone: primaryZone,

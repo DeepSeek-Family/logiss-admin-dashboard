@@ -17,7 +17,7 @@ import {
   List,
 } from "lucide-react";
 import { Card, Avatar, Badge, UsDateInput } from "@/shared/components/ui";
-import { formatTime, formatUsDate } from "@/utils/helpers";
+import { formatTime, formatUsDate, formatTripId } from "@/utils/helpers";
 import {
   assignFilterToUnassignQuery,
   type DriverAssignmentFilter,
@@ -452,7 +452,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-primary">
-                      #{String(trip.id).slice(-6)}
+                      {formatTripId(trip.id)}
                     </span>
                     <p className="text-sm font-semibold text-ink">{trip.rider?.name || "Rider"}</p>
                     <p className="text-xs text-ink-4">
@@ -719,7 +719,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                           {pullIn}
                           <button
                             onClick={() => onTripClick?.(trip.id)}
-                            title={`#${trip.id} · ${trip.rider?.name || ""}\nTime: ${displayTime}\nType: ${trip.type === "round_trip" || trip.type === "round-trip" ? "Round Trip" : "One Way"}\nPickup: ${trip.pickup || "—"}\nDrop-off: ${trip.dropoff || "—"}\nStatus: ${String(trip.status).replace(/_/g, " ")}${conflict ? " · ⚠ TIME CONFLICT" : ""}`}
+                            title={`${formatTripId(trip.id)} · ${trip.rider?.name || ""}\nTime: ${displayTime}\nType: ${trip.type === "round_trip" || trip.type === "round-trip" ? "Round Trip" : "One Way"}\nPickup: ${trip.pickup || "—"}\nDrop-off: ${trip.dropoff || "—"}\nStatus: ${String(trip.status).replace(/_/g, " ")}${conflict ? " · ⚠ TIME CONFLICT" : ""}`}
                             className={`absolute top-1 bottom-1 min-w-[130px] rounded-xl shadow-sm border bg-white transition-colors cursor-pointer flex flex-col overflow-visible group/trip z-20 hover:z-40 hover:-translate-y-0.5 text-left ${conflict ? "border-urgent ring-1 ring-urgent/30 hover:ring-urgent/50 hover:shadow-lg" : "border-line-2 hover:border-primary/50 hover:shadow-lg"}`}
                             style={{ left: `${startPct}%`, width: `${width}%` }}
                           >
@@ -729,7 +729,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                             <div className="flex-1 p-2 pl-3 flex flex-col justify-between overflow-hidden">
                               <div className="flex items-center justify-between gap-1 mb-0.5">
                                 <span className="text-xs font-bold text-primary truncate">
-                                  #{String(trip.id).slice(-6)}
+                                  {formatTripId(trip.id)}
                                 </span>
                                 {conflict ? (
                                   <AlertTriangle size={11} className="text-urgent shrink-0" />

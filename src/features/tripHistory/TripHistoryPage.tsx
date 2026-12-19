@@ -16,6 +16,7 @@ import {
 } from "@/redux/api/bookingApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { mapApiDriver } from "@/features/drivers/utils/helpers";
+import { formatTripId } from "@/utils/helpers";
 import {
   mapApiBooking,
   mapPatchToApiPayload,
@@ -335,8 +336,8 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       openConfirm({
         title: "Confirm Driver Assignment",
         message: patch.driverId
-          ? `Are you sure you want to assign driver "${driverName}" to Trip #${id}?`
-          : `Are you sure you want to unassign driver from Trip #${id}?`,
+          ? `Are you sure you want to assign driver "${driverName}" to Trip ${formatTripId(id)}?`
+          : `Are you sure you want to unassign driver from Trip ${formatTripId(id)}?`,
         confirmText: "Assign Driver",
         variant: "primary",
         onConfirm: executeUpdate,
@@ -355,7 +356,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       ) as string | undefined;
       openConfirm({
         title: "Confirm Status Change",
-        message: `Change the status of Trip #${id} to "${statusLabel(String(statusVal))}"?`,
+        message: `Change the status of Trip ${formatTripId(id)} to "${statusLabel(String(statusVal))}"?`,
         confirmText: "Update Status",
         variant: isUrgent ? "urgent" : "warning",
         reasonLabel: givenReason ? undefined : isNoShow ? "No-show reason" : "Reason for this change",

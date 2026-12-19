@@ -42,7 +42,7 @@ import {
   EntitySearchSelect,
 } from "@/shared/components/ui";
 import { driverToSelectItem } from "@/features/fleet/utils/entitySelectMappers";
-import { money, formatUsDate } from "@/utils/helpers";
+import { money, formatUsDate, formatTripId } from "@/utils/helpers";
 import toast from "react-hot-toast";
 import {
   useGetAllBookingsQuery,
@@ -1012,6 +1012,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     rulesCheckUserId,
     quoteServiceDate,
     form.appointmentTime,
+    routeSelection.status === "ready" ? routeSelection.outboundMinutes ?? null : null,
   ]);
   useEffect(() => {
     setPickupSuggestionError("");
@@ -1037,6 +1038,10 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (isMongoId(apiCountyId)) body.countyId = apiCountyId;
       if (stopRaw != null) body.stopAddress = toGeoJsonPosition(stopRaw);
       if (isMongoId(rulesCheckUserId)) body.userId = rulesCheckUserId;
+      // QA 2026-12-19: the same drive time as the picked route card.
+      if (routeSelection.status === "ready" && routeSelection.outboundMinutes) {
+        body.routeDurationMinutes = routeSelection.outboundMinutes;
+      }
       try {
         const res = await suggestPickup(body).unwrap();
         if (cancelled) return;
@@ -1542,15 +1547,20 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     }
 
     try {
+      const createdIds: string[] = [];
       for (const date of datesToSend) {
-        await manualCreateBooking(buildPayload(toYmd(date))).unwrap();
+        const res: any = await manualCreateBooking(buildPayload(toYmd(date))).unwrap();
+        const created = Array.isArray(res?.data) ? res.data[0] : res?.data;
+        if (created?._id) createdIds.push(String(created._id));
       }
+      // QA 2026-12-19: say which trip was made (canonical trip number).
+      const tripNos = createdIds.map((id) => formatTripId(id)).join(", ");
       toast.success(
         isRecurring
-          ? "Recurring booking created"
+          ? `Recurring booking created${tripNos ? ` (${tripNos})` : ""}`
           : datesToSend.length > 1
-            ? `${datesToSend.length} bookings created`
-            : "Booking created",
+            ? `${datesToSend.length} bookings created${tripNos ? `: ${tripNos}` : ""}`
+            : `Booking created${tripNos ? `: ${tripNos}` : ""}`,
         { id: toastId },
       );
       resetManualDispatchForm();
@@ -2280,7 +2290,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   >
                     Suggested {freshPickupSuggestion.pickupTime}
                     {freshPickupSuggestion.pickupInPast ? " (already passed)" : ""} ·{" "}
-                    {freshPickupSuggestion.driveMinutes} min drive +{" "}
+                    {freshPickupSuggestion.driveMinutes} min drive
+                    {freshPickupSuggestion.durationSource === "estimate" ? " (traffic estimate)" : ""} +{" "}
                     {freshPickupSuggestion.arrivalBufferMinutes} min buffer
                     {freshPickupSuggestion.minimumNoticeHours > 0 &&
                       freshPickupSuggestion.latestBookingLabel && (

@@ -68,14 +68,19 @@ export const mapApiNotification = (n: INotificationItem) => {
   // Older rows (before event/link were stored) only have the text.
   const title = n.description ? n.text || n.title || "" : n.title || "";
   const message = n.description || n.message || n.text || "";
-  const urgent = n.urgency === "urgent";
+  // QA 2026-12-19: a resolved alert (trip cancelled / finished) is history,
+  // no longer urgent or waiting for an acknowledgement.
+  const resolvedAt = n.resolvedAt ?? null;
+  const urgent = n.urgency === "urgent" && !resolvedAt;
   return {
     id: n._id,
     type: urgent ? ("critical" as const) : style.type,
     urgent,
     acknowledgedAt: n.acknowledgedAt ?? null,
+    resolvedAt,
+    resolvedReason: n.resolvedReason || "",
     /** QA-14: urgent / must-acknowledge notices show "Acknowledge" until done. */
-    needsAck: (urgent || Boolean(n.ackRequired)) && !n.acknowledgedAt,
+    needsAck: (urgent || Boolean(n.ackRequired)) && !n.acknowledgedAt && !resolvedAt,
     read: Boolean(n.read),
     icon: style.icon,
     color: style.color,

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { DriverWorkHistoryTab } from "./DriverWorkHistoryTab";
 import { Avatar, Badge, Button, Pagination } from "@/shared/components/ui";
-import { formatShortDate, formatTime, tripTypeLabel } from "@/utils/helpers";
+import { formatShortDate, formatTime, tripTypeLabel, formatTripId } from "@/utils/helpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
 import {
   TripRouteRow,
@@ -435,7 +435,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
                     <tr key={trip.id} className="align-middle hover:bg-bg/50 transition-colors">
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="inline-flex rounded-md bg-bg px-2 py-1 font-mono text-xs font-medium text-ink-3">
-                          #{String(trip.id || "").slice(-6)}
+                          {formatTripId(trip.id)}
                         </span>
                       </td>
                       <td className="px-5 py-4">
