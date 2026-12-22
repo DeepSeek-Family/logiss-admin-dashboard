@@ -46,6 +46,7 @@ import {
   tripTypeLabel,
   money,
   formatTripId,
+  ratingLabel,
 } from "../../../utils/helpers";
 import {
   isMongoId,
@@ -1135,7 +1136,7 @@ export const TripDetailsModal = ({
                       )}
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-ink-4">Driver Rating</span>
-                        <span className="text-xs text-ink">★ {driver.rating}</span>
+                        <span className="text-xs text-ink">{ratingLabel(driver.rating)}</span>
                       </div>
                     </div>
                     <div className="flex gap-2">

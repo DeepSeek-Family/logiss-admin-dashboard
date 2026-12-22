@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { AlertCircle, AlertTriangle, Check, Copy, Loader2, Mail, Phone } from "lucide-react";
 import { Card, Badge, Avatar, Pagination } from "@/shared/components/ui";
 import { SearchInput } from "@/shared/components/ui/SearchInput";
-import { formatShortDate, money, formatTripId } from "@/utils/helpers";
+import { formatShortDate, formatTime, money, formatTripId } from "@/utils/helpers";
 import type { MappedPayment } from "../utils/helpers";
 
 const STATUS_FILTERS = ["all", "paid", "pending"];
@@ -13,12 +13,8 @@ const STATUS_VARIANT: Record<string, string> = {
   refunded: "urgent",
 };
 
-const formatClock = (value: string) => {
-  const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-};
+/** Payment time in the business time zone (Eastern), not the browser's. */
+const formatClock = (value: string) => (Number.isNaN(Date.parse(value)) ? "" : formatTime(value));
 
 interface TransactionsTableProps {
   search: string;

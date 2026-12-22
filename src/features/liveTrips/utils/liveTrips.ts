@@ -2,6 +2,7 @@ import type { ILiveDriver } from "@/redux/api/driverTrackingApi";
 import type { TripActivity } from "@/redux/api/tripActivityApi";
 import { tripActivityMeta } from "@/features/adminDashboard/utils/tripActivityHelpers";
 import { formatTime } from "@/utils/helpers";
+import { businessNow, type BusinessNow } from "@/features/bookings/utils/businessTime";
 
 /**
  * Server statuses of a trip on Live Trips (same as GET /booking/live):
@@ -59,4 +60,32 @@ export const liveActivityRows = (activities: TripActivity[] | undefined): LiveAc
 export const orDash = (value: unknown): string => {
   const s = value == null ? "" : String(value).trim();
   return s ? s : NO_VALUE;
+};
+
+export type LiveTripDay = {
+  /** "12/09/2026" (service day, never shifted by the browser zone); "" when unknown. */
+  dateLabel: string;
+  /** Service day is not today (Eastern): show the date next to the time. */
+  showDate: boolean;
+  /** Service day is before today in the business time zone (Eastern). */
+  overdue: boolean;
+};
+
+/**
+ * QA round 6 #4: a trip from an earlier day still open on Live Trips shows
+ * its date and an "Overdue" mark. (Whether old open trips leave the page is
+ * an owner decision; they stay listed.)
+ */
+export const liveTripDay = (
+  serviceDate: string | null | undefined,
+  now: BusinessNow = businessNow(),
+): LiveTripDay => {
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(serviceDate ?? "").trim());
+  if (!ymd) return { dateLabel: "", showDate: false, overdue: false };
+  const day = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+  return {
+    dateLabel: `${ymd[2]}/${ymd[3]}/${ymd[1]}`,
+    showDate: day !== now.ymd,
+    overdue: day < now.ymd,
+  };
 };

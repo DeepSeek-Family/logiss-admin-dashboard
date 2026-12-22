@@ -1,5 +1,6 @@
 import React from "react";
-import { X, Phone, Mail, AlertTriangle, MessageSquare, Star } from "lucide-react";
+import { X, Phone, Mail, AlertTriangle, MessageSquare } from "lucide-react";
+import { ratingLabel } from "@/utils/helpers";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
 import { orDash } from "../utils/liveTrips";
 
@@ -47,9 +48,7 @@ export const LiveTripRiderProfile: React.FC<LiveTripRiderProfileProps> = ({ prof
             </div>
             <div className="p-4 bg-bg rounded-xl border border-line-2">
               <p className="text-xs text-ink-4 uppercase mb-1">Rating</p>
-              <p className="text-sm font-medium text-warning flex items-center gap-1">
-                <Star size={12} fill="currentColor" /> {orDash(profile.rating)}
-              </p>
+              <p className="text-sm font-medium text-warning">{ratingLabel(profile.rating)}</p>
             </div>
           </div>
 

@@ -98,8 +98,8 @@ export const QuickDispatchModal: React.FC<QuickDispatchModalProps> = ({
                   .split(" ")
                   .map((n: string) => n[0])
                   .join(""),
-                mobility: "Wheelchair",
-                rating: 4.8,
+                // No made-up mobility or rating: unknown here, so "-" in the drawer.
+                mobility: dispatchModalTrip.mobility,
               };
               setSelectedRiderProfile(riderObj);
             }}

@@ -70,6 +70,11 @@ export const TripMap: React.FC<TripMapProps> = ({
   const infoWindowRef = useRef<any>(null);
   const infoGenRef = useRef(0);
   const [mapError, setMapError] = useState<string | null>(null);
+  // QA round 6 #12: the map is created after the Maps script loads, so the
+  // driver and trip layers must redraw once it exists. Focus Mode mounts this
+  // with a trip already selected; the trip layer ran before the map was there
+  // and never ran again: no pickup/drop-off pins and no route.
+  const [mapReady, setMapReady] = useState(false);
   const { data } = useGetLiveDriversQuery(undefined, { pollingInterval: POLL_MS });
   const liveDrivers = data?.drivers ?? [];
 
@@ -101,6 +106,7 @@ export const TripMap: React.FC<TripMapProps> = ({
           fullscreenControl: false,
         });
         infoWindowRef.current = new google.maps.InfoWindow();
+        setMapReady(true);
       })
       .catch(
         () =>
@@ -172,7 +178,7 @@ export const TripMap: React.FC<TripMapProps> = ({
       fittedRef.current = true;
       map.fitBounds(bounds, legendFitPadding(40));
     }
-  }, [liveDrivers, setSelectedTripId]);
+  }, [liveDrivers, setSelectedTripId, mapReady]);
 
   // Selected trip: pickup, drop-off, driving route.
   const pickupKey = JSON.stringify(selectedTrip?.pickupLocationRaw ?? null);
@@ -230,7 +236,7 @@ export const TripMap: React.FC<TripMapProps> = ({
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTrip?.id, pickupKey, dropKey]);
+  }, [selectedTrip?.id, pickupKey, dropKey, mapReady]);
 
   const hasTripPins = Boolean(
     selectedTrip &&

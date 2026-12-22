@@ -9,6 +9,7 @@ import {
   type InviteStatus,
 } from "@/redux/api/inviteApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { formatUsDateTime } from "@/utils/helpers";
 
 const STATUS_LABEL: Record<InviteStatus, string> = {
   queued: "Sending",
@@ -39,16 +40,8 @@ const FILTERS: { value: InviteStatus | ""; label: string }[] = [
   { value: "revoked", label: "Revoked" },
 ];
 
-const when = (iso?: string) =>
-  iso
-    ? new Date(iso).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "—";
+/** Business time zone (Eastern), never the browser's. */
+const when = (iso?: string) => (iso ? formatUsDateTime(iso) || "—" : "—");
 
 /**
  * Phase 3 invitation audit: every set-password link sent (who sent it, to
