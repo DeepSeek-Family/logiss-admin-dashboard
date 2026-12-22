@@ -1034,7 +1034,7 @@ export const TripDetailsModal = ({
                           ))}
                         </select>
                       ) : (
-                        <Badge variant="primary">{trip?.mobility || "Ambulatory"}</Badge>
+                        <Badge variant="primary">{trip?.mobility || "Unknown"}</Badge>
                       )}
                     </div>
                     {Field({ label: "Passengers", k: "passengers", type: "number" })}

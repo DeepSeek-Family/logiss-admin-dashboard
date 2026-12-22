@@ -283,7 +283,7 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                 <div className="p-3">
                   <p className="type-label text-ink-4 mb-0.5">Mobility</p>
                   <Badge variant="warning" className="text-xs px-2 py-0.5 font-medium">
-                    {selectedBooking.mobility || "Ambulatory"}
+                    {selectedBooking.mobility || "Unknown"}
                   </Badge>
                 </div>
               </div>
