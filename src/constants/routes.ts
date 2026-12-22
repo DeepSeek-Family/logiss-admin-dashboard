@@ -17,6 +17,7 @@ export const ROUTES = {
   trips: "/trips",
   schedule: "/schedule",
   settings: "/settings",
+  notificationSettings: "/settings/notifications",
   profile: "/profile",
   fleet: "/fleet",
   fleetDetails: (id: string) => `/fleet/${id}`,
@@ -31,4 +32,7 @@ export const ROUTES = {
   driverTracking: "/driver-tracking",
   fundingSourceEdit: (id: string) =>
     `/funding-source-setup?id=${encodeURIComponent(id)}`,
+  /** Same page, read-only. */
+  fundingSourceView: (id: string) =>
+    `/funding-source-setup?id=${encodeURIComponent(id)}&view=1`,
 } as const;

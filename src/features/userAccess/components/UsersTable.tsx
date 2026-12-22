@@ -1,14 +1,17 @@
 import { useState } from "react";
-import { Mail, Building2, Pencil, Send, ShieldCheck } from "lucide-react";
+import { Mail, Building2, Pencil, Send, ShieldCheck, Database } from "lucide-react";
 import { Card, Badge, Avatar } from "@/shared/components/ui";
 import { ALL_PERMISSIONS } from "../permissions";
 import { AccessScopeModal } from "./AccessScopeModal";
+import { describeDataScope, useDataScopeNames } from "./DataScopePicker";
 
 interface UsersTableProps {
   users: any[];
   onRevokeAccess: (user: any) => void;
   onRestoreAccess: (user: any) => void;
   onResendInvite?: (user: any) => void;
+  /** Phase 3, Super Admin only: clear the user's MFA (lost phone). */
+  onResetMfa?: (user: any) => void;
 }
 
 const scopeTriggerClass =
@@ -19,12 +22,16 @@ export const UsersTable = ({
   onRevokeAccess,
   onRestoreAccess,
   onResendInvite,
+  onResetMfa,
 }: UsersTableProps) => {
-  const [scopeUser, setScopeUser] = useState<any | null>(null);
+  // Keep the id, not a copy: the modal then reads the current row after a save or refetch.
+  const [scopeUserId, setScopeUserId] = useState<string | null>(null);
   const [scopeEdit, setScopeEdit] = useState(false);
+  const scopeNames = useDataScopeNames();
+  const scopeUser = scopeUserId ? users.find((u) => u.id === scopeUserId) ?? null : null;
   const openScope = (user: any, edit = false) => {
     setScopeEdit(edit);
-    setScopeUser(user);
+    setScopeUserId(user.id);
   };
 
   return (
@@ -58,8 +65,8 @@ export const UsersTable = ({
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-4">
                         <Avatar initials={initials} size="sm" />
-                        <div>
-                          <p className="text-sm font-medium text-ink flex items-center gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-ink flex flex-wrap items-center gap-x-2 gap-y-1">
                             {[displayFirst, displayLast].filter(Boolean).join(" ") || user.name}
                             {user.appAccount ? (
                               <Badge variant="neutral" className="text-xs">
@@ -67,8 +74,8 @@ export const UsersTable = ({
                               </Badge>
                             ) : null}
                           </p>
-                          <p className="text-xs text-ink-4 flex items-center gap-1 mt-0.5">
-                            <Mail size={10} /> {user.email}
+                          <p className="text-xs text-ink-4 flex items-center gap-1 mt-0.5 break-all">
+                            <Mail size={10} className="shrink-0" /> {user.email}
                           </p>
                         </div>
                       </div>
@@ -128,6 +135,15 @@ export const UsersTable = ({
                           </Badge>
                         </button>
                       )}
+                      {user.role === "dispatcher" ? (
+                        <p
+                          className="mt-1 text-xs text-ink-4 flex items-center gap-1"
+                          title="Funding Sources whose data this user sees"
+                        >
+                          <Database size={11} className="shrink-0" />
+                          {describeDataScope(user.dataScope, scopeNames)}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-6 py-4">
                       <Badge
@@ -136,12 +152,18 @@ export const UsersTable = ({
                       >
                         {user.status}
                       </Badge>
+                      {user.mfaEnabled && (
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                          <ShieldCheck size={11} /> MFA on
+                        </p>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-xs text-ink-4">{user.addedOn}</span>
                     </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="px-6 py-4 text-right min-w-[13rem]">
+                      {/* Buttons wrap inside the cell instead of running past the table edge. */}
+                      <div className="flex flex-wrap items-center justify-end gap-2 [&>button]:whitespace-nowrap">
                       {user.role === "dispatcher" && (
                         <button
                           type="button"
@@ -159,6 +181,16 @@ export const UsersTable = ({
                           className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-bg text-ink-3 border-line hover:bg-ink hover:text-white"
                         >
                           <Send size={12} /> Resend Invite
+                        </button>
+                      )}
+                      {user.mfaEnabled && onResetMfa && (
+                        <button
+                          type="button"
+                          onClick={() => onResetMfa(user)}
+                          title="Lost phone: clear MFA so they set it up again"
+                          className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border shadow-2xs bg-bg text-ink-3 border-line hover:bg-ink hover:text-white"
+                        >
+                          <ShieldCheck size={12} /> Reset MFA
                         </button>
                       )}
                       {user.id !== "LOGISS-882" && (
@@ -193,7 +225,7 @@ export const UsersTable = ({
       {scopeUser ? <AccessScopeModal
           user={scopeUser}
           startInEdit={scopeEdit}
-          onClose={() => setScopeUser(null)}
+          onClose={() => setScopeUserId(null)}
         /> : null}
     </>
   );

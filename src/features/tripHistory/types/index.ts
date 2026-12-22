@@ -13,4 +13,6 @@ export type TripUpdateHandler = (
   bookingId: string,
   updates: TripUpdatePayload,
   skipConfirmation?: boolean,
+  /** Checks the driver picker already made (off duty, overlap, vehicle fit). */
+  clientWarnings?: string[],
 ) => void | Promise<void>;

@@ -111,6 +111,12 @@ type ListResponse = {
   pagination?: { page: number; limit: number; total: number; totalPage: number };
 };
 
+/**
+ * Approved-record writes can link or unlink a rider account on the server, which changes the
+ * rider's list row and detail (payer, Authorization ID, eligibility block). Refresh those too.
+ */
+const RECORD_WRITE_TAGS = ["RiderEligibility", { type: "Riders", id: "LIST" }, "User"] as const;
+
 export const riderEligibilityApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getRiderEligibility: builder.query<ListResponse, ListArgs>({
@@ -119,18 +125,18 @@ export const riderEligibilityApi = baseApi.injectEndpoints({
     }),
     createRiderEligibility: builder.mutation<unknown, IEligibilityInput & { countyId: string }>({
       query: (body) => ({ url: "/rider-eligibility", method: "POST", body }),
-      invalidatesTags: ["RiderEligibility"],
+      invalidatesTags: [...RECORD_WRITE_TAGS],
     }),
     updateRiderEligibility: builder.mutation<unknown, { id: string; body: IEligibilityInput }>({
       query: ({ id, body }) => ({ url: `/rider-eligibility/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["RiderEligibility"],
+      invalidatesTags: [...RECORD_WRITE_TAGS],
     }),
     changeRiderEligibilityStatus: builder.mutation<
       unknown,
       { id: string; action: EligibilityAction; reason?: string }
     >({
       query: ({ id, ...body }) => ({ url: `/rider-eligibility/${id}/status`, method: "PATCH", body }),
-      invalidatesTags: ["RiderEligibility"],
+      invalidatesTags: [...RECORD_WRITE_TAGS],
     }),
     getRiderEligibilityHistory: builder.query<{ data: IEligibilityHistory[] }, string>({
       query: (id) => ({ url: `/rider-eligibility/${id}/history` }),
@@ -147,7 +153,7 @@ export const riderEligibilityApi = baseApi.injectEndpoints({
         formData.append("file", file);
         return { url: "/rider-eligibility/import", method: "POST", body: formData };
       },
-      invalidatesTags: (_r, _e, arg) => (arg.commit ? ["RiderEligibility"] : []),
+      invalidatesTags: (_r, _e, arg) => (arg.commit ? [...RECORD_WRITE_TAGS] : []),
     }),
     getReconcileCandidates: builder.query<
       { data: { candidates: IReconcileCandidate[] } },
@@ -165,7 +171,7 @@ export const riderEligibilityApi = baseApi.injectEndpoints({
     >({
       query: ({ id, ...body }) => ({ url: `/rider-eligibility/${id}/link`, method: "POST", body }),
       // The rider's Funding Source / Authorization ID change too.
-      invalidatesTags: ["RiderEligibility", { type: "Riders", id: "LIST" }, "User"],
+      invalidatesTags: [...RECORD_WRITE_TAGS],
     }),
     getRiderApprovedFundingSources: builder.query<{ data: IApprovedFundingSource[] }, string>({
       query: (userId) => ({ url: `/rider-eligibility/rider/${userId}/funding-sources` }),

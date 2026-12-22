@@ -28,12 +28,13 @@ import {
   User,
   Check,
 } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { actionToast } from "@/shared/feedback/actionToast";
 import { Card, Avatar, Badge, Button, TripStatusBadge } from "@/shared/components/ui";
 import { useTrips } from "@/hooks/useTrips";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
 import { useDrivers } from "@/hooks/useDrivers";
 import { tripTypeLabel, formatTime } from "@/utils/helpers";
+import { tripRef, tripVehicleDisplay } from "@/features/bookings/utils/helpers";
 import {
   EmergencyProtocolModal,
   LiveTripRiderProfile,
@@ -83,8 +84,12 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
     return 0;
   });
 
-  const handleQuickDispatch = (driverId: string) => {
-    toast.success(`Trip ${dispatchModalTrip.tripId} dispatched to driver`);
+  const handleQuickDispatch = (_driverId: string) => {
+    actionToast({
+      key: `dispatch:${dispatchModalTrip.tripId}`,
+      ok: true,
+      title: `Trip ${dispatchModalTrip.tripId} dispatched to driver`,
+    });
     setDispatchModalTrip(null);
     setDriverSearch("");
   };
@@ -149,7 +154,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                 >
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-ink-4">#{trip.id}</span>
+                      <span className="text-xs text-ink-4">{tripRef(trip)}</span>
                       {trip.isUrgent && (
                         <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">
                           Urgent
@@ -217,7 +222,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
               {/* Header */}
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-ink-4">#{selectedTrip.id}</span>
+                  <span className="text-xs text-ink-4">{tripRef(selectedTrip)}</span>
                   <TripStatusBadge status={selectedTrip.status} />
                   <span className="text-xs text-ink-4">
                     Pickup{" "}
@@ -276,7 +281,10 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                       {selectedDriver?.name || "Unassigned"}
                     </p>
                     <span className="text-xs text-ink-4">
-                      {selectedDriver?.vehicle?.plate || "---"}
+                      {(() => {
+                        const v = tripVehicleDisplay(selectedTrip, selectedDriver);
+                        return v.state === "assigned" ? v.plate || v.label || "—" : v.label;
+                      })()}
                     </span>
                   </div>
                 </div>

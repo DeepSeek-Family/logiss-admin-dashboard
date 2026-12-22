@@ -1,12 +1,30 @@
 import { Users, Activity, AlertTriangle, Star } from "lucide-react";
 import { Card } from "@/shared/components/ui";
+import type { IRiderStatusCounts } from "@/redux/api/ridersApi";
 
 interface RiderKpiStripProps {
   riders: any[];
   total?: number;
+  /** Counts for the whole filtered list from the server; falls back to this page. */
+  statusCounts?: IRiderStatusCounts;
 }
 
-export const RiderKpiStrip = ({ riders, total }: RiderKpiStripProps) => {
+export const RiderKpiStrip = ({ riders, total, statusCounts }: RiderKpiStripProps) => {
+  const pageCount = (status: string) =>
+    (riders || []).filter((r) => r?.status === status).length;
+  // "Suspended" is only a local mark on this page (no server field), so keep
+  // the page count when it is higher than the server's.
+  const counts = statusCounts
+    ? {
+        active: statusCounts.active,
+        suspended: Math.max(statusCounts.suspended, pageCount("suspended")),
+        banned: statusCounts.banned,
+      }
+    : {
+        active: pageCount("active"),
+        suspended: pageCount("suspended"),
+        banned: pageCount("banned"),
+      };
   const stats = [
     {
       label: "Total Riders",
@@ -17,21 +35,21 @@ export const RiderKpiStrip = ({ riders, total }: RiderKpiStripProps) => {
     },
     {
       label: "Active",
-      value: (riders || []).filter((r) => r?.status === "active").length,
+      value: counts.active,
       sub: "active passengers",
       icon: Activity,
       color: "bg-accent-light text-accent",
     },
     {
       label: "Suspended",
-      value: (riders || []).filter((r) => r?.status === "suspended").length,
+      value: counts.suspended,
       sub: "temporarily restricted",
       icon: AlertTriangle,
       color: "bg-warning-light text-warning-dark",
     },
     {
       label: "Banned",
-      value: (riders || []).filter((r) => r?.status === "banned").length,
+      value: counts.banned,
       sub: "access revoked",
       icon: Star,
       color: "bg-urgent-light text-urgent",

@@ -15,7 +15,7 @@ import {
   BadgeDollarSign,
 } from "lucide-react";
 import { Badge, Button, Pagination } from "@/shared/components/ui";
-import { formatShortDate, formatTime, tripTypeLabel } from "@/utils/helpers";
+import { formatShortDate, formatTime, tripTypeLabel, formatTripId } from "@/utils/helpers";
 import { displayDob, calculateAge, formatRiderCurrency } from "../utils/helpers";
 import {
   TripRouteRow,
@@ -23,6 +23,7 @@ import {
   tripRouteMapsProps,
   TRIP_STATUS_VARIANT,
 } from "./RouteTimeline";
+import { PersonNotificationsSection } from "@/features/notifyManagement/components/PersonNotificationsSection";
 
 interface RiderProfileProps {
   selectedRider: any;
@@ -92,9 +93,10 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
       </div>
 
       {/* ── PROFILE HEADER ───────────────────────── */}
-      <div className="flex items-start justify-between mb-6">
+      {/* Wraps instead of overlapping: the actions drop below the name when the row is too narrow. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 mb-6">
         {/* Left */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 min-w-0 flex-1 basis-80">
           <div className="relative shrink-0">
             {selectedRider?.image ? (
               <img
@@ -111,9 +113,11 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
               <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-accent rounded-full border-2 border-white" />
             )}
           </div>
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-2xl font-bold text-ink">{selectedRider?.name || "Unknown"}</h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <h1 className="text-2xl font-bold text-ink break-words min-w-0">
+                {selectedRider?.name || "Unknown"}
+              </h1>
               <span
                 className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                   selectedRider?.status === "active"
@@ -135,9 +139,9 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                 {(selectedRider?.status || "inactive").charAt(0).toUpperCase() +
                   (selectedRider?.status || "inactive").slice(1)}
               </span>
-              {(selectedRider?.payerName || selectedRider?.county) && (
+              {selectedRider?.county && (
                 <span className="text-xs font-medium text-primary bg-primary/5 border border-primary/20 px-2.5 py-0.5 rounded-full">
-                  {selectedRider.payerName || selectedRider.county}
+                  {selectedRider.county}
                 </span>
               )}
               {selectedRider?.source && (
@@ -146,7 +150,7 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-4 text-sm text-ink-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-4">
               {selectedRider?.rating != null && (
                 <span className="flex items-center gap-1">
                   <Star size={13} className="text-warning fill-warning" /> {selectedRider.rating}{" "}
@@ -171,8 +175,8 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
         </div>
 
         {/* Right: stats + actions */}
-        <div className="flex items-center gap-6 shrink-0">
-          <div className="flex items-center gap-6 text-center">
+        <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-3 max-w-full">
+          <div className="flex items-center gap-6 text-center shrink-0">
             <div>
               <p className="text-2xl font-bold text-ink">
                 {selectedRider?.totalTrips ?? tripsTotal ?? trips.length ?? 0}
@@ -201,7 +205,7 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
               </div>
             ) : null}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               variant="outline"
               icon={Phone}
@@ -391,11 +395,11 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                 </p>
               </div>
               <div className="pt-4 border-b border-line-2 pb-4">
-                <p className="text-xs text-ink-4 mb-0.5">County / Payer</p>
+                <p className="text-xs text-ink-4 mb-0.5">Funding Source</p>
                 <p className="text-sm font-medium text-ink">
-                  {/* Never the database id (QA-02 Rev4). */}
-                  {selectedRider?.payerName ||
-                    selectedRider?.countyName ||
+                  {/* Never the database id (QA-02 Rev4). The selected Funding
+                      Source's own name, not its linked billing payer's. */}
+                  {selectedRider?.county ||
                     (selectedRider?.countyId ? "Unknown funding source" : "None (private pay)")}
                 </p>
               </div>
@@ -521,6 +525,12 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
               </div>
             </div>
           )}
+
+          {!detailLoading && (
+            <div className="lg:col-span-5">
+              <PersonNotificationsSection userId={selectedRider?._id || selectedRider?.id} />
+            </div>
+          )}
         </div>
       )}
 
@@ -557,7 +567,7 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                     <tr key={trip.id} className="align-middle hover:bg-bg/40 transition-colors">
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="inline-flex rounded-md bg-bg px-2 py-1 font-mono text-xs font-medium text-ink-3">
-                          #{String(trip.id || "").slice(-6)}
+                          {formatTripId(trip.id)}
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -596,6 +606,24 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                         >
                           {String(trip.rawStatus || trip.status || "").replace(/[-_]/g, " ")}
                         </Badge>
+                        {(() => {
+                          // Why it was cancelled / declined / marked no-show.
+                          const raw = String(trip.rawStatus || trip.status || "").toLowerCase();
+                          const reason =
+                            raw === "cancelled"
+                              ? trip.cancellationReason
+                              : raw === "no-show" || raw === "no_show"
+                                ? trip.noShowReason
+                                : "";
+                          return reason ? (
+                            <p
+                              className="mt-1 max-w-[220px] text-xs text-ink-4 line-clamp-2"
+                              title={reason}
+                            >
+                              Reason: {reason}
+                            </p>
+                          ) : null;
+                        })()}
                       </td>
                     </tr>
                   ))

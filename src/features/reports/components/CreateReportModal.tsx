@@ -6,7 +6,7 @@ import { Button } from "@/shared/components/ui";
 import { useGetAllTripHistoryQuery, type IBooking } from "@/redux/api/bookingApi";
 import { useCreateReportMutation } from "@/redux/apivtwo/dashboardOnvording";
 import { getUserFacingApiError } from "@/utils/apiError";
-import { formatDateTime } from "@/utils/helpers";
+import { formatDateTime, formatTripId } from "@/utils/helpers";
 
 interface CreateReportModalProps {
   onClose: () => void;
@@ -35,7 +35,7 @@ const party = (value: unknown): Party => {
   return id ? { id, name: personName(value) } : null;
 };
 
-const shortTripId = (id: string) => `#${id.slice(-6).toUpperCase()}`;
+const shortTripId = (id: string) => formatTripId(id);
 
 /**
  * Manually file an incident report from the dashboard. Matches the backend

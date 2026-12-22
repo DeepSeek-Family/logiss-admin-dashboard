@@ -26,6 +26,7 @@ import { useGetDriverTrackQuery } from "@/redux/api/driverTrackingApi";
 import { mapApiDriver } from "@/features/drivers/utils/helpers";
 import { formatDurationMs } from "@/features/drivers/utils/dutyLogHelpers";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { BUSINESS_TIME_LABEL } from "@/features/bookings/utils/businessTime";
 import { DriverTrackMap } from "./components/DriverTrackMap";
 import { TrackPointsList } from "./components/TrackPointsList";
 import {
@@ -120,7 +121,7 @@ export default function DriverTrackingPage() {
     refetch: refetchDuty,
   } = useGetDriverDutyLogsQuery(
     // Logs are keyed by server calendar date; include neighbours so sessions that
-    // cross midnight or a timezone boundary still show for the local day.
+    // cross midnight or a timezone boundary still show for the business-zone day.
     { driverId: driverId || "", from: shiftYmd(date, -1), to: shiftYmd(date, 1), limit: 10 },
     { skip: !driverId, refetchOnMountOrArgChange: true },
   );
@@ -186,7 +187,7 @@ export default function DriverTrackingPage() {
         <div>
           <h1 className="type-page-title">Driver Tracking</h1>
           <p className="mt-1 text-sm text-ink-3">
-            Review a driver's duty sessions and GPS track for any day.
+            Review a driver's duty sessions and GPS track for any day. Days and times are {BUSINESS_TIME_LABEL}.
           </p>
         </div>
         <Button

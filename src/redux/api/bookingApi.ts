@@ -12,6 +12,9 @@ export interface IBookingUser {
   lastName: string;
   profile?: string;
   id?: string;
+  /** Staff lists only (QA 2026-12-19): phone and date of birth. */
+  contact?: string;
+  dateOfBirth?: string;
 }
 
 export interface IMobilityRequirement {
@@ -106,12 +109,32 @@ export interface IBooking {
   pricingLegs?: IBookingPricingLeg[];
   cancellationOutcome?: string;
   noShowOutcome?: string;
+  /** Why the trip was cancelled / declined (staff). */
+  cancellationReason?: string;
+  noShowReason?: string;
   createdAt?: string;
   updatedAt?: string;
   driverArrivedAt?: string;
   driverPicupAt?: string;
   driverDropOffAt?: string;
+  /** QA 2026-12-22 (§4): canonical trip number, e.g. "LOGISS-30D8E3". */
+  tripNumber?: string;
+  /** "manual" = staff typed it (kept on route / appointment change). */
+  pickupTimeSource?: PickupTimeSource;
+  /** Null until a driver with a vehicle is assigned. Absent on older servers. */
+  vehicle?: IBookingVehicle | null;
+  /** Bumped on every assign / unassign. */
+  assignSeq?: number;
   __v?: number;
+}
+
+export type PickupTimeSource = "suggested" | "manual";
+
+export interface IBookingVehicle {
+  make?: string | null;
+  model?: string | null;
+  color?: string | null;
+  plate?: string | null;
 }
 
 export interface IBookingPagination {
@@ -132,6 +155,8 @@ export interface ISingleBookingResponse {
   success: boolean;
   message: string;
   data: IBooking;
+  /** Mutations only (QA 2026-12-22): shown as lines in the one action toast. */
+  warnings?: string[];
 }
 
 export interface IScheduleOnboardingData {
@@ -276,6 +301,10 @@ export interface ICreateBookingPayload {
   vehicleId?: string;
   /** Driving miles of the route picked on the booking map, per leg. */
   selectedRouteMiles?: ISelectedRouteMiles;
+  /** "manual" when staff typed the pickup time, "suggested" when they kept the suggestion. */
+  pickupTimeSource?: PickupTimeSource;
+  /** Cancel / no-show: optional staff note (max 500), saved on the audit entry. */
+  note?: string;
   [key: string]: any;
 }
 
@@ -520,6 +549,12 @@ export const bookingApi = baseApi.injectEndpoints({
         body,
       }),
     }),
+    /** QA 2026-12-19: what a cancel / no-show of this trip would charge now. */
+    getCancelPreview: builder.query<ICancelPreview, string>({
+      query: (id) => ({ url: `/booking/${id}/cancel-preview`, method: "GET" }),
+      transformResponse: (r: { data: ICancelPreview }) => r.data,
+      keepUnusedDataFor: 0,
+    }),
     /** Suggested pickup = appointment − driving time (traffic) − arrival buffer. */
     suggestPickup: builder.mutation<
       { success: boolean; message?: string; data: IPickupSuggestion },
@@ -553,6 +588,10 @@ export const bookingApi = baseApi.injectEndpoints({
         { type: "Riders", id: "LIST" },
         // The passenger's recent addresses now include this trip's.
         { type: "bookings", id: `recent-${body.userId}` },
+        // Dashboard / Operations trip counts.
+        { type: "ActiveTrips", id: "LIST" },
+        "DashboardOverview",
+        "trip_distribution",
       ],
     }),
 
@@ -570,12 +609,16 @@ export const bookingApi = baseApi.injectEndpoints({
         { type: "bookings", id: "LIST" },
         { type: "bookings", id },
         { type: "Riders", id: "LIST" },
+        // Approve / decline / cancel change the Dashboard and Operations trip counts.
+        { type: "ActiveTrips", id: "LIST" },
+        "DashboardOverview",
+        "trip_distribution",
       ],
     }),
 
     /** Randomly spreads unassigned bookings across on-duty drivers (runs on a server worker). */
     bulkAssignDrivers: builder.mutation<
-      { success: boolean; message: string; data: IBulkAssignResult },
+      { success: boolean; message: string; data: IBulkAssignResult; warnings?: string[] },
       IBulkAssignBody | void
     >({
       query: (body) => ({
@@ -616,6 +659,23 @@ export const bookingApi = baseApi.injectEndpoints({
   overrideExisting: false,
 });
 
+export interface ICancelFee {
+  passengerCoPay: number;
+  organizationContribution: number;
+  totalPrice: number;
+  freeCancel: boolean;
+  hoursBeforePickup: number | null;
+  freeWindowHours: number | null;
+}
+
+/** GET /booking/:id/cancel-preview */
+export interface ICancelPreview {
+  cancel: ICancelFee;
+  noShow: ICancelFee;
+  /** QA 2026-12-22: the county's rules as plain sentences; absent on older servers. */
+  rules?: { cancel?: string[]; noShow?: string[] };
+}
+
 export interface IPickupSuggestionBody {
   pickupLocation: [number, number];
   dropOffLocation: [number, number];
@@ -624,6 +684,8 @@ export interface IPickupSuggestionBody {
   userId?: string;
   serviceDate: string;
   appointmentTime: string;
+  /** QA 2026-12-19: minutes of the route picked on the map; the suggestion uses them. */
+  routeDurationMinutes?: number;
 }
 
 export interface IPickupSuggestion {
@@ -643,6 +705,8 @@ export interface IPickupSuggestion {
   meetsMinimumNotice: boolean;
   /** True when the suggested pickup time is already over (business time). */
   pickupInPast?: boolean;
+  /** QA 2026-12-19: "selected_route" = the picked route's minutes; "estimate" = traffic estimate. */
+  durationSource?: "selected_route" | "estimate";
 }
 
 export interface IBookingRulesCheckBody {
@@ -688,6 +752,7 @@ export const {
   useCalculateBookingPriceMutation,
   useCheckBookingRulesMutation,
   useSuggestPickupMutation,
+  useGetCancelPreviewQuery,
   useManualCreateBookingMutation,
   useUpdateBookingMutation,
   useGetAllAssignedBookingsQuery,

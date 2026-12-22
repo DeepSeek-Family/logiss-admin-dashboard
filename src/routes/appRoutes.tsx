@@ -20,6 +20,7 @@ const Applications = lazy(() => import("../pages/Applications"));
 const Reports = lazy(() => import("../pages/Reports"));
 const TripHistory = lazy(() => import("../pages/TripHistory"));
 const Settings = lazy(() => import("../pages/Settings"));
+const NotificationManagement = lazy(() => import("../pages/NotificationManagement"));
 const Fleet = lazy(() => import("../pages/Fleet"));
 const FleetDetails = lazy(() => import("../pages/FleetDetails"));
 const Notifications = lazy(() => import("../pages/Notifications"));
@@ -78,6 +79,11 @@ export const authenticatedRoutes: AppRouteConfig[] = [
   { path: "reports", Component: Reports },
   { path: "trips", Component: TripHistory },
   { path: "settings", Component: Settings },
+  {
+    path: "settings/notifications",
+    Component: NotificationManagement,
+    allowedRoles: ["admin"],
+  },
   { path: "profile", Component: Profile },
   {
     path: "fleet",

@@ -471,6 +471,15 @@ export const coverageApi = baseApi.injectEndpoints({
       },
       providesTags: (_r, _e, id) => [{ type: "Counties", id }],
     }),
+    /** Turns a county contract off (server sets isActive false). For
+     *  contracts with no linked funding source record. */
+    deleteCounty: builder.mutation<unknown, string>({
+      query: (id) => ({ url: `/counties/${id}`, method: "DELETE" }),
+      invalidatesTags: (_r, _e, id) => [
+        { type: "Counties", id },
+        { type: "Counties", id: "LIST" },
+      ],
+    }),
     saveCounty: builder.mutation<ICountyMutationResponse, ISaveCountyInput>({
       query: (input) => ({
         url: "/counties",
@@ -618,6 +627,7 @@ export const {
   useGetCountyNamesQuery,
   useGetCountyByIdQuery,
   useSaveCountyMutation,
+  useDeleteCountyMutation,
   useCreateCountyContractMutation,
   useUpdateCountyContractMutation,
   useUpdateCountyMutation,

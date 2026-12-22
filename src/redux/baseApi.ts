@@ -86,8 +86,9 @@ const baseQueryWithAuthHandling: BaseQueryFn<
         handleAuthSessionExpired({
           reason: errorData?.message || "Session expired. Please log in again.",
         });
-      } else if (status === 403) {
-        // Forbidden on a specific resource: alert user without killing the entire session
+      } else if (status === 403 && api.type !== "mutation") {
+        // Forbidden on a specific resource: alert user without killing the entire session.
+        // Mutations are skipped: the action's own error toast already says it (one toast).
         toast.error(getUserFacingApiError(result.error), { id: "auth-forbidden-toast" });
       }
     }
@@ -133,6 +134,9 @@ export const baseApi = createApi({
     "RiderEligibility",
     "DriverDocuments",
     "Roles",
+    "NotifySettings",
+    "NotifyDeliveries",
+    "NotifyPrefs",
   ],
   endpoints: () => ({}),
 });

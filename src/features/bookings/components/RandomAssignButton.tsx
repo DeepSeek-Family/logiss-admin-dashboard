@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loader2, Shuffle } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import { ConfirmationModal } from "@/shared/components/ui";
 import {
   useBulkAssignDriversMutation,
@@ -51,13 +51,19 @@ export const RandomAssignButton = ({
           : {};
       const res = await bulkAssign(body).unwrap();
       const r = res.data;
-      toast.success(
-        `${r.assigned} booking(s) assigned to ${r.totalDrivers} active driver(s)` +
-          (r.skipped.length ? ` · ${r.skipped.length} skipped` : ""),
-      );
+      const skipped = Array.isArray(r?.skipped) ? r.skipped.length : 0;
+      actionToast({
+        key: "random-assign",
+        ok: true,
+        title: `${r?.assigned ?? 0} booking(s) assigned to ${r?.totalDrivers ?? 0} active driver(s)`,
+        warnings: [
+          skipped ? `${skipped} booking(s) skipped` : null,
+          ...responseWarnings(res),
+        ],
+      });
       onAssigned?.();
     } catch (e: any) {
-      toast.error(apiErrorMessage(e, "Random assign failed"));
+      actionToast({ key: "random-assign", ok: false, title: apiErrorMessage(e, "Random assign failed") });
     } finally {
       setOpen(false);
     }

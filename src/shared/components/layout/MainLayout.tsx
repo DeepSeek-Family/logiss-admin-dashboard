@@ -12,6 +12,7 @@ import {
   Settings,
   Search,
   Bell,
+  BellRing,
   Phone,
   ChevronDown,
   LogOut,
@@ -42,6 +43,7 @@ import toast from "react-hot-toast";
 import { getDefaultRoute } from "@/routes/appRoutes";
 import { useGetCurrentUserProfileQuery } from "@/redux/api/userApi";
 import { resolveMediaUrl } from "@/utils/imageUrl";
+import { formatTripId } from "@/utils/helpers";
 import {
   getUserDisplayId,
   getUserFullName,
@@ -242,6 +244,9 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
   const userProfileImage = resolveMediaUrl(getUserProfileImage(currentUser));
 
   const accessScope: string[] = currentUser?.accessScope || currentUser?.permissions || [];
+  // QA-17: staff limited to some Funding Sources (profile dataScope set) can't open
+  // System Logs, which span every Funding Source. null/undefined = all data.
+  const isDataScoped = Boolean(currentUser?.dataScope);
 
   const [profileOpen, setProfileOpen] = React.useState(false);
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
@@ -291,7 +296,7 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
       return {
         type: 'trip',
         label: riderName,
-        sub: `#${String(tripId).slice(-6)} · ${status.replace(/_/g, ' ')}`,
+        sub: `${formatTripId(tripId)} · ${status.replace(/_/g, ' ')}`,
         dest: ['pending_review', 'confirmed', 'pending'].includes(status) ? ROUTES.bookings :
           ['in_trip', 'en_route', 'arrived', 'assigned', 'in-progress'].includes(status) ? ROUTES.live : ROUTES.trips,
       };
@@ -321,11 +326,12 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
       if (!item.roles.includes(role) && !(role === "admin" && item.roles.includes("admin"))) {
         if (role !== "dispatcher" || !item.roles.includes("dispatcher")) return false;
       }
-      if (item.id === ROUTES.systemLogs) return role === "admin" || role === "dispatcher";
+      if (item.id === ROUTES.systemLogs)
+        return role === "admin" || (role === "dispatcher" && !isDataScoped);
       const pathKey = item.id.startsWith("/") ? item.id : `/${item.id}`;
       return can(role, pathKey, accessScope?.length ? accessScope : undefined);
     },
-    [role, accessScope],
+    [role, accessScope, isDataScoped],
   );
 
   const pathForAccessCheck = React.useCallback((pathname: string) => {
@@ -341,17 +347,18 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
     const path = pathForAccessCheck(page);
     if (path === ROUTES.profile || path === ROUTES.settings || path === ROUTES.notifications)
       return;
-    if (path === ROUTES.systemLogs && (role === "admin" || role === "dispatcher")) return;
-    if (can(role, path, accessScope?.length ? accessScope : undefined)) return;
+    if (path === ROUTES.systemLogs && role === "dispatcher" && !isDataScoped) return;
+    if (path !== ROUTES.systemLogs && can(role, path, accessScope?.length ? accessScope : undefined))
+      return;
 
-    toast.error("You do not have permission to view this page.", { id: "page-access-denied" });
+    toast.error("You do not have permission to view this page.", { id: "access-denied" });
     // "/bookings/fare-payment" is a form step, not a page — never redirect to it.
     const pages = (accessScope ?? []).filter((k) => k && k.replace(/^\//, "") !== "bookings/fare-payment");
     const fallback = pages[0]
       ? `/${pages[0].replace(/^\//, "")}`
       : getDefaultRoute(role as "dispatcher");
     navigate(fallback, { replace: true });
-  }, [page, role, accessScope, navigate]);
+  }, [page, role, accessScope, isDataScoped, navigate]);
 
   return (
     <div className="flex h-screen bg-bg overflow-hidden font-sans text-ink">
@@ -423,13 +430,21 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
             icon: Settings,
             roles: ["admin", "dispatcher"],
           }) && (
-            <div className="pt-4 border-t border-line-2">
+            <div className="pt-4 border-t border-line-2 space-y-1.5">
               <NavItem
                 to={ROUTES.settings}
                 icon={Settings}
                 label="System Settings"
                 active={page === ROUTES.settings}
               />
+              {role === "admin" && (
+                <NavItem
+                  to={ROUTES.notificationSettings}
+                  icon={BellRing}
+                  label="Notification Management"
+                  active={page === ROUTES.notificationSettings}
+                />
+              )}
             </div>
           )}
         </nav>

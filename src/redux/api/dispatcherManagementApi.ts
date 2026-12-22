@@ -1,6 +1,27 @@
 import { baseApi } from "../baseApi";
 import type { IBookingPagination } from "./bookingApi";
 
+/**
+ * QA-17 data scope: which Funding Sources' data a staff user sees.
+ * `all: true` (or missing) = every Funding Source.
+ */
+export interface IDataScope {
+  all: boolean;
+  /** Organizations (payers): every Funding Source they pay for. */
+  payerIds?: string[];
+  /** Single Funding Sources. */
+  countyIds?: string[];
+  /** Records with no Funding Source. */
+  includePrivatePay?: boolean;
+}
+
+export const ALL_DATA_SCOPE: IDataScope = {
+  all: true,
+  payerIds: [],
+  countyIds: [],
+  includePrivatePay: false,
+};
+
 export interface IDispatcher {
   _id: string;
   id?: string;
@@ -15,6 +36,9 @@ export interface IDispatcher {
   roleId?: { _id: string; name: string; isActive?: boolean; permissions?: string[] } | null;
   /** QA-18: ["DISPATCHER"] when a rider/driver account also has dashboard access. */
   extraRoles?: string[];
+  dataScope?: IDataScope;
+  /** Phase 3: only `enabled` is ever sent. */
+  mfa?: { enabled?: boolean };
   dateOfBirth?: string;
   isBanned?: boolean;
   isAdminVerifiedDriver?: boolean;
@@ -53,6 +77,7 @@ export interface ICreateDispatcherInput {
   accessScope?: string[];
   /** QA-18: the email is a rider/driver account; add dashboard access to it. */
   assignExisting?: boolean;
+  dataScope?: IDataScope;
 }
 
 export interface ICreateDispatcherResponse {
@@ -132,13 +157,41 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
     /** QA-17: set a role (roleId) or a page list (PATCH /user/dispatcher/:id/access). */
     updateDispatcherAccess: builder.mutation<
       { success: boolean; message?: string },
-      { id: string; roleId?: string | null; accessScope?: string[] }
+      {
+        id: string;
+        roleId?: string | null;
+        accessScope?: string[];
+        dataScope?: IDataScope;
+        /** Not sent: the chosen role, so the Users list can show it before the refetch lands. */
+        role?: NonNullable<IDispatcher["roleId"]>;
+      }
     >({
-      query: ({ id, ...body }) => ({
+      query: ({ id, roleId, accessScope, dataScope }) => ({
         url: `/user/dispatcher/${id}/access`,
         method: "PATCH",
-        body,
+        body: { roleId, ...(accessScope ? { accessScope } : {}), ...(dataScope ? { dataScope } : {}) },
       }),
+      // Show the new access in the Users list right away; the invalidation below still refetches.
+      async onQueryStarted(
+        { id, roleId, accessScope, role, dataScope },
+        { dispatch, queryFulfilled },
+      ) {
+        const patch = dispatch(
+          patchDispatcherInList(id, (d) => {
+            if (dataScope) d.dataScope = dataScope;
+            if (roleId) d.roleId = role ?? d.roleId;
+            else {
+              d.roleId = null;
+              if (accessScope) d.accessScope = accessScope;
+            }
+          }),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patch.undo();
+        }
+      },
       invalidatesTags: (_r, _e, arg) => [
         { type: "Dispatchers", id: arg.id },
         { type: "Dispatchers", id: "LIST" },
@@ -169,6 +222,7 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
         url: `/user/dispatcher/${id}/resend-invite`,
         method: "POST",
       }),
+      invalidatesTags: [{ type: "Dispatchers", id: "INVITES" }],
     }),
     /** QA-18: take dashboard access from a rider/driver; their app account stays. */
     removeDashboardAccess: builder.mutation<{ success: boolean; message?: string }, string>({
@@ -195,6 +249,16 @@ export const dispatcherManagementApi = baseApi.injectEndpoints({
   }),
   overrideExisting: false,
 });
+
+/**
+ * Update one user in the Users page's cached list (the no-argument `getDispatchers()` query),
+ * so a save shows right away instead of after the refetch. Dispatch the returned action.
+ */
+export const patchDispatcherInList = (id: string, update: (d: IDispatcher) => void) =>
+  dispatcherManagementApi.util.updateQueryData("getDispatchers", undefined, (draft) => {
+    const row = draft.data?.find((d) => (d._id || d.id) === id);
+    if (row) update(row);
+  });
 
 export const {
   useGetDispatchersQuery,

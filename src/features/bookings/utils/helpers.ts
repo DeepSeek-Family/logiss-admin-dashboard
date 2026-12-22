@@ -3,8 +3,62 @@ import type {
   IBookingDriver,
   IBookingPricingLeg,
   IBookingUser,
+  IBookingVehicle,
   IMobilityRequirement,
 } from "@/redux/api/bookingApi";
+import { formatTripId } from "@/utils/helpers";
+import { formatRiderName } from "@/shared/utils/riderName";
+
+/**
+ * Trip number as shown to people: the server's `tripNumber` ("LOGISS-30D8E3")
+ * when the booking has one, else the same number derived from the id.
+ */
+export const tripRef = (
+  trip?: { tripNumber?: string | null; id?: string | number | null; _id?: string | null } | null,
+): string => {
+  const n = typeof trip?.tripNumber === "string" ? trip.tripNumber.trim() : "";
+  if (n) return n.startsWith("#") ? n : `#${n}`;
+  return formatTripId(trip?.id || trip?._id);
+};
+
+/** Booking vehicle, normalised; null when the server says none (or sends nothing usable). */
+const mapBookingVehicle = (v: IBookingVehicle | null | undefined) => {
+  if (!v || typeof v !== "object") return null;
+  const s = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+  return { make: s(v.make), model: s(v.model), color: s(v.color), plate: s(v.plate) };
+};
+
+export type TripVehicleDisplay = {
+  /** "awaiting" = no driver yet; "none" = driver without a vehicle on file. */
+  state: "assigned" | "awaiting" | "none";
+  /** Main line: "White Toyota Sienna", "Awaiting assignment" or "No vehicle on file". */
+  label: string;
+  plate: string;
+  /** Vehicle type from the driver's record, when known. */
+  type: string;
+};
+
+/**
+ * QA 2026-12-22 (C): what vehicle to show for a trip — never a made-up one.
+ * `trip.vehicle` (server) wins; `null` there means "no vehicle yet". Older
+ * servers send no field, then the assigned driver's vehicle is used.
+ */
+export const tripVehicleDisplay = (
+  trip: { vehicle?: ReturnType<typeof mapBookingVehicle> | undefined; driverId?: unknown } | null | undefined,
+  driver?: { vehicle?: { make?: string; model?: string; plate?: string; type?: string } | null } | null,
+): TripVehicleDisplay => {
+  const hasDriver = Boolean(trip ? trip.driverId : driver);
+  if (!hasDriver) return { state: "awaiting", label: "Awaiting assignment", plate: "", type: "" };
+  const tv = trip?.vehicle;
+  if (tv) {
+    const label = [tv.color, tv.make, tv.model].filter(Boolean).join(" ");
+    return { state: "assigned", label, plate: tv.plate, type: driver?.vehicle?.type?.trim() || "" };
+  }
+  const dv = trip && trip.vehicle === null ? null : driver?.vehicle;
+  if (!dv) return { state: "none", label: "No vehicle on file", plate: "", type: "" };
+  const label = [dv.make, dv.model].map((x) => x?.trim()).filter(Boolean).join(" ");
+  return { state: "assigned", label, plate: dv.plate?.trim() || "", type: dv.type?.trim() || "" };
+};
 
 /** Empty string = no `unassign` query param until the user picks a filter. */
 export type DriverAssignmentFilter = "" | "all" | "assigned" | "unassigned";
@@ -240,6 +294,19 @@ const personName = (
 import { extractGpsFromAddress } from "@/utils/geofenceEngine";
 import { normalizeAddressText } from "@/utils/addressText";
 
+/** Whole years from a date of birth (UTC date parts), or null. */
+const ageFromDob = (iso?: string | null): number | null => {
+  if (!iso) return null;
+  const dob = new Date(iso);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getUTCFullYear() - dob.getUTCFullYear();
+  const m = today.getUTCMonth() - dob.getUTCMonth();
+  if (m < 0 || (m === 0 && today.getUTCDate() < dob.getUTCDate())) age--;
+  return age >= 0 ? age : null;
+};
+import { parseRouteCoordinate } from "@/utils/googleMaps";
+
 const personInitials = (person?: Pick<IBookingUser, "firstName" | "lastName"> | null): string => {
   if (!person) return "";
   return `${person.firstName?.[0] || ""}${person.lastName?.[0] || ""}`.toUpperCase();
@@ -283,8 +350,21 @@ export const to2NumArrayLoc = (val: any): [number, number] | undefined => {
   return extractGpsFromAddress(strVal);
 };
 
+/**
+ * A point for the map from a stored booking value or user text.
+ *
+ * Stored points (arrays and GeoJSON objects) are [longitude, latitude], the
+ * order the backend, the app and the booking form save. Before, an array was
+ * read as [latitude, longitude] unless its first value was beyond ±90, which
+ * never happens in Virginia (lng ≈ -77): a Richmond trip [-77.59, 37.39] became
+ * lat -77.59 (Antarctica), so Trip History centred there, routes were near zero
+ * and reverse geocoding returned plus codes.
+ *
+ * Text ("37.39, -77.59", what a person types) stays latitude first.
+ */
 export const parseLatLng = (val: any): { lat: number; lng: number } | null => {
   if (val == null || val === "") return null;
+  if (typeof val === "object") return parseRouteCoordinate(val);
   const loc = to2NumArrayLoc(val);
   if (!loc || !Number.isFinite(loc[0]) || !Number.isFinite(loc[1])) return null;
   let [n1, n2] = loc;
@@ -320,12 +400,19 @@ export const extractBookingStopsCoords = (b: any): { lat: number; lng: number }[
   return parsed ? [parsed] : [];
 };
 
+/**
+ * Text for a stored place. A stored point is [longitude, latitude]; as text it
+ * is written "latitude, longitude" (how people read and type coordinates, and
+ * how parseLatLng / to2NumArrayLoc read text back). Before, the pair was
+ * written as stored ("-77.59, 37.39"), so the popup showed "lng, lat" and an
+ * edited trip could save the point reversed.
+ */
 export const formatLocationString = (val: any): string => {
   if (val == null || val === "") return "N/A";
   if (Array.isArray(val)) {
     const clean = val.filter((x) => x != null && x !== "");
     if (clean.length === 2 && !isNaN(Number(clean[0])) && !isNaN(Number(clean[1]))) {
-      return `${clean[0]}, ${clean[1]}`;
+      return `${clean[1]}, ${clean[0]}`;
     }
     return clean.join(", ");
   }
@@ -423,7 +510,8 @@ export const parseStopsArray = (stopAddressVal: any): string[] => {
   if (Array.isArray(stopAddressVal)) {
     const clean = stopAddressVal.filter((x) => x != null && x !== "");
     if (clean.length === 2 && !isNaN(Number(clean[0])) && !isNaN(Number(clean[1]))) {
-      return [`${clean[0]}, ${clean[1]}`];
+      // Stored [lng, lat] -> "lat, lng" text (see formatLocationString).
+      return [`${clean[1]}, ${clean[0]}`];
     }
     return clean.map((s) => (Array.isArray(s) ? formatLocationString(s) : String(s)));
   }
@@ -447,9 +535,16 @@ export const mapApiBooking = (b: IBooking) => {
   // Payer comes from booking.payerSource (County.payersId is no longer populated).
   const payerSourceName = payerSourceObjectLabel(payerObj);
   const countyPayerName = payerSourceName;
-  const fundingSourceLabel = payerSourceName || b.programContext || "";
+  // The Funding Source shown is the trip's County (what was selected), not the
+  // billing payer linked to it — that payer's name can differ (e.g. "(Demo)").
+  const bookingCountyName =
+    typeof b.countyId === "object" && b.countyId
+      ? String(b.countyId.name || b.countyId.countyName || "").trim()
+      : "";
+  const fundingSourceLabel = bookingCountyName || payerSourceName || b.programContext || "";
 
-  const riderName = personName(userObj) || "Rider";
+  // QA 2026-12-19 p.6: "First Last" on every screen.
+  const riderName = formatRiderName(userObj, "Rider");
   const driverName = personName(driverObj) || undefined;
   const pickupTime = b.pickupTime || "";
   const appointmentTime = b.appointmentTime || "";
@@ -457,6 +552,10 @@ export const mapApiBooking = (b: IBooking) => {
 
   let mappedStatus = String(b.bookingStatus || "pending").toLowerCase();
   if (mappedStatus === "pending") mappedStatus = "pending_review";
+  // Not approved yet: it is in the Pending Review queue, so show it as such
+  // (same rule as the server's pendingReviewFilter).
+  else if (b.isApproved === "pending" && ["confirmed", "assigned"].includes(mappedStatus))
+    mappedStatus = "pending_review";
 
   const tripType = b.tripType || "one-way";
   const pricingLegs = normalizePricingLegs((b as IBooking).pricingLegs);
@@ -481,18 +580,28 @@ export const mapApiBooking = (b: IBooking) => {
   return {
     id: b._id,
     _id: b._id,
+    /** Server trip number ("LOGISS-30D8E3"); show with `tripRef()`. */
+    tripNumber: typeof b.tripNumber === "string" && b.tripNumber.trim() ? b.tripNumber.trim() : undefined,
+    /** undefined = older server (field not sent); null = no vehicle yet. */
+    vehicle: b.vehicle === undefined ? undefined : mapBookingVehicle(b.vehicle),
+    pickupTimeSource: b.pickupTimeSource,
+    assignSeq: b.assignSeq,
     passengerId: userObj?.id || userObj?._id || (typeof b.userId === "string" ? b.userId : ""),
     rider: {
       name: riderName,
       initials: personInitials(userObj) || "R",
       profile: userObj?.profile,
-      phone: (userObj as any)?.phone,
+      // QA 2026-12-19: the user record keeps the phone in `contact`.
+      phone: (userObj as any)?.phone || (userObj as any)?.contact || undefined,
       email: (userObj as any)?.email,
+      dateOfBirth: (userObj as any)?.dateOfBirth,
+      age: ageFromDob((userObj as any)?.dateOfBirth) ?? undefined,
     },
     pickup: formatLocationString(b.pickupLocation),
     /** Street address as booked (shown instead of coordinates). */
     pickupAddressText: normalizeAddressText((b as any).pickupAddress) || undefined,
     dropoffAddressText: normalizeAddressText((b as any).dropOffAddress) || undefined,
+    stopAddressText: normalizeAddressText((b as any).stopAddressText) || undefined,
     pickupLocationRaw: b.pickupLocation,
     dropoff: formatLocationString(b.dropOffLocation),
     dropOffLocationRaw: b.dropOffLocation,
@@ -508,6 +617,12 @@ export const mapApiBooking = (b: IBooking) => {
     mobilityPrice: mobilityObj?.price || 0,
     status: mappedStatus,
     rawStatus: b.bookingStatus,
+    /** "pending" = still waiting for approval (a cancel there is a decline). */
+    isApproved: b.isApproved,
+    cancellationReason: b.cancellationReason || "",
+    /** Shown as "Cancellation Reason" in the trip details popup. */
+    cancelReason: b.cancellationReason || "",
+    noShowReason: b.noShowReason || "",
     /** Super admin only — backend sends it to no other role. */
     adminStatus: b.adminStatus,
     scheduledTime:
@@ -572,6 +687,15 @@ export const mapApiBooking = (b: IBooking) => {
     totalPrice,
     organizationContribution: fundingSourceCharge,
     passengerCoPay: passengerCopay,
+    // QA 2026-12-19: quote as booked, kept when a cancel / no-show changed the fare.
+    originalQuote:
+      (b as any).originalQuote && typeof (b as any).originalQuote === "object"
+        ? {
+            totalPrice: toMoney((b as any).originalQuote.totalPrice),
+            passengerCopay: toMoney((b as any).originalQuote.passengerCoPay),
+            fundingSourceCharge: toMoney((b as any).originalQuote.organizationContribution),
+          }
+        : undefined,
     pricingLegs,
     pricingZoneLabel,
     primaryPricingZone: primaryZone,
@@ -650,6 +774,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   tripNote: "Trip note",
   internalPrivateNote: "Private note",
   noShowReason: "No-show reason",
+  cancellationReason: "Cancellation reason",
 };
 
 const auditValue = (v: unknown): string => {
@@ -748,6 +873,44 @@ const STATUS_LABELS: Record<string, string> = {
 /** Human label for a trip status value ("in-progress" -> "En Route"). */
 export const statusLabel = (status: string): string =>
   STATUS_LABELS[String(status).toLowerCase()] ?? status;
+
+/**
+ * A trip still waiting for approval (Pending Review). Closing one is a
+ * decline ("rejected"); closing any other trip is a cancel.
+ */
+export const isAwaitingApproval = (trip?: Record<string, any> | null): boolean => {
+  if (!trip) return false;
+  if (trip.isApproved === "pending") return true;
+  if (trip.isApproved === "rejected") return false;
+  // Same rule as the server (awaitingApproval): a trip set back to Pending
+  // Review may still carry isApproved "approved".
+  const raw = String(trip.rawStatus ?? trip.bookingStatus ?? "").toLowerCase();
+  if (raw) return raw === "pending";
+  return trip.status === "pending_review" || trip.status === "pending";
+};
+
+/**
+ * Body for the Cancel Booking dialog. A cancel sends only the status and the
+ * reason, so the approval stays as it was (never "rejected"); a decline of a
+ * trip still waiting for approval also sets isApproved "rejected".
+ */
+export const cancelOrDeclinePayload = (
+  trip: Record<string, any> | null | undefined,
+  reason?: string,
+  note?: string,
+): Record<string, any> => {
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
+  const cleanNote = typeof note === "string" ? note.trim().slice(0, CANCEL_NOTE_MAX) : "";
+  return {
+    ...(isAwaitingApproval(trip) ? { isApproved: "rejected" } : {}),
+    bookingStatus: "cancelled",
+    ...(cleanReason ? { cancellationReason: cleanReason } : {}),
+    ...(cleanNote ? { note: cleanNote } : {}),
+  };
+};
+
+/** Optional staff note on a cancel / no-show (server max). */
+export const CANCEL_NOTE_MAX = 500;
 
 export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string, any> => {
   const payload: Record<string, any> = {};
@@ -884,8 +1047,12 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     } else if (s === "approved") {
       payload.isApproved = "approved";
       payload.bookingStatus = "confirmed";
-    } else if (s === "rejected" || s === "cancelled") {
+    } else if (s === "rejected") {
+      // Decline: only for a trip still waiting for approval.
       payload.isApproved = "rejected";
+      payload.bookingStatus = "cancelled";
+    } else if (s === "cancelled") {
+      // Cancel never touches the approval (no "rejected" flag).
       payload.bookingStatus = "cancelled";
     } else {
       payload.bookingStatus = patch.status;
@@ -898,6 +1065,16 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     // A no-show needs noShowReason on the server (it refuses one without).
     if (payload.bookingStatus === "no-show") payload.noShowReason = cancelReasonVal.trim().slice(0, 500);
     else payload.cancellationReason = cancelReasonVal.trim().slice(0, 500);
+  }
+
+  // Cancel / no-show: optional staff note (saved on the audit entry).
+  if (typeof patch.note === "string" && patch.note.trim()) {
+    payload.note = patch.note.trim().slice(0, CANCEL_NOTE_MAX);
+  }
+
+  // Who chose the pickup time: "manual" survives a route / appointment change.
+  if (patch.pickupTimeSource === "manual" || patch.pickupTimeSource === "suggested") {
+    payload.pickupTimeSource = patch.pickupTimeSource;
   }
 
   // 18. Trip timestamps staff can correct ("yyyy-MM-dd HH:mm:ss", "" clears).

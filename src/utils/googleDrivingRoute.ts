@@ -1,4 +1,5 @@
 import { env, getAuthToken } from "@/config/env";
+import { serverDrivingRoute, type ServerRouteOption } from "@/utils/serverMaps";
 
 export type LatLngPoint = { lat: number; lng: number };
 
@@ -190,6 +191,13 @@ async function computeRouteViaOsrm(points: LatLngPoint[]): Promise<DrivingRouteD
   };
 }
 
+const toLngLat = (p: LatLngPoint): [number, number] => [p.lng, p.lat];
+
+const serverOptionPath = (option: ServerRouteOption): LatLngPoint[] =>
+  option.path
+    .map(([lng, lat]) => ({ lat: Number(lat), lng: Number(lng) }))
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+
 async function computeDrivingRouteDetails(
   google: GoogleMapsNs,
   waypointPoints: LatLngPoint[],
@@ -198,6 +206,25 @@ async function computeDrivingRouteDetails(
   const destination = waypointPoints[waypointPoints.length - 1];
   const intermediates = waypointPoints.slice(1, -1);
 
+  // 1) Google Routes (live traffic) through our server, with the backend key:
+  // works whatever APIs the browser key allows.
+  const fromServer = await serverDrivingRoute(waypointPoints.map(toLngLat));
+  if (fromServer?.value) {
+    const route = fromServer.value;
+    const path = serverOptionPath(route);
+    if (path.length >= 2) {
+      return {
+        path,
+        distanceMeters: route.distanceMeters ?? pathMeters(path),
+        durationSeconds: route.durationSeconds,
+        staticDurationSeconds: route.staticDurationSeconds,
+        trafficAware: route.trafficAware,
+        source: "google",
+      };
+    }
+  }
+
+  // 2) Fallbacks: browser Routes (browser key), server road line, OSRM.
   if (!googleRoutesBlocked) {
     try {
       const mapsRoute = await computeRouteViaMapsJs(google, origin, destination, intermediates);
@@ -423,7 +450,26 @@ export async function getDrivingRouteAlternatives(
   if (cached) return cached;
 
   let options: DrivingRouteOption[] = [];
-  if (!googleRoutesBlocked) {
+  // Google Routes through our server first (backend key).
+  const fromServer = await serverDrivingRoute(points.map(toLngLat), { alternatives: true });
+  if (fromServer?.value) {
+    const route = fromServer.value;
+    options = [route, ...(route.alternatives || [])]
+      .map((option, index): DrivingRouteOption | null => {
+        const path = serverOptionPath(option);
+        const distanceMeters = option.distanceMeters ?? (path.length > 1 ? pathMeters(path) : 0);
+        if (path.length < 2 || !(distanceMeters > 0)) return null;
+        return {
+          path,
+          distanceMeters,
+          durationSeconds: option.durationSeconds,
+          description: option.description || `Route ${index + 1}`,
+          source: "google",
+        };
+      })
+      .filter((r): r is DrivingRouteOption => Boolean(r));
+  }
+  if (!options.length && !googleRoutesBlocked) {
     try {
       options = await alternativesViaMapsJs(google, points);
     } catch (err) {

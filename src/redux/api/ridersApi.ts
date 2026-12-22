@@ -90,10 +90,18 @@ export interface IGetRidersQueryParams {
   [key: string]: any;
 }
 
+/** Rider counts by status for the whole filtered list (not just one page). */
+export interface IRiderStatusCounts {
+  active: number;
+  suspended: number;
+  banned: number;
+}
+
 export interface IGetRidersResponse {
   success: boolean;
   message: string;
   pagination?: IBookingPagination;
+  statusCounts?: IRiderStatusCounts;
   data: IRider[];
 }
 
@@ -147,10 +155,20 @@ const normalizeRidersResponse = (response: any): IGetRidersResponse => {
         ? response.data.data
         : [];
   const pagination = response?.pagination || response?.data?.pagination;
+  const counts = pagination?.statusCounts;
+  const statusCounts: IRiderStatusCounts | undefined =
+    counts && typeof counts === "object"
+      ? {
+          active: Number(counts.active) || 0,
+          suspended: Number(counts.suspended) || 0,
+          banned: Number(counts.banned) || 0,
+        }
+      : undefined;
   return {
     success: response?.success !== false,
     message: response?.message || "",
     pagination,
+    statusCounts,
     data: list,
   };
 };
@@ -221,7 +239,8 @@ export const ridersApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: [{ type: "Riders", id: "LIST" }],
+      // Creating a rider can link an approved-list record (QA-01), so refresh that list too.
+      invalidatesTags: [{ type: "Riders", id: "LIST" }, "RiderEligibility"],
     }),
     /** Staff edits a rider's profile, Funding Source and Authorization ID. */
     updateRider: builder.mutation<
@@ -233,10 +252,13 @@ export const ridersApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
+      // A Funding Source / Auth ID / DOB edit links or unlinks approved-list records on the
+      // server; without "RiderEligibility" the approved list keeps the old Link icon until reload.
       invalidatesTags: (_result, _error, arg) => [
         { type: "Riders", id: arg.id },
         { type: "Riders", id: "LIST" },
         { type: "User", id: arg.id },
+        "RiderEligibility",
       ],
     }),
     /** Turn "100% free" (no co-pay, no card) on or off for a rider. */

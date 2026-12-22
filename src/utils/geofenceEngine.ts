@@ -3,6 +3,8 @@
  * Maps GPS Coordinates (Polygon boundaries), postal ZIP codes, and municipal zones to official Service Counties.
  */
 
+import { serverReverseGeocode } from "./serverMaps";
+
 export interface CountyGeofenceData {
   countyId: string;
   countyName: string;
@@ -198,6 +200,10 @@ export function isPointInPolygon(point: [number, number], polygon: [number, numb
   }
   return inside;
 }
+
+/** QA 2026-12-19: county / service-area wording, not "Outside drawn fence". */
+const outsideAreaLabel = (county?: string) =>
+  county?.trim() ? `Outside ${county.trim()} service area` : "Outside service area";
 
 /** Normalize a stored [lat, lng] ring. Fewer than 3 points = no drawn fence. */
 export function parsePolygon(raw: unknown): [number, number][] {
@@ -474,26 +480,52 @@ const formatNominatimReverse = (payload: Record<string, unknown> | null): string
   return typeof display === "string" ? shortenLabel(display) : "";
 };
 
+/** "87G8Q2PG+2X", "Q2PG+2X Richmond, VA": an Open Location Code, not an address. */
+const PLUS_CODE = /(^|\s)[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}(\s|,|$)/i;
+export const isPlusCode = (text: string): boolean => PLUS_CODE.test(String(text || "").trim());
+
+/** Last resort when no street address is known: coordinates, clearly marked. */
+export const labelledCoordinates = (lat: number, lng: number): string =>
+  `GPS ${lat.toFixed(5)}, ${lng.toFixed(5)} (no street address)`;
+
 async function reverseGeocodeGoogle(lat: number, lng: number): Promise<string | null> {
   const g = (typeof window !== "undefined" ? (window as any).google : null)?.maps;
   if (!g?.Geocoder) return null;
   return new Promise((resolve) => {
     const geocoder = new g.Geocoder();
     geocoder.geocode({ location: { lat, lng } }, (results: any[] | null, status: string) => {
-      if (status !== "OK" || !results?.[0]?.formatted_address) {
-        resolve(null);
-        return;
-      }
-      resolve(shortenLabel(String(results[0].formatted_address)));
+      const hit =
+        status === "OK"
+          ? (results || []).find(
+              (r) =>
+                r?.formatted_address &&
+                !(r.types || []).includes("plus_code") &&
+                !isPlusCode(String(r.formatted_address)),
+            )
+          : null;
+      resolve(hit ? shortenLabel(String(hit.formatted_address)) : null);
     });
   });
 }
 
-/** Resolve [lng, lat] or stored coords to a short place name (cached, throttled). */
+/**
+ * Resolve [lng, lat] or stored coords to a street address (cached).
+ * 1) our server (Google Geocoding with the backend key, plus codes removed);
+ * 2) OpenStreetMap Nominatim (throttled to 1 request / second);
+ * 3) the browser Geocoder (needs Geocoding API on the browser key).
+ * Null when none of them knows a street address.
+ */
 export async function reverseGeocodeLngLat(lng: number, lat: number): Promise<string | null> {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   const key = reverseGeocodeKey(lat, lng);
   if (reverseGeocodeCache.has(key)) return reverseGeocodeCache.get(key) ?? null;
+
+  const fromServer = await serverReverseGeocode(lat, lng);
+  if (fromServer) {
+    const label = fromServer.value ? shortenLabel(fromServer.value) : null;
+    reverseGeocodeCache.set(key, label);
+    return label;
+  }
 
   const run = async (): Promise<string | null> => {
     const waitMs = Math.max(0, 1100 - (Date.now() - lastReverseGeocodeAt));
@@ -877,7 +909,7 @@ export function evaluateTripBoundary(
       pickupCounty: isInside ? label : "",
       dropoffCounty: isInside ? label : "",
       boundaryStatus: isInside ? "inside" : "outside",
-      boundaryLabel: isInside ? `Inside ${label}` : "Outside drawn fence",
+      boundaryLabel: isInside ? `Inside ${label}` : outsideAreaLabel(baseCounty),
       pickupGPS: pickupGps,
       dropoffGPS: dropoffGps,
     };
@@ -909,7 +941,7 @@ export function evaluateTripBoundary(
 
   let boundaryLabel = "";
   if (!located) {
-    boundaryLabel = "Outside drawn fence";
+    boundaryLabel = outsideAreaLabel(baseCounty);
   } else if (isInside) {
     boundaryLabel = `Inside ${pickup.countyName}`;
   } else {

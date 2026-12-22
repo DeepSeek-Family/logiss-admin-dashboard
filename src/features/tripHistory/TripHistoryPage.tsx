@@ -6,6 +6,7 @@ import { parseExportErrorMessage, type FileExportType } from "@/utils/fileExport
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
+import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import {
   useGetAllTripHistoryQuery,
   useExportTripHistoryMutation,
@@ -16,9 +17,11 @@ import {
 } from "@/redux/api/bookingApi";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import { mapApiDriver } from "@/features/drivers/utils/helpers";
+import { formatTripId } from "@/utils/helpers";
 import {
   mapApiBooking,
   mapPatchToApiPayload,
+  isAwaitingApproval,
   apiErrorMessage,
   statusLabel,
   assignFilterToUnassignQuery,
@@ -282,6 +285,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     id: string,
     patch: Record<string, any>,
     skipConfirm?: boolean,
+    clientWarnings: string[] = [],
   ) => {
     const existingTrip = (trips || []).find(
       (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
@@ -303,18 +307,43 @@ const TripHistory = ({ role }: { role?: string | null }) => {
 
     const executeUpdate = async (reason?: string) => {
       const payload = mapPatchToApiPayload(patch);
+      // Closing a trip still waiting for approval is a decline; any other
+      // cancel leaves the approval alone (never "rejected").
+      if (payload.bookingStatus === "cancelled" && isAwaitingApproval(existingTrip)) {
+        payload.isApproved = "rejected";
+      }
       // Staff status changes are corrections: the reason goes to the audit trail.
       if (reason) {
         if (payload.bookingStatus === "cancelled") payload.cancellationReason = reason;
         else if (payload.bookingStatus === "no-show") payload.noShowReason = reason;
         else payload.reason = reason;
       }
+      const status = String(payload.bookingStatus || patch.status || "").toLowerCase();
+      const title =
+        status === "cancelled"
+          ? "Trip cancelled"
+          : status === "no-show" || status === "no_show"
+            ? "Marked no-show"
+            : status === "completed"
+              ? "Trip completed. Prior status kept in audit."
+              : isDriverAssign && patchDriverId
+                ? "Driver assigned"
+                : "Trip updated successfully";
       try {
-        await updateBookingMutation({ id, payload }).unwrap();
-        toast.success("Trip updated successfully");
+        const res = await updateBookingMutation({ id, payload }).unwrap();
+        actionToast({
+          key: `trip-update:${id}`,
+          ok: true,
+          title,
+          warnings: [...clientWarnings, ...responseWarnings(res)],
+        });
         refetchHistory();
       } catch (e: any) {
-        toast.error(apiErrorMessage(e, "Failed to update trip"));
+        actionToast({
+          key: `trip-update:${id}`,
+          ok: false,
+          title: apiErrorMessage(e, "Failed to update trip"),
+        });
       }
     };
 
@@ -329,8 +358,8 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       openConfirm({
         title: "Confirm Driver Assignment",
         message: patch.driverId
-          ? `Are you sure you want to assign driver "${driverName}" to Trip #${id}?`
-          : `Are you sure you want to unassign driver from Trip #${id}?`,
+          ? `Are you sure you want to assign driver "${driverName}" to Trip ${formatTripId(id)}?`
+          : `Are you sure you want to unassign driver from Trip ${formatTripId(id)}?`,
         confirmText: "Assign Driver",
         variant: "primary",
         onConfirm: executeUpdate,
@@ -349,7 +378,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       ) as string | undefined;
       openConfirm({
         title: "Confirm Status Change",
-        message: `Change the status of Trip #${id} to "${statusLabel(String(statusVal))}"?`,
+        message: `Change the status of Trip ${formatTripId(id)} to "${statusLabel(String(statusVal))}"?`,
         confirmText: "Update Status",
         variant: isUrgent ? "urgent" : "warning",
         reasonLabel: givenReason ? undefined : isNoShow ? "No-show reason" : "Reason for this change",

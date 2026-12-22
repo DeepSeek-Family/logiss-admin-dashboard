@@ -32,7 +32,7 @@ export const PrivateRoute = ({ children, role, allowedRoles }: PrivateRouteProps
 
   if (allowedRoles && !allowedRoles.includes(effectiveRole)) {
     toast.error("Access restricted: You do not have permission for this section.", {
-      id: "route-unauthorized",
+      id: "access-denied",
     });
     return (
       <Navigate to={effectiveRole === "admin" ? ROUTES.dashboard : ROUTES.operations} replace />

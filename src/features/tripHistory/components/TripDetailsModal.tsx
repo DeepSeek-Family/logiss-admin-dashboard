@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
+import { useGetCancelPreviewQuery } from "@/redux/api/bookingApi";
 import { toast } from "react-hot-toast";
 import {
   X,
@@ -229,6 +230,15 @@ export const TripDetailsModal = ({
   const isEditing = editMode && !readOnly;
   const [cancelMode, setCancelMode] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  // QA 2026-12-19: the actual fee (server calculation) before confirming.
+  const { data: cancelPreview } = useGetCancelPreviewQuery(String(trip?._id || trip?.id || ""), {
+    skip: !cancelMode || !(trip?._id || trip?.id),
+  });
+  const cancelFee = cancelPreview
+    ? /no.?show/i.test(cancelReason)
+      ? cancelPreview.noShow
+      : cancelPreview.cancel
+    : null;
   const [overrideReason, setOverrideReason] = useState("");
   const [performMode, setPerformMode] = useState(false);
   const [performMiles, setPerformMiles] = useState(
@@ -622,6 +632,13 @@ export const TripDetailsModal = ({
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                 />
+                {cancelFee && (
+                  <span className="text-xs font-medium text-ink-3 whitespace-nowrap">
+                    {cancelFee.totalPrice > 0
+                      ? `Fee ${money(cancelFee.totalPrice)} (passenger ${money(cancelFee.passengerCoPay)} / payer ${money(cancelFee.organizationContribution)})`
+                      : "No fee"}
+                  </span>
+                )}
                 <Button
                   variant="primary"
                   className="bg-urgent hover:bg-urgent/90"
@@ -648,8 +665,9 @@ export const TripDetailsModal = ({
                       costToCounty: penalty.fundingSourceCharge,
                       cost: penalty.fundingSourceCharge,
                     });
+                    // No toast here: the page's update handler shows the one toast once
+                    // the server answers (it may also ask to confirm first).
                     setCancelMode(false);
-                    toast.success(isNoShow ? "Marked no-show" : "Trip cancelled");
                   }}
                 >
                   Confirm
@@ -704,7 +722,6 @@ export const TripDetailsModal = ({
                       pricingSnapshot: quoted.snapshot,
                     });
                     setPerformMode(false);
-                    toast.success("Trip completed. Prior status kept in audit.");
                   }}
                 >
                   Complete & bill
@@ -788,15 +805,8 @@ export const TripDetailsModal = ({
                         className={INPUT}
                       />
                     </div>
-                    <div>
-                      <p className="text-xs text-ink-4 mb-1">Scheduled Time</p>
-                      <input
-                        type="time"
-                        value={form.scheduledTimeOfDay}
-                        onChange={(e) => set("scheduledTimeOfDay", e.target.value)}
-                        className={INPUT}
-                      />
-                    </div>
+                    {/* QA 2026-12-19: no separate "Scheduled Time": it was the
+                        pickup time again (same value). Edit it as Pickup Time below. */}
                   </div>
                 )}
 
@@ -1174,6 +1184,16 @@ export const TripDetailsModal = ({
                       {money(fareTotal(billingPayerCharge, billingCopay))}
                     </span>
                   </div>
+                  {/* QA 2026-12-19: the quote as booked, apart from the final billable amount. */}
+                  {trip?.originalQuote && (
+                    <div className="flex items-center justify-between text-xs text-ink-3 pt-1">
+                      <span>Original quote (before cancellation / no-show)</span>
+                      <span className="tabular-nums">
+                        {money(trip.originalQuote.totalPrice)} ({money(trip.originalQuote.passengerCopay)}{" "}
+                        passenger / {money(trip.originalQuote.fundingSourceCharge)} payer)
+                      </span>
+                    </div>
+                  )}
                   {isEditing && (
                     <p className="text-xs text-ink-4">
                       Fare is set by the funding source contract and recalculated on save.

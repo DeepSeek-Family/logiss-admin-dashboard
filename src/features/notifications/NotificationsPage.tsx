@@ -9,6 +9,7 @@ import {
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
 } from "@/redux/api/notificationsApi";
+import { useAcknowledgeNotificationMutation } from "@/redux/api/notifyApi";
 import {
   mapApiNotification,
   type MappedNotification,
@@ -34,6 +35,22 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
   const [markAllNotificationsRead, { isLoading: isMarkingAllRead }] =
     useMarkAllNotificationsReadMutation();
   const [markNotificationRead] = useMarkNotificationReadMutation();
+  const [acknowledge] = useAcknowledgeNotificationMutation();
+  const [ackingId, setAckingId] = useState<string | null>(null);
+
+  const acknowledgeNotice = async (n: MappedNotification) => {
+    const id = String(n.id);
+    setAckingId(id);
+    try {
+      await acknowledge(id).unwrap();
+      toast.success("Acknowledged");
+      refetch();
+    } catch (e: unknown) {
+      toast.error(apiErrorMessage(e, "Could not acknowledge"));
+    } finally {
+      setAckingId(null);
+    }
+  };
 
   const combined = useMemo(
     () =>
@@ -66,13 +83,14 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
       setReadNow((prev) => new Set(prev).add(id));
       markNotificationRead(id)
         .unwrap()
-        .catch(() =>
+        .catch((e) => {
           setReadNow((prev) => {
             const next = new Set(prev);
             next.delete(id);
             return next;
-          }),
-        );
+          });
+          toast.error(apiErrorMessage(e, "Could not mark the notification as read"), { id: `mark-read:${id}` });
+        });
     }
     if (n.link) navigate(n.link);
   };
@@ -127,7 +145,12 @@ const Notifications = ({ role: _role }: { role?: string | null }) => {
         </div>
       )}
 
-      <NotificationList filtered={combined} onOpen={openNotification} />
+      <NotificationList
+        filtered={combined}
+        onOpen={openNotification}
+        onAcknowledge={acknowledgeNotice}
+        ackingId={ackingId}
+      />
 
       {totalItems > 0 && (
         <Pagination

@@ -4,6 +4,7 @@ import { MAPS_AUTH_FAILURE_EVENT, mapsAuthFailed } from "@/shared/components/ui/
 import { useGetLiveDriversQuery, type ILiveDriver } from "@/redux/api/driverTrackingApi";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import { parseRouteCoordinate } from "@/utils/googleMaps";
+import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 
 /**
  * QA-15: the dispatch map. Was a drawing (grid + one curved line, drivers at
@@ -18,7 +19,21 @@ interface TripMapProps {
   selectedDriver: any;
   selectedTrip?: any;
   setSelectedTripId: (id: string) => void;
+  /** Extra classes for the outer box (e.g. a fixed height on Operations). */
+  className?: string;
 }
+
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] || ch,
+  );
+
+const infoHtml = (title: string, lines: string[]) => `
+  <div style="font-family: sans-serif; padding: 4px; max-width: 240px;">
+    <div style="font-weight: 600; font-size: 13px; color: #111;">${escapeHtml(title)}</div>
+    ${lines.map((l) => `<div style="font-size: 12px; color: #333; margin-top: 3px;">${escapeHtml(l)}</div>`).join("")}
+  </div>`;
 
 /** Positions refresh this often (the driver app shares about every 15 s). */
 const POLL_MS = 15_000;
@@ -34,12 +49,14 @@ const ageText = (seconds: number) =>
 const markerColor = (d: ILiveDriver) =>
   !d.location?.live ? "#9CA3AF" : d.trip ? "#0F6E56" : "#2969CD";
 
-export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripId }) => {
+export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripId, className = "" }) => {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const driverMarkersRef = useRef<any[]>([]);
   const tripLayerRef = useRef<any[]>([]);
   const fittedRef = useRef(false);
+  const infoWindowRef = useRef<any>(null);
+  const infoGenRef = useRef(0);
   const [mapError, setMapError] = useState<string | null>(null);
   const { data } = useGetLiveDriversQuery(undefined, { pollingInterval: POLL_MS });
   const liveDrivers = data?.drivers ?? [];
@@ -71,6 +88,7 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
           streetViewControl: false,
           fullscreenControl: false,
         });
+        infoWindowRef.current = new google.maps.InfoWindow();
       })
       .catch(() => active && setMapError("Google Maps did not load (check the Maps API key for this website)."));
     return () => {
@@ -110,7 +128,22 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
         },
         zIndex: d.location.live ? 2 : 1,
       });
-      if (d.trip) marker.addListener("click", () => setSelectedTripId(d.trip!.bookingId));
+      marker.addListener("click", () => {
+        if (d.trip) setSelectedTripId(d.trip.bookingId);
+        const info = infoWindowRef.current;
+        const fix = d.location;
+        if (!info || !fix) return;
+        const gen = ++infoGenRef.current;
+        const status = `${fix.live ? "Live" : "Last known"} · ${ageText(fix.ageSeconds)}${d.trip ? ` · trip ${d.trip.status}` : d.onDuty ? " · available" : ""}`;
+        info.setContent(infoHtml(d.name, [status, "Looking up address…"]));
+        info.open(map, marker);
+        void reverseGeocodeLngLat(fix.lng, fix.lat).then((address) => {
+          if (gen !== infoGenRef.current) return;
+          info.setContent(
+            infoHtml(d.name, [status, address || labelledCoordinates(fix.lat, fix.lng)]),
+          );
+        });
+      });
       driverMarkersRef.current.push(marker);
     }
     // First data: show every driver; later refreshes keep the dispatcher's view.
@@ -133,11 +166,16 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
     const drop = parseRouteCoordinate(selectedTrip.dropOffLocationRaw);
     if (!pickup || !drop) return;
     let active = true;
-    const dot = (position: { lat: number; lng: number }, color: string, title: string) =>
-      new google.maps.Marker({
+    const dot = (
+      position: { lat: number; lng: number },
+      color: string,
+      label: string,
+      stored: string | undefined,
+    ) => {
+      const marker = new google.maps.Marker({
         position,
         map,
-        title,
+        title: `${label}: ${stored || ""}`.trim(),
         icon: {
           path: google.maps.SymbolPath.CIRCLE,
           scale: 8,
@@ -147,9 +185,26 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
           strokeWeight: 2,
         },
       });
+      // Click: the booked street address, else a lookup, else labelled GPS.
+      marker.addListener("click", () => {
+        const info = infoWindowRef.current;
+        if (!info) return;
+        const gen = ++infoGenRef.current;
+        info.setContent(infoHtml(label, [stored || "Looking up address…"]));
+        info.open(map, marker);
+        if (stored) return;
+        void reverseGeocodeLngLat(position.lng, position.lat).then((address) => {
+          if (gen !== infoGenRef.current) return;
+          info.setContent(
+            infoHtml(label, [address || labelledCoordinates(position.lat, position.lng)]),
+          );
+        });
+      });
+      return marker;
+    };
     tripLayerRef.current.push(
-      dot(pickup, "#2969CD", `Pickup: ${selectedTrip.pickupAddressText || ""}`.trim()),
-      dot(drop, "#EF4444", `Drop-off: ${selectedTrip.dropoffAddressText || ""}`.trim()),
+      dot(pickup, "#2969CD", "Pickup", selectedTrip.pickupAddressText),
+      dot(drop, "#EF4444", "Drop-off", selectedTrip.dropoffAddressText),
     );
     void getDrivingRoutePath(google, [pickup, drop]).then((path) => {
       if (!active) return;
@@ -170,7 +225,7 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
   const noFix = liveDrivers.filter((d) => !d.location).length;
 
   return (
-    <div className="relative bg-bg rounded-xl border border-line-2 overflow-hidden min-h-[260px]">
+    <div className={`relative bg-bg rounded-xl border border-line-2 overflow-hidden min-h-[260px] ${className}`}>
       <div ref={mapDivRef} className="absolute inset-0" />
       {mapError ? (
         <div className="absolute inset-0 flex items-center justify-center bg-white/90 p-6 text-center text-xs text-urgent">

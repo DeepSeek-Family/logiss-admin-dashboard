@@ -1,4 +1,6 @@
 import React from "react";
+import { formatTripId } from "@/utils/helpers";
+import { tripVehicleDisplay } from "@/features/bookings/utils/helpers";
 import { X, Repeat, MapPin, Search, ChevronRight } from "lucide-react";
 import { Avatar, Badge } from "@/shared/components/ui";
 
@@ -44,7 +46,7 @@ export const QuickDispatchModal: React.FC<QuickDispatchModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-semibold text-ink">Quick Dispatch</h3>
-              <p className="text-xs text-ink-4">#{dispatchModalTrip.tripId}</p>
+              <p className="text-xs text-ink-4">{formatTripId(dispatchModalTrip.tripId)}</p>
             </div>
           </div>
           <button
@@ -170,7 +172,12 @@ export const QuickDispatchModal: React.FC<QuickDispatchModalProps> = ({
                         </div>
                         <div className="flex items-center gap-2">
                           <p className="text-xs text-ink-4 uppercase tracking-normal">
-                            {driver.vehicle.type} · {driver.vehicle.plate}
+                            {(() => {
+                              const v = tripVehicleDisplay(null, driver);
+                              return v.state === "assigned"
+                                ? [v.type || v.label, v.plate].filter(Boolean).join(" · ") || "—"
+                                : v.label;
+                            })()}
                           </p>
                           {driver.status !== "available" && (
                             <span className="text-xs font-medium text-warning-dark bg-warning/10 px-1 rounded">

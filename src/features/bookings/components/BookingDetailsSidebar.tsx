@@ -8,13 +8,15 @@ import {
   TripStatusBadge,
   loadGoogleMapsScript,
 } from "@/shared/components/ui";
-import { tripTypeLabel, formatTime, formatUsDate, formatTripId } from "@/utils/helpers";
+import { tripTypeLabel, formatTime, formatUsDate } from "@/utils/helpers";
 import { driverDutyStatusLabel, isDriverOnDuty } from "@/features/drivers/utils/helpers";
 import {
   isRoundTrip,
   resolveMediaUrl,
   parseLatLng,
   extractBookingStopsCoords,
+  tripRef,
+  tripVehicleDisplay,
 } from "../utils/helpers";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 
@@ -144,7 +146,8 @@ interface BookingDetailsSidebarProps {
   smartDrivers: any[];
   activeTab: string;
   closeBooking: () => void;
-  handleAssign: (driverId: string) => void;
+  /** `clientWarnings` (e.g. off duty) go into the one assign toast. */
+  handleAssign: (driverId: string, clientWarnings?: string[]) => void;
   handleReject: () => void;
   handleApprove: () => void;
   handleDispatch: () => void;
@@ -184,7 +187,7 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
             <div>
               <div className="flex items-center gap-2 mb-0.5">
                 <span className="text-xs text-ink-4">
-                  {formatTripId(selectedBooking?.id || selectedBooking?._id)}
+                  {tripRef(selectedBooking)}
                 </span>
                 <TripStatusBadge status={selectedBooking.status} />
                 {selectedBooking.adminStatus && (
@@ -391,20 +394,26 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                         <Edit2 size={10} /> Change
                       </button>
                     </div>
-                    {(assignedDriver.vehicle?.type || assignedDriver.vehicle?.plate) && (
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line-2">
-                        <div>
-                          <p className="text-xs text-ink-4 mb-0.5">Vehicle</p>
-                          <p className="text-xs font-medium text-ink">
-                            {assignedDriver.vehicle?.type || "—"}
-                          </p>
+                    {(() => {
+                      // QA 2026-12-22 (C): the real vehicle, or say there is none.
+                      const v = tripVehicleDisplay(selectedBooking, assignedDriver);
+                      return v.state === "assigned" ? (
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line-2">
+                          <div>
+                            <p className="text-xs text-ink-4 mb-0.5">Vehicle</p>
+                            <p className="text-xs font-medium text-ink">
+                              {[v.label, v.type].filter(Boolean).join(" · ") || "—"}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-ink-4 mb-0.5">Plate</p>
+                            <p className="text-xs text-ink">{v.plate || "—"}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-xs text-ink-4 mb-0.5">Plate</p>
-                          <p className="text-xs text-ink">{assignedDriver.vehicle?.plate || "—"}</p>
-                        </div>
-                      </div>
-                    )}
+                      ) : (
+                        <p className="pt-2 border-t border-line-2 text-xs text-ink-4">{v.label}</p>
+                      );
+                    })()}
                   </div>
                 ) : !isAssigning ? (
                   <div
@@ -490,7 +499,10 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                               variant="outline"
                               size="sm"
                               onClick={() => {
-                                handleAssign(driver.id);
+                                handleAssign(
+                                  driver.id,
+                                  isDriverOnDuty(driver) ? [] : [`${driver.name} is off duty`],
+                                );
                                 setIsAssigning(false);
                               }}
                               disabled={driver.hasConflict}

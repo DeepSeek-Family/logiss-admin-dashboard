@@ -1,13 +1,23 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Check, LayoutGrid, Pencil, Loader2, ShieldCheck } from "lucide-react";
+import { X, Check, LayoutGrid, Pencil, Loader2, ShieldCheck, Database } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge, Button } from "@/shared/components/ui";
-import { useUpdateDispatcherAccessMutation } from "@/redux/api/dispatcherManagementApi";
+import {
+  ALL_DATA_SCOPE,
+  useUpdateDispatcherAccessMutation,
+  type IDataScope,
+} from "@/redux/api/dispatcherManagementApi";
+import {
+  DataScopePicker,
+  describeDataScope,
+  isEmptyDataScope,
+  useDataScopeNames,
+} from "./DataScopePicker";
 import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { ALL_PERMISSIONS, PERMISSION_GROUPS } from "../permissions";
-import { permissionsForUser } from "../utils/permissionLabels";
+import { permissionsForUser, roleHasActionLimits, rolePages } from "../utils/permissionLabels";
 
 interface AccessScopeModalProps {
   user: {
@@ -23,6 +33,8 @@ interface AccessScopeModalProps {
     roleName?: string;
     roleActive?: boolean;
     rolePermissions?: string[];
+    /** QA-17: Funding Sources whose data the user sees. */
+    dataScope?: IDataScope;
   };
   onClose: () => void;
   /** Open straight into edit mode (from the table's "Edit Access" button). */
@@ -47,6 +59,34 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
   const [roleChoice, setRoleChoice] = useState<string>(user.roleId || "");
   const { data: roles = [] } = useGetRolesQuery(undefined, { skip: !canEdit });
   const chosenRole = roles.find((r) => r._id === roleChoice);
+  const [dataScope, setDataScope] = useState<IDataScope>(user.dataScope ?? ALL_DATA_SCOPE);
+  const scopeNames = useDataScopeNames();
+  // Set when the custom list was copied from a role whose pages had action limits.
+  const [copiedFrom, setCopiedFrom] = useState<{ name: string; limited: boolean } | null>(null);
+
+  // QA-17: leaving a role for "Custom pages" starts from that role's pages, not an empty list.
+  // A user who was on a custom list (no role) gets their own list back instead.
+  const changeRoleChoice = (next: string) => {
+    if (next === roleChoice) return;
+    if (!next && roleChoice) {
+      const leaving = roles.find((r) => r._id === roleChoice);
+      const perms =
+        leaving?.permissions ?? (roleChoice === user.roleId ? user.rolePermissions : undefined);
+      if (user.roleId && perms) {
+        setSelected(rolePages(perms));
+        setCopiedFrom({
+          name: leaving?.name ?? user.roleName ?? "the role",
+          limited: roleHasActionLimits(perms),
+        });
+      } else {
+        setSelected((user.permissions || []).map(normalizeKey));
+        setCopiedFrom(null);
+      }
+    } else if (next) {
+      setCopiedFrom(null);
+    }
+    setRoleChoice(next);
+  };
 
   // Paths the user already has that are not in the matrix — kept as-is on save.
   const extraKeys = useMemo(
@@ -78,14 +118,30 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
   const cancelEdit = () => {
     setSelected((user.permissions || []).map(normalizeKey));
     setRoleChoice(user.roleId || "");
+    setCopiedFrom(null);
+    setDataScope(user.dataScope ?? ALL_DATA_SCOPE);
     setEditing(false);
   };
 
   const save = async () => {
     if (!user.id) return;
+    if (isEmptyDataScope(dataScope)) {
+      toast.error("Tick at least one organization, Funding Source or Private pay.");
+      return;
+    }
     try {
-      if (roleChoice) await updateAccess({ id: user.id, roleId: roleChoice }).unwrap();
-      else await updateAccess({ id: user.id, roleId: null, accessScope: selected }).unwrap();
+      if (roleChoice) {
+        const role = chosenRole
+          ? {
+              _id: chosenRole._id,
+              name: chosenRole.name,
+              isActive: chosenRole.isActive,
+              permissions: chosenRole.permissions,
+            }
+          : undefined;
+        await updateAccess({ id: user.id, roleId: roleChoice, role, dataScope }).unwrap();
+      } else
+        await updateAccess({ id: user.id, roleId: null, accessScope: selected, dataScope }).unwrap();
       toast.success("Access updated");
       onClose();
     } catch (err) {
@@ -120,6 +176,12 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                 {user.roleActive === false ? " (disabled, no access right now)" : ""}
               </p>
             ) : null}
+            {!editing && role === "dispatcher" ? (
+              <p className="text-xs text-ink-3 mt-1 flex items-center gap-1">
+                <Database size={12} className="text-primary" /> Data:{" "}
+                {describeDataScope(user.dataScope, scopeNames)}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -137,7 +199,7 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
               <label className="block text-xs font-semibold text-ink-3 mb-1.5">Access from</label>
               <select
                 value={roleChoice}
-                onChange={(e) => setRoleChoice(e.target.value)}
+                onChange={(e) => changeRoleChoice(e.target.value)}
                 className="w-full bg-bg border border-line rounded-xl px-3 py-2 text-sm outline-none focus:ring-4 focus:ring-primary/10"
               >
                 <option value="">Custom pages (choose below)</option>
@@ -151,6 +213,9 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                   ))}
               </select>
             </div>
+            <div className="px-6 py-4 border-b border-line-2">
+              <DataScopePicker value={dataScope} onChange={setDataScope} disabled={saving} />
+            </div>
             {chosenRole ? (
               <div className="px-6 py-4 space-y-2">
                 {chosenRole.description ? (
@@ -163,6 +228,14 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
               </div>
             ) : (
             <>
+            {copiedFrom ? (
+              <div className="px-6 py-3 border-b border-line-2 bg-primary/5 text-xs text-ink-3">
+                Pages copied from role <span className="font-semibold text-ink">{copiedFrom.name}</span>.
+                {copiedFrom.limited
+                  ? " Custom pages allow every action on a ticked page; the role's action limits (for example view only) do not carry over."
+                  : ""}
+              </div>
+            ) : null}
             <div className="flex items-center justify-between px-6 py-3 border-b border-line-2 bg-bg/40">
               <span className="text-xs text-ink-4">Tap a page to select or unselect it.</span>
               <div className="flex gap-3">

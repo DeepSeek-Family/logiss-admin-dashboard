@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { AlertCircle, AlertTriangle, Check, Copy, Loader2, Mail, Phone } from "lucide-react";
 import { Card, Badge, Avatar, Pagination } from "@/shared/components/ui";
 import { SearchInput } from "@/shared/components/ui/SearchInput";
-import { formatShortDate, money } from "@/utils/helpers";
+import { formatShortDate, money, formatTripId } from "@/utils/helpers";
 import type { MappedPayment } from "../utils/helpers";
 
 const STATUS_FILTERS = ["all", "paid", "pending"];
@@ -152,7 +152,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                         className="inline-flex rounded-md bg-bg px-2 py-1 font-mono text-xs font-medium text-ink-3"
                         title={txn.tripId}
                       >
-                        #{txn.tripId.slice(-6)}
+                        {formatTripId(txn.tripId)}
                       </span>
                     ) : (
                       <span className="text-xs text-ink-4">—</span>

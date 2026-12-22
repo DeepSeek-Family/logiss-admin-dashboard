@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetCurrentUserProfileQuery } from "@/redux/api/userApi";
 import { hasPermission, type PermissionAction } from "./permissions";
+import type { IDataScope } from "@/redux/api/dispatcherManagementApi";
 
 const readStoredUser = (): Record<string, unknown> | null => {
   try {
@@ -61,4 +62,26 @@ export const useCanAction = () => {
     return (page: string, action: PermissionAction): boolean =>
       role === "SUPER_ADMIN" || role === "ADMIN" || hasPermission(set, page, action);
   }, [profile?.role, profile?.permissions, reduxUser, scope]);
+};
+
+/**
+ * QA-17: the signed-in user's own data scope from /user/profile, as a picker
+ * value. null = all data (Super Admin, or staff without a scope).
+ */
+export const useMyDataScope = (): IDataScope | null => {
+  const { data } = useGetCurrentUserProfileQuery();
+  const raw = (data?.data as { dataScope?: { countyIds?: string[]; includePrivatePay?: boolean } | null })
+    ?.dataScope;
+  return useMemo(
+    () =>
+      raw && Array.isArray(raw.countyIds)
+        ? {
+            all: false,
+            payerIds: [],
+            countyIds: raw.countyIds,
+            includePrivatePay: Boolean(raw.includePrivatePay),
+          }
+        : null,
+    [raw],
+  );
 };

@@ -63,6 +63,25 @@ export function resolveRolePermissions(permissions: string[]): ResolvedPermissio
   });
 }
 
+/**
+ * The pages a role reaches, as a custom page list ("/bookings:view" → "/bookings").
+ * Used when an admin switches a user from a role to "Custom pages" (QA-17), so the
+ * role's pages start ticked instead of the list starting empty.
+ */
+export function rolePages(permissions: string[]): string[] {
+  return [...new Set(permissions.map((p) => splitPermission(normalizeKey(p))[0]))];
+}
+
+/** True when some page of the role is limited to certain actions (e.g. view only). */
+export function roleHasActionLimits(permissions: string[]): boolean {
+  const pages = new Map<string, boolean>();
+  permissions.forEach((p) => {
+    const [page, action] = splitPermission(normalizeKey(p));
+    pages.set(page, (pages.get(page) ?? false) || action === null);
+  });
+  return [...pages.values()].some((whole) => !whole);
+}
+
 export function permissionsForUser(user: {
   role?: string;
   permissions?: string[];

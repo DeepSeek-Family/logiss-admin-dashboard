@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, Clock, MapPin, UserRound } from "lucide-react";
 import { Avatar, Badge, Card, TripStatusBadge } from "@/shared/components/ui";
-import { formatTime } from "@/utils/helpers";
+import { formatTime, formatTripId } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord } from "../types";
 import { parseClockTimeToMinutes } from "../utils/dateTime";
 
@@ -91,7 +91,7 @@ const ScheduleAgenda = ({
                           {pickupTime}
                         </span>
                         <span className="font-mono text-xs text-ink-4 lg:mt-1 lg:block">
-                          #{String(trip.id).slice(-6)}
+                          {formatTripId(trip.id)}
                         </span>
                       </div>
 

@@ -21,6 +21,13 @@ export interface INotificationItem {
   entityId?: string;
   /** Dashboard path that opens the record, e.g. /bookings?bookingId=… */
   link?: string;
+  /** QA-14: "passive" | "normal" | "urgent". */
+  urgency?: "passive" | "normal" | "urgent";
+  ackRequired?: boolean;
+  acknowledgedAt?: string | null;
+  /** QA 2026-12-19: closed by the system (e.g. the trip was cancelled). */
+  resolvedAt?: string | null;
+  resolvedReason?: string;
   [key: string]: any;
 }
 

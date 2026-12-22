@@ -350,7 +350,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[130px]">Map</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[150px]">Trip Reason</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Trip Type</th>
-                <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Payer</th>
+                <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Funding Source</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[120px]">Zone</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap text-right min-w-[72px]">
                   Miles
@@ -549,10 +549,12 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       placeholder="Unassigned"
                       disabled={Boolean((trip as { awaitingWillCall?: boolean }).awaitingWillCall)}
                       disabledTitle={WILL_CALL_BEFORE_DRIVER_TOOLTIP}
-                      onAssign={(driverId) =>
+                      onAssign={(driverId, clientWarnings) =>
                         updateTrip(
                           trip.id,
                           driverId ? { driverId, status: "assigned" } : { driverId: "" },
+                          undefined,
+                          clientWarnings,
                         )
                       }
                       className={`${INLINE_EDIT_INPUT_CLASS} w-[210px] ${trip.driverId ? "" : "text-ink-4"}`}
@@ -572,7 +574,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       <div className="w-2.5 h-2.5 rounded-full border-2 border-primary shrink-0" />
                       <RouteLocationLabel
                         locationRaw={trip.pickupLocationRaw}
-                        displayFallback={trip?.pickup}
+                        displayFallback={trip?.pickupAddressText || trip?.pickup}
                       />
 
                       {trip?.stop || (trip?.stops && trip.stops.length > 0) ? (
@@ -591,7 +593,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       <MapPin size={13} className="text-urgent shrink-0" />
                       <RouteLocationLabel
                         locationRaw={trip.dropOffLocationRaw}
-                        displayFallback={trip?.dropoff}
+                        displayFallback={trip?.dropoffAddressText || trip?.dropoff}
                         className="text-ink-2"
                       />
                     </div>
