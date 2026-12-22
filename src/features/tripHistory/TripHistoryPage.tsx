@@ -12,6 +12,7 @@ import {
   requiredFieldError,
   statusChangeConfirm,
   tripActionTitle,
+  driverClearedByPendingReview,
   withStatusReason,
 } from "../bookings/utils/tripActions";
 import {
@@ -340,10 +341,16 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       });
       try {
         const res = await updateBookingMutation({ id, payload }).unwrap();
+        // #8: back to Pending Review takes the driver off: say so in the one toast.
+        const driverCleared = driverClearedByPendingReview({
+          hadDriver: Boolean(existingDriverId),
+          payload,
+          response: res,
+        });
         actionToast({
           key: `trip-update:${id}`,
           ok: true,
-          title,
+          title: driverCleared ? tripActionTitle({ ref, driverCleared }) : title,
           warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
         refetchHistory();
@@ -465,7 +472,10 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         )}
 
         {activeTab === "trips" && (
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
+          // QA 12/22 round 5 #15: was `shrink-0`, so at ~1294px the toolbar
+          // kept its full width and the whole page scrolled sideways. Now it
+          // may shrink and its controls wrap onto a second line.
+          <div className="flex items-center gap-2 flex-wrap min-w-0 lg:justify-end">
             <TripHistoryRangeFilters
               startDate={historyStartDate}
               endDate={historyEndDate}
