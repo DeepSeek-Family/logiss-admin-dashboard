@@ -42,7 +42,13 @@ import {
 import { useGetLiveDriversQuery } from "@/redux/api/driverTrackingApi";
 import { useGetTripActivitiesQuery } from "@/redux/api/tripActivityApi";
 import { LIVE_TRIPS_POLL_MS, useGetLiveTripsQuery } from "./api/liveTripsApi";
-import { driverLocationState, isLiveTrip, liveActivityRows, orDash } from "./utils/liveTrips";
+import {
+  driverLocationState,
+  isLiveTrip,
+  liveActivityRows,
+  liveTripDay,
+  orDash,
+} from "./utils/liveTrips";
 import {
   EmergencyProtocolModal,
   LiveTripRiderProfile,
@@ -51,6 +57,12 @@ import {
   TripFocusMode,
   TripMap,
 } from "@/features/liveTrips";
+
+/** Same look as the Urgent mark: a trip from an earlier day still open. */
+const OverdueMark = () => (
+  <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">Overdue</span>
+);
+
 const LiveTrips = ({ role }: { role?: string | null }) => {
   const navigate = useNavigate();
   const [selectedTripId, setSelectedTripId] = useState<string>("");
@@ -94,6 +106,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
     { skip: !selectedTrip?.id, pollingInterval: LIVE_TRIPS_POLL_MS },
   );
   const activityRows = selectedTrip ? liveActivityRows(activityData?.data) : [];
+  const selectedDay = liveTripDay(selectedTrip?.serviceDate);
 
   const [driverSearch, setDriverSearch] = useState("");
   const [selectedRiderProfile, setSelectedRiderProfile] = useState<any>(null);
@@ -177,51 +190,60 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
           <section className="space-y-2">
             <p className="text-xs text-ink-4 px-1 mb-1">Active Trips</p>
             {activeTrips.length > 0 ? (
-              activeTrips.map((trip: any) => (
-                <Card
-                  key={trip.id}
-                  hover
-                  onClick={() => setSelectedTripId(trip.id)}
-                  className={`p-4 cursor-pointer transition-colors ${selectedTripId === trip.id ? "border-primary ring-1 ring-primary/10 shadow-sm" : ""} ${trip.isUrgent ? "border-l-2 border-l-urgent" : ""}`}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-ink-4">{tripRef(trip)}</span>
-                      {trip.isUrgent && (
-                        <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">
-                          Urgent
-                        </span>
-                      )}
+              activeTrips.map((trip: any) => {
+                const day = liveTripDay(trip.serviceDate);
+                return (
+                  <Card
+                    key={trip.id}
+                    hover
+                    onClick={() => setSelectedTripId(trip.id)}
+                    className={`p-4 cursor-pointer transition-colors ${selectedTripId === trip.id ? "border-primary ring-1 ring-primary/10 shadow-sm" : ""} ${trip.isUrgent ? "border-l-2 border-l-urgent" : ""}`}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-ink-4">{tripRef(trip)}</span>
+                        {trip.isUrgent && (
+                          <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">
+                            Urgent
+                          </span>
+                        )}
+                        {day.overdue && <OverdueMark />}
+                      </div>
+                      <TripStatusBadge status={trip.status} />
                     </div>
-                    <TripStatusBadge status={trip.status} />
-                  </div>
 
-                  <div className="flex items-center gap-2 mb-3">
-                    <Avatar initials={trip?.rider?.initials || "?"} size="xs" />
-                    <span className="text-sm font-medium text-ink truncate">
-                      {trip?.rider?.name || "Unknown"}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-ink-4">
-                    <div className="flex items-center gap-1.5">
-                      <Truck size={11} className="shrink-0" />
-                      <span className="truncate">{driverNameOf(trip)}</span>
-                      {driverLocationState(trip.driverId, liveDrivers).kind === "none" && (
-                        <span className="shrink-0 rounded bg-bg px-1.5 py-0.5 text-ink-4 border border-line-2">
-                          No location
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span>{orDash(trip.requestedPickup)}</span>
-                      <span className="text-primary font-medium">
-                        {orDash(trip.appointmentTime)}
+                    <div className="flex items-center gap-2 mb-3">
+                      <Avatar initials={trip?.rider?.initials || "?"} size="xs" />
+                      <span className="text-sm font-medium text-ink truncate">
+                        {trip?.rider?.name || "Unknown"}
                       </span>
                     </div>
-                  </div>
-                </Card>
-              ))
+
+                    <div className="flex items-center justify-between text-xs text-ink-4">
+                      <div className="flex items-center gap-1.5">
+                        <Truck size={11} className="shrink-0" />
+                        <span className="truncate">{driverNameOf(trip)}</span>
+                        {driverLocationState(trip.driverId, liveDrivers).kind === "none" && (
+                          <span className="shrink-0 rounded bg-bg px-1.5 py-0.5 text-ink-4 border border-line-2">
+                            No location
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {day.showDate && (
+                          <span className={day.overdue ? "text-urgent font-medium" : ""}>
+                            {day.dateLabel}
+                          </span>
+                        )}
+                        <span>{orDash(trip.requestedPickup)}</span>
+                        <span className="text-primary font-medium">
+                          {orDash(trip.appointmentTime)}
+                        </span>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })
             ) : (
               <div className="p-8 text-center bg-bg rounded-xl border border-line-2">
                 <p className="text-xs text-ink-4">No active trips</p>
@@ -259,8 +281,10 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                   <span className="text-xs text-ink-4">{tripRef(selectedTrip)}</span>
                   <TripStatusBadge status={selectedTrip.status} />
                   <span className="text-xs text-ink-4">
-                    Pickup {orDash(selectedTrip.requestedPickup)}
+                    Pickup {selectedDay.showDate && `${selectedDay.dateLabel} `}
+                    {orDash(selectedTrip.requestedPickup)}
                   </span>
+                  {selectedDay.overdue && <OverdueMark />}
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -286,7 +310,10 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                 <div
                   className="flex items-center gap-3 p-3 rounded-xl bg-bg hover:bg-bg/80 cursor-pointer transition-colors group"
                   onClick={() =>
-                    setSelectedRiderProfile({ ...selectedTrip.rider, mobility: selectedTrip.mobility })
+                    setSelectedRiderProfile({
+                      ...selectedTrip.rider,
+                      mobility: selectedTrip.mobility,
+                    })
                   }
                 >
                   <Avatar initials={selectedTrip.rider.initials} size="sm" className="shrink-0" />
@@ -390,7 +417,9 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                     <div key={log.id} className="relative flex items-center gap-3">
                       <div
                         className={`absolute -left-[17px] w-2.5 h-2.5 rounded-full border-2 border-white z-10 ${
-                          i === activityRows.length - 1 ? "bg-primary ring-2 ring-primary/20" : "bg-accent"
+                          i === activityRows.length - 1
+                            ? "bg-primary ring-2 ring-primary/20"
+                            : "bg-accent"
                         }`}
                       />
                       <span className="text-xs flex-1 text-ink">{log.event}</span>
