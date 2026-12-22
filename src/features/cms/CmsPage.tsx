@@ -29,6 +29,7 @@ import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 
 import {
   defaultOrgSettings,
+  hasSavedOrgSupport,
   mapApiCompanySupportToOrg,
   mapOrgSettingsToApiBody,
   orgSettingsError,
@@ -315,11 +316,19 @@ const CMS = ({ role }: { role?: string | null }) => {
                   </button>
                 </div>
               ) : (
-                <OrgSettingsForm
-                  orgSettings={orgSettings}
-                  setOrgSettings={setOrgSettings}
-                  disabled={isSaving}
-                />
+                <>
+                  {!hasSavedOrgSupport(supportRecord) && (
+                    <p className="mb-4 text-sm text-ink-3">
+                      No organization or support details are saved yet. The grey text in
+                      each field is only an example.
+                    </p>
+                  )}
+                  <OrgSettingsForm
+                    orgSettings={orgSettings}
+                    setOrgSettings={setOrgSettings}
+                    disabled={isSaving}
+                  />
+                </>
               )}
               <div className="flex items-center justify-between p-4 mt-8 border rounded-lg bg-bg border-line-2">
                 <div className="flex gap-4">

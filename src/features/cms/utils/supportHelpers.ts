@@ -51,3 +51,13 @@ export const mapOrgSettingsToApiBody = (org: OrgSettings): ICompanySupportBody =
  */
 export const orgSettingsError = (body: ICompanySupportBody): string | null =>
   !body.organizationName || !body.supportEmail ? "Organization name and support email are required." : null;
+
+/**
+ * QA round 6 #11: true when the server has a record with at least one value.
+ * GET /company-support answers `data: {}` when nothing was ever saved, and a
+ * record of empty strings when it was saved blank; both load as an empty form,
+ * so the page says so instead of showing only placeholders.
+ */
+export const hasSavedOrgSupport = (record?: ICompanySupport | null): boolean =>
+  Boolean(record?._id) &&
+  Object.values(mapOrgSettingsToApiBody(mapApiCompanySupportToOrg(record))).some(Boolean);
