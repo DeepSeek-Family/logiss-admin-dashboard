@@ -11,7 +11,7 @@
     "dev": "vite",
     "prebuild": "node scripts/security/scan-malware.cjs",
     "build": "vite build",
-    "lint": "eslint . && node scripts/check-typography.cjs",
+    "lint": "eslint . && node scripts/check-typography.cjs && node scripts/check-toast.cjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -665,8 +665,9 @@ export const TripDetailsModal = ({
                       costToCounty: penalty.fundingSourceCharge,
                       cost: penalty.fundingSourceCharge,
                     });
+                    // No toast here: the page's update handler shows the one toast once
+                    // the server answers (it may also ask to confirm first).
                     setCancelMode(false);
-                    toast.success(isNoShow ? "Marked no-show" : "Trip cancelled");
                   }}
                 >
                   Confirm
@@ -721,7 +722,6 @@ export const TripDetailsModal = ({
                       pricingSnapshot: quoted.snapshot,
                     });
                     setPerformMode(false);
-                    toast.success("Trip completed. Prior status kept in audit.");
                   }}
                 >
                   Complete & bill

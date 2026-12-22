@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, Loader2, KeyRound, Copy, Check } from "lucide-react";
-import toast from "react-hot-toast";
+import { actionToast } from "@/shared/feedback/actionToast";
 import { Button } from "@/shared/components/ui";
 import {
   useMfaEnableMutation,
@@ -21,7 +21,7 @@ export const RecoveryCodesList = ({ codes }: { codes: string[] }) => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Copy failed. Write the codes down instead.");
+      actionToast({ key: "mfa-copy", ok: false, title: "Copy failed. Write the codes down instead." });
     }
   };
   return (
@@ -69,7 +69,8 @@ interface MfaStepProps {
   mfaToken: string;
   email: string;
   /** The session from the server, handled exactly like a normal login. */
-  onSession: (session: MfaSession, message?: string) => void;
+  /** `warnings` are shown as lines inside the one sign-in toast (never a second toast). */
+  onSession: (session: MfaSession, message?: string, warnings?: string[]) => void;
   onBack: () => void;
 }
 
@@ -92,7 +93,13 @@ export const MfaStep = ({ mode, mfaToken, email, onSession, onBack }: MfaStepPro
     startSetup({ mfaToken })
       .unwrap()
       .then((res) => setSetup(res.data))
-      .catch((err) => toast.error(apiErrorMessage(err, "Could not start MFA setup")));
+      .catch((err) =>
+        actionToast({
+          key: "mfa-setup",
+          ok: false,
+          title: apiErrorMessage(err, "Could not start MFA setup"),
+        }),
+      );
   }, [mode, mfaToken, startSetup]);
 
   const submit = async (e: React.FormEvent) => {
@@ -102,12 +109,13 @@ export const MfaStep = ({ mode, mfaToken, email, onSession, onBack }: MfaStepPro
     try {
       if (mode === "verify") {
         const res = await verify({ mfaToken, code: value }).unwrap();
-        if (res.data.recoveryCodesLeft != null) {
-          toast(
-            `Recovery code used. ${res.data.recoveryCodesLeft} left — make new ones in Settings → Security.`,
-          );
-        }
-        onSession(res.data, res.message);
+        const warnings =
+          res.data.recoveryCodesLeft != null
+            ? [
+                `Recovery code used. ${res.data.recoveryCodesLeft} left — make new ones in Settings → Security.`,
+              ]
+            : [];
+        onSession(res.data, res.message, warnings);
       } else {
         const res = await enable({ mfaToken, code: value }).unwrap();
         const { recoveryCodes, ...session } = res.data;
@@ -115,7 +123,7 @@ export const MfaStep = ({ mode, mfaToken, email, onSession, onBack }: MfaStepPro
       }
     } catch (err) {
       setCode("");
-      toast.error(apiErrorMessage(err, "The code is not correct"));
+      actionToast({ key: "login", ok: false, title: apiErrorMessage(err, "The code is not correct") });
     }
   };
 
