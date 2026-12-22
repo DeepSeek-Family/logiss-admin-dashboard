@@ -31,19 +31,8 @@ export const EmergencyProtocolModal: React.FC<EmergencyProtocolModalProps> = ({ 
           </div>
           <span className="text-xs font-medium text-urgent">911</span>
         </a>
-        <a
-          href="tel:+18045550911"
-          className="flex items-center justify-between p-4 bg-bg rounded-xl border border-line-2 hover:bg-primary-light transition-colors"
-        >
-          <div className="flex items-center gap-3">
-            <Phone size={18} className="text-primary" />
-            <div>
-              <p className="text-sm font-medium text-ink">Logiss Emergency Line</p>
-              <p className="text-xs text-ink-4">(804) 555-0911</p>
-            </div>
-          </div>
-          <span className="text-xs font-medium text-primary">Call</span>
-        </a>
+        {/* QA round 5 #2: a made-up company emergency number was here.
+            Add the real one from settings once it is configured. */}
       </div>
       <button
         onClick={onClose}

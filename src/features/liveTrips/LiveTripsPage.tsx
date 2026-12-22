@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Phone,
@@ -30,11 +30,19 @@ import {
 } from "lucide-react";
 import { actionToast } from "@/shared/feedback/actionToast";
 import { Card, Avatar, Badge, Button, TripStatusBadge } from "@/shared/components/ui";
-import { useTrips } from "@/hooks/useTrips";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
 import { useDrivers } from "@/hooks/useDrivers";
-import { tripTypeLabel, formatTime } from "@/utils/helpers";
-import { tripRef, tripVehicleDisplay, tripVehicleLine } from "@/features/bookings/utils/helpers";
+import { tripTypeLabel } from "@/utils/helpers";
+import {
+  mapApiBooking,
+  tripRef,
+  tripVehicleDisplay,
+  tripVehicleLine,
+} from "@/features/bookings/utils/helpers";
+import { useGetLiveDriversQuery } from "@/redux/api/driverTrackingApi";
+import { useGetTripActivitiesQuery } from "@/redux/api/tripActivityApi";
+import { LIVE_TRIPS_POLL_MS, useGetLiveTripsQuery } from "./api/liveTripsApi";
+import { driverLocationState, isLiveTrip, liveActivityRows, orDash } from "./utils/liveTrips";
 import {
   EmergencyProtocolModal,
   LiveTripRiderProfile,
@@ -45,27 +53,47 @@ import {
 } from "@/features/liveTrips";
 const LiveTrips = ({ role }: { role?: string | null }) => {
   const navigate = useNavigate();
-  const [selectedTripId, setSelectedTripId] = useState<string>("LOGISS-2847");
+  const [selectedTripId, setSelectedTripId] = useState<string>("");
   const [selectedDriverProfile, setSelectedDriverProfile] = useState<any>(null);
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
   const [isFullView, setIsFullView] = useState(false);
   const [dispatchModalTrip, setDispatchModalTrip] = useState<any>(null);
 
-  const { trips, loading: tripsLoading } = useTrips();
+  // QA round 5 #1: every trip with a driver that is not finished (GET /booking/live).
+  const {
+    data: liveBookings,
+    isLoading: tripsLoading,
+    isError: tripsError,
+  } = useGetLiveTripsQuery(undefined, { pollingInterval: LIVE_TRIPS_POLL_MS });
   const { drivers, loading: driversLoading } = useDrivers();
+  const { data: liveDriverData } = useGetLiveDriversQuery(undefined, {
+    pollingInterval: LIVE_TRIPS_POLL_MS,
+  });
+  const liveDrivers = liveDriverData?.drivers;
 
+  const trips = useMemo(() => (liveBookings ?? []).map(mapApiBooking), [liveBookings]);
   const loading = tripsLoading || driversLoading;
 
-  const activeTrips = (trips || []).filter((t: any) =>
-    ["en_route", "arrived", "in_trip", "assigned"].includes(t?.status || ""),
-  );
+  const activeTrips = trips.filter((t: any) => isLiveTrip(t));
 
+  // A trip that finished drops out of the list and out of the detail card.
   const selectedTrip =
-    (trips || []).find((t: any) => t?.id === selectedTripId) ||
+    activeTrips.find((t: any) => t?.id === selectedTripId) ||
     (activeTrips.length > 0 ? activeTrips[0] : null);
   const selectedDriver = selectedTrip
     ? (drivers || []).find((d: any) => d?.id === selectedTrip.driverId)
     : null;
+  const driverNameOf = (trip: any) =>
+    trip?.driverName ||
+    (drivers || []).find((d: any) => d.id === trip?.driverId)?.name ||
+    "Unassigned";
+
+  // QA round 5 #2: the real driver steps of the selected trip, not a fixed list.
+  const { data: activityData, isError: activityError } = useGetTripActivitiesQuery(
+    { bookingId: selectedTrip?.id, limit: 50 },
+    { skip: !selectedTrip?.id, pollingInterval: LIVE_TRIPS_POLL_MS },
+  );
+  const activityRows = selectedTrip ? liveActivityRows(activityData?.data) : [];
 
   const [driverSearch, setDriverSearch] = useState("");
   const [selectedRiderProfile, setSelectedRiderProfile] = useState<any>(null);
@@ -136,7 +164,11 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
 
       <div>
         <h1 className="type-page-title">Live Trips</h1>
-        <p className="text-sm text-ink-4 mt-0.5">{activeTrips.length} active trips</p>
+        <p className="text-sm text-ink-4 mt-0.5">
+          {tripsError
+            ? "Could not load live trips"
+            : `${activeTrips.length} active ${activeTrips.length === 1 ? "trip" : "trips"}`}
+        </p>
       </div>
 
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -174,15 +206,17 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                   <div className="flex items-center justify-between text-xs text-ink-4">
                     <div className="flex items-center gap-1.5">
                       <Truck size={11} className="shrink-0" />
-                      <span className="truncate">
-                        {(drivers || []).find((d: any) => d.id === trip?.driverId)?.name ||
-                          "Unassigned"}
-                      </span>
+                      <span className="truncate">{driverNameOf(trip)}</span>
+                      {driverLocationState(trip.driverId, liveDrivers).kind === "none" && (
+                        <span className="shrink-0 rounded bg-bg px-1.5 py-0.5 text-ink-4 border border-line-2">
+                          No location
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span>{trip.requestedPickup || formatTime(trip.scheduledTime)}</span>
+                      <span>{orDash(trip.requestedPickup)}</span>
                       <span className="text-primary font-medium">
-                        {trip.appointmentTime || "—"}
+                        {orDash(trip.appointmentTime)}
                       </span>
                     </div>
                   </div>
@@ -225,8 +259,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                   <span className="text-xs text-ink-4">{tripRef(selectedTrip)}</span>
                   <TripStatusBadge status={selectedTrip.status} />
                   <span className="text-xs text-ink-4">
-                    Pickup{" "}
-                    {selectedTrip.requestedPickup || formatTime(selectedTrip.scheduledTime) || "—"}
+                    Pickup {orDash(selectedTrip.requestedPickup)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -252,7 +285,9 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
               <div className="grid grid-cols-2 gap-3 mb-4">
                 <div
                   className="flex items-center gap-3 p-3 rounded-xl bg-bg hover:bg-bg/80 cursor-pointer transition-colors group"
-                  onClick={() => setSelectedRiderProfile(selectedTrip.rider)}
+                  onClick={() =>
+                    setSelectedRiderProfile({ ...selectedTrip.rider, mobility: selectedTrip.mobility })
+                  }
                 >
                   <Avatar initials={selectedTrip.rider.initials} size="sm" className="shrink-0" />
                   <div className="min-w-0">
@@ -278,7 +313,10 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                   <div className="min-w-0">
                     <p className="text-xs text-ink-4 mb-0.5">Driver</p>
                     <p className="text-sm font-medium text-ink truncate">
-                      {selectedDriver?.name || "Unassigned"}
+                      {selectedDriver?.name || driverNameOf(selectedTrip)}
+                    </p>
+                    <p className="text-xs text-ink-4">
+                      {driverLocationState(selectedTrip.driverId, liveDrivers).label}
                     </p>
                     <span className="text-xs text-ink-4">
                       {(() => {
@@ -320,13 +358,13 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                   <div className="text-right">
                     <p className="text-ink-4 leading-none mb-0.5">Appt</p>
                     <p className="text-sm font-semibold text-primary leading-none">
-                      {selectedTrip.appointmentTime || "09:45 AM"}
+                      {orDash(selectedTrip.appointmentTime)}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-ink-4 leading-none mb-0.5">Pickup</p>
                     <p className="text-sm font-semibold text-ink leading-none">
-                      {selectedTrip.requestedPickup || "08:30 AM"}
+                      {orDash(selectedTrip.requestedPickup)}
                     </p>
                   </div>
                 </div>
@@ -343,35 +381,23 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
 
               <div className="relative pl-4 space-y-2.5">
                 <div className="absolute left-[5px] top-1 bottom-1 border-l border-dashed border-line-2" />
-                {[
-                  { time: "08:30 AM", event: "Assigned", status: "done" },
-                  { time: "08:45 AM", event: "Rider Picked Up", status: "done" },
-                  { time: "09:10 AM", event: "At Pharmacy Stop", status: "current" },
-                  { time: "—", event: "En Route to Destination", status: "upcoming" },
-                  { time: "—", event: "Completed", status: "upcoming" },
-                ].map((log, i) => (
-                  <div key={i} className="relative flex items-center gap-3">
-                    <div
-                      className={`absolute -left-[17px] w-2.5 h-2.5 rounded-full border-2 border-white z-10 ${
-                        log.status === "done"
-                          ? "bg-accent"
-                          : log.status === "current"
-                            ? "bg-primary ring-2 ring-primary/20"
-                            : "bg-line-2"
-                      }`}
-                    />
-                    <span
-                      className={`text-xs flex-1 ${log.status === "upcoming" ? "text-ink-4" : "text-ink"}`}
-                    >
-                      {log.event}
-                    </span>
-                    <span
-                      className={`text-xs ${log.status === "upcoming" ? "text-ink-4" : "text-primary"}`}
-                    >
-                      {log.time}
-                    </span>
-                  </div>
-                ))}
+                {activityRows.length === 0 ? (
+                  <p className="text-xs text-ink-4">
+                    {activityError ? "Could not load activity" : "No activity yet"}
+                  </p>
+                ) : (
+                  activityRows.map((log, i) => (
+                    <div key={log.id} className="relative flex items-center gap-3">
+                      <div
+                        className={`absolute -left-[17px] w-2.5 h-2.5 rounded-full border-2 border-white z-10 ${
+                          i === activityRows.length - 1 ? "bg-primary ring-2 ring-primary/20" : "bg-accent"
+                        }`}
+                      />
+                      <span className="text-xs flex-1 text-ink">{log.event}</span>
+                      <span className="text-xs text-primary">{log.time}</span>
+                    </div>
+                  ))
+                )}
               </div>
             </Card>
           )}
@@ -384,6 +410,10 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
           selectedTrip={selectedTrip}
           selectedDriver={selectedDriver}
           setIsFullView={setIsFullView}
+          activityRows={activityRows}
+          locationLabel={
+            selectedTrip ? driverLocationState(selectedTrip.driverId, liveDrivers).label : undefined
+          }
         />
       )}
     </div>

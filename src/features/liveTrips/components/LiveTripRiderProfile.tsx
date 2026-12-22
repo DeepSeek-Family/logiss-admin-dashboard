@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Phone, Mail, AlertTriangle, MessageSquare, Star } from "lucide-react";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
+import { orDash } from "../utils/liveTrips";
 
 interface LiveTripRiderProfileProps {
   profile: any;
@@ -32,7 +33,7 @@ export const LiveTripRiderProfile: React.FC<LiveTripRiderProfileProps> = ({ prof
             />
             <h4 className="text-xl font-semibold text-ink leading-tight">{profile.name}</h4>
             <div className="flex items-center gap-2 mt-2">
-              <span className="text-xs text-ink-4">{profile.id || "RID-2024-8821"}</span>
+              <span className="text-xs text-ink-4">{orDash(profile.id)}</span>
               <Badge variant="accent" dot>
                 Active
               </Badge>
@@ -42,12 +43,12 @@ export const LiveTripRiderProfile: React.FC<LiveTripRiderProfileProps> = ({ prof
           <div className="grid grid-cols-2 gap-3">
             <div className="p-4 bg-bg rounded-xl border border-line-2">
               <p className="text-xs text-ink-4 uppercase mb-1">Mobility</p>
-              <p className="text-sm font-medium text-primary">{profile.mobility || "Ambulatory"}</p>
+              <p className="text-sm font-medium text-primary">{profile.mobility || "Unknown"}</p>
             </div>
             <div className="p-4 bg-bg rounded-xl border border-line-2">
               <p className="text-xs text-ink-4 uppercase mb-1">Rating</p>
               <p className="text-sm font-medium text-warning flex items-center gap-1">
-                <Star size={12} fill="currentColor" /> {profile.rating || 4.9}
+                <Star size={12} fill="currentColor" /> {orDash(profile.rating)}
               </p>
             </div>
           </div>
@@ -58,13 +59,13 @@ export const LiveTripRiderProfile: React.FC<LiveTripRiderProfileProps> = ({ prof
               <div className="flex items-center gap-3 p-3 bg-bg rounded-xl border border-line-2">
                 <Phone size={14} className="text-ink-4" />
                 <span className="text-sm font-medium text-ink">
-                  {profile.phone || "(804) 555-0142"}
+                  {orDash(profile.phone)}
                 </span>
               </div>
               <div className="flex items-center gap-3 p-3 bg-bg rounded-xl border border-line-2">
                 <Mail size={14} className="text-ink-4" />
                 <span className="text-sm font-medium text-ink truncate">
-                  {profile.email || "margaret.t@example.com"}
+                  {orDash(profile.email)}
                 </span>
               </div>
             </div>
@@ -79,14 +80,14 @@ export const LiveTripRiderProfile: React.FC<LiveTripRiderProfileProps> = ({ prof
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-medium text-ink truncate">
-                    {profile.emergencyContact?.name || "Sarah Phillips"}
+                    {orDash(profile.emergencyContact?.name)}
                   </p>
                   <span className="text-xs text-ink-4 uppercase">
-                    {profile.emergencyContact?.relation || "Daughter"}
+                    {orDash(profile.emergencyContact?.relation)}
                   </span>
                 </div>
                 <p className="text-xs font-medium text-primary">
-                  {profile.emergencyContact?.phone || "(804) 555-9921"}
+                  {orDash(profile.emergencyContact?.phone)}
                 </p>
               </div>
             </div>
