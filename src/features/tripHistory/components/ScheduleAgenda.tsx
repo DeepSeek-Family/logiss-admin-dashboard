@@ -3,6 +3,8 @@ import { Avatar, Badge, Card, TripStatusBadge } from "@/shared/components/ui";
 import { formatTime, formatTripId } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord } from "../types";
 import { parseClockTimeToMinutes } from "../utils/dateTime";
+import { countLabel, isClosedTrip, routeStopText } from "../utils/schedule";
+import { mobilityLabel } from "@/features/bookings/utils/helpers";
 
 interface ScheduleAgendaProps {
   trips: TripHistoryRecord[];
@@ -61,11 +63,11 @@ const ScheduleAgenda = ({
                 <h3 id={`schedule-hour-${hour}`} className="text-xs font-semibold text-ink">
                   {hourLabel(hour)}
                 </h3>
-                <Badge variant="neutral">{hourTrips.length} bookings</Badge>
+                <Badge variant="neutral">{countLabel(hourTrips.length, "booking")}</Badge>
                 {hourTrips.length >= 10 ? <Badge variant="warning">High volume</Badge> : null}
                 {conflictsInHour > 0 ? (
                   <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-urgent">
-                    <AlertTriangle size={12} /> {conflictsInHour} conflicts
+                    <AlertTriangle size={12} /> {countLabel(conflictsInHour, "conflict")}
                   </span>
                 ) : null}
               </div>
@@ -102,22 +104,25 @@ const ScheduleAgenda = ({
                             {(trip as any).rider?.name || "Unknown rider"}
                           </p>
                           <p className="truncate text-xs text-ink-4">
-                            {(trip as any).mobility || "Ambulatory"}
+                            {mobilityLabel((trip as any).mobility)}
                           </p>
                         </div>
                       </div>
 
                       <div className="flex min-w-0 items-center gap-2 text-xs text-ink-3">
-                        <span className="truncate">{(trip as any).pickup || "Pickup unavailable"}</span>
+                        <span className="truncate">{routeStopText(trip, "pickup") || "Pickup unavailable"}</span>
                         <ArrowRight size={12} className="shrink-0 text-ink-4" />
                         <MapPin size={12} className="shrink-0 text-urgent" />
-                        <span className="truncate">{(trip as any).dropoff || "Drop-off unavailable"}</span>
+                        <span className="truncate">{routeStopText(trip, "dropoff") || "Drop-off unavailable"}</span>
                       </div>
 
                       <div className="flex min-w-0 items-center gap-2">
                         <UserRound size={13} className="shrink-0 text-ink-4" />
                         {driver ? (
                           <span className="truncate text-xs font-medium text-ink">{driver.name}</span>
+                        ) : isClosedTrip(trip) ? (
+                          // A closed trip is not waiting for a driver (QA round 5 #5).
+                          <span className="text-xs text-ink-4">—</span>
                         ) : (
                           <Badge variant="warning">Unassigned</Badge>
                         )}

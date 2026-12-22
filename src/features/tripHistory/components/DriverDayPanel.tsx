@@ -23,6 +23,8 @@ import {
   formatLocalDateKey,
   isSameCalendarDay,
 } from "../utils/dateTime";
+import { routeStopText } from "../utils/schedule";
+import { mobilityLabel } from "@/features/bookings/utils/helpers";
 
 interface DriverDayPanelProps {
   driver: TripHistoryDriver;
@@ -68,7 +70,7 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
     segs.push({
       kind: "pullout",
       time: addMinutes(firstStart, -DEPOT_BUFFER_MIN),
-      to: dayTrips[0].pickup,
+      to: routeStopText(dayTrips[0], "pickup"),
     });
 
     dayTrips.forEach((t: any, i: number) => {
@@ -86,7 +88,7 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
 
     const last = dayTrips[dayTrips.length - 1];
     const lastEnd = addMinutes(new Date(last.scheduledTime), estimateTripDurationMinutes(last));
-    segs.push({ kind: "pullin", time: lastEnd, from: last.dropoff });
+    segs.push({ kind: "pullin", time: lastEnd, from: routeStopText(last, "dropoff") });
     return segs;
   }, [dayTrips]);
 
@@ -260,14 +262,14 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-ink-3">
-                        <span className="truncate max-w-[120px]">{t.pickup || "—"}</span>
+                        <span className="truncate max-w-[120px]">{routeStopText(t, "pickup") || "—"}</span>
                         <ArrowRight size={11} className="text-ink-4 shrink-0" />
                         <MapPin size={10} className="text-urgent shrink-0" />
-                        <span className="truncate max-w-[120px]">{t.dropoff || "—"}</span>
+                        <span className="truncate max-w-[120px]">{routeStopText(t, "dropoff") || "—"}</span>
                       </div>
                       <div className="flex items-center gap-2 mt-2">
                         <Badge variant="neutral" className="text-xs">
-                          {t.mobility || "Ambulatory"}
+                          {mobilityLabel(t.mobility)}
                         </Badge>
                         {t.miles && <span className="text-xs text-ink-4">{t.miles} mi</span>}
                       </div>

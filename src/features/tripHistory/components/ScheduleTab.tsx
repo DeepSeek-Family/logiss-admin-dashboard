@@ -17,6 +17,7 @@ import {
   List,
 } from "lucide-react";
 import { Card, Avatar, Badge, UsDateInput } from "@/shared/components/ui";
+import { tripStatusStyle, tripStatusSwatch } from "@/shared/components/ui/tripStatusConfig";
 import { formatTime, formatUsDate, formatTripId } from "@/utils/helpers";
 import {
   assignFilterToUnassignQuery,
@@ -31,6 +32,12 @@ import {
   isSameCalendarDay,
   parseClockTimeToMinutes,
 } from "../utils/dateTime";
+import {
+  findScheduleConflicts,
+  hasDriver,
+  isUnassignedWork,
+  routeStopText,
+} from "../utils/schedule";
 
 interface ScheduleTabProps {
   drivers: TripHistoryDriver[];
@@ -60,7 +67,7 @@ const END_HOUR = 22;
 const TOTAL_HOURS = END_HOUR - START_HOUR;
 const TOTAL_MIN = TOTAL_HOURS * 60;
 
-const IN_PROGRESS = ["dispatched", "en_route", "arrived", "in_trip", "in-progress"];
+const IN_PROGRESS = ["dispatched", "en_route", "arrived", "in_trip", "in-progress", "trip-started"];
 const COMPLETED = ["completed", "trip-completed"];
 
 // Estimated trip length in minutes (duration string → miles → sensible default).
@@ -93,14 +100,18 @@ const pctFromMinutes = (mins: number) => {
   return (clamped / TOTAL_MIN) * 100;
 };
 
-// Status → left-accent + dot color, aligned with TripStatusBadge semantics.
-const statusAccent = (status: string) => {
-  if (IN_PROGRESS.includes(status)) return "bg-urgent";
-  if (COMPLETED.includes(status)) return "bg-accent";
-  if (status === "no_show" || status === "cancelled") return "bg-ink-4";
-  if (status === "arrived") return "bg-warning";
-  return "bg-primary";
-};
+// Status colours come from the badge map (QA 12/22 round 5 #14).
+const statusAccent = (status: string) => tripStatusSwatch(status);
+
+/** Legend entries: statuses the server stores, in trip order. */
+const LEGEND_STATUSES = [
+  "pending_review",
+  "assigned",
+  "in-progress",
+  "completed",
+  "cancelled",
+  "no-show",
+];
 
 export const ScheduleTab: React.FC<ScheduleTabProps> = ({
   drivers,
@@ -142,23 +153,21 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
     return m;
   }, [drivers]);
 
-  // Separate unassigned trips
-  const unassignedTrips = useMemo(() => {
-    return dayTrips.filter(
-      (t: any) =>
-        !t.driverId ||
-        String(t.driverId) === "null" ||
-        t.status === "unassigned" ||
-        t.status === "pending_review",
-    );
-  }, [dayTrips]);
+  // Trips that still need a driver (cancelled / declined / no-show / completed
+  // are not work to do: QA 12/22 round 5 #5).
+  const unassignedTrips = useMemo(() => dayTrips.filter(isUnassignedWork), [dayTrips]);
 
-  // Per-driver sorted trips + conflict detection (overlap with previous trip's est. end).
-  const { tripsByDriver, conflictIds } = useMemo(() => {
+  // Same driver or vehicle on overlapping open trips (QA 12/22 round 5 #6).
+  const conflictIds = useMemo(
+    () => findScheduleConflicts(dayTrips, estimateTripDurationMinutes),
+    [dayTrips],
+  );
+
+  // Per-driver sorted trips.
+  const tripsByDriver = useMemo(() => {
     const byDriver: Record<string, any[]> = {
       __UNASSIGNED__: unassignedTrips,
     };
-    const conflicts = new Set<string>();
     (drivers || []).forEach((d) => {
       byDriver[String(d.id)] = [];
     });
@@ -175,26 +184,16 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
       list.sort(
         (a, b) => new Date(a.scheduledTime).getTime() - new Date(b.scheduledTime).getTime(),
       );
-      for (let i = 1; i < list.length; i++) {
-        const prevEnd =
-          new Date(list[i - 1].scheduledTime).getTime() +
-          estimateTripDurationMinutes(list[i - 1]) * 60000;
-        const curStart = new Date(list[i].scheduledTime).getTime();
-        if (curStart < prevEnd) {
-          conflicts.add(list[i].id);
-          conflicts.add(list[i - 1].id);
-        }
-      }
     });
-    return { tripsByDriver: byDriver, conflictIds: conflicts };
+    return byDriver;
   }, [dayTrips, drivers, unassignedTrips]);
 
   // KPI metrics for the day.
   const kpis = useMemo(() => {
     const assigned = dayTrips.filter(
-      (t: any) => t.driverId && String(t.driverId) !== "null" && t.status !== "unassigned",
+      (t: any) => hasDriver(t) && t.status !== "unassigned",
     ).length;
-    const unassigned = dayTrips.length - assigned;
+    const unassigned = unassignedTrips.length;
     const inProgress = dayTrips.filter((t: any) => IN_PROGRESS.includes(t.status)).length;
     const completed = dayTrips.filter((t: any) => COMPLETED.includes(t.status)).length;
     const onDuty = (drivers || []).filter((d: any) => d?.onDuty).length;
@@ -220,7 +219,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
       conflicts: conflictIds.size,
       onDuty,
     };
-  }, [dayTrips, conflictIds, drivers, isToday, onboardingData]);
+  }, [dayTrips, conflictIds, drivers, isToday, onboardingData, unassignedTrips]);
 
   // Drivers shown on the board.
   const visibleDrivers = useMemo(() => {
@@ -719,7 +718,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                           {pullIn}
                           <button
                             onClick={() => onTripClick?.(trip.id)}
-                            title={`${formatTripId(trip.id)} · ${trip.rider?.name || ""}\nTime: ${displayTime}\nType: ${trip.type === "round_trip" || trip.type === "round-trip" ? "Round Trip" : "One Way"}\nPickup: ${trip.pickup || "—"}\nDrop-off: ${trip.dropoff || "—"}\nStatus: ${String(trip.status).replace(/_/g, " ")}${conflict ? " · ⚠ TIME CONFLICT" : ""}`}
+                            title={`${formatTripId(trip.id)} · ${trip.rider?.name || ""}\nTime: ${displayTime}\nType: ${trip.type === "round_trip" || trip.type === "round-trip" ? "Round Trip" : "One Way"}\nPickup: ${routeStopText(trip, "pickup") || "—"}\nDrop-off: ${routeStopText(trip, "dropoff") || "—"}\nStatus: ${String(trip.status).replace(/_/g, " ")}${conflict ? " · ⚠ TIME CONFLICT" : ""}`}
                             className={`absolute top-1 bottom-1 min-w-[130px] rounded-xl shadow-sm border bg-white transition-colors cursor-pointer flex flex-col overflow-visible group/trip z-20 hover:z-40 hover:-translate-y-0.5 text-left ${conflict ? "border-urgent ring-1 ring-urgent/30 hover:ring-urgent/50 hover:shadow-lg" : "border-line-2 hover:border-primary/50 hover:shadow-lg"}`}
                             style={{ left: `${startPct}%`, width: `${width}%` }}
                           >
@@ -735,7 +734,9 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                                   <AlertTriangle size={11} className="text-urgent shrink-0" />
                                 ) : inProgress ? (
                                   <span className="flex h-2 w-2 relative shrink-0">
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-urgent" />
+                                    <span
+                                      className={`relative inline-flex rounded-full h-2 w-2 ${statusAccent(trip.status)}`}
+                                    />
                                   </span>
                                 ) : null}
                               </div>
@@ -798,15 +799,10 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
 
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-4 px-1">
-        {[
-          { c: "bg-primary", l: "Scheduled" },
-          { c: "bg-warning", l: "Arrived" },
-          { c: "bg-urgent", l: "In progress" },
-          { c: "bg-accent", l: "Completed" },
-        ].map((x) => (
-          <div key={x.l} className="flex items-center gap-1.5">
-            <span className={`w-2.5 h-2.5 rounded-sm ${x.c}`} />
-            <span className="text-xs text-ink-4">{x.l}</span>
+        {LEGEND_STATUSES.map((status) => (
+          <div key={status} className="flex items-center gap-1.5">
+            <span className={`w-2.5 h-2.5 rounded-sm ${statusAccent(status)}`} />
+            <span className="text-xs text-ink-4">{tripStatusStyle(status).label}</span>
           </div>
         ))}
         <div className="flex items-center gap-1.5">

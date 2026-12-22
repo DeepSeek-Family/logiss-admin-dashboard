@@ -9,6 +9,7 @@ import {
   useGetRecentPendingBookingsQuery,
 } from "@/redux/apivtwo/dashboardOnvording";
 import { useGetAllActiveDriversQuery } from "@/redux/api/driversApi";
+import { useGetScheduleOnboardingQuery } from "@/redux/api/bookingApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { ROUTES } from "@/constants/routes";
 
@@ -54,6 +55,13 @@ const Operations = ({ role }: { role?: string | null }) => {
     undefined,
     { skip: !canViewDashboardWidgets(role) },
   );
+  // QA 12/22 round 5 #9: the same "today" counts as the Scheduled page (every
+  // trip whose service date is today in the business time zone). `trips` below
+  // is only the Pending Review queue, so it cannot count today's trips.
+  const { data: todayRes, isLoading: todayLoading } = useGetScheduleOnboardingQuery(undefined, {
+    skip: !canViewDashboardWidgets(role),
+    refetchOnMountOrArgChange: true,
+  });
   const totalVehicles: number | undefined = overviewRes?.data?.totalVehicles;
   const reports = reportsData?.data ?? [];
   const activeDuties = activeDriversRes?.data ?? [];
@@ -77,15 +85,8 @@ const Operations = ({ role }: { role?: string | null }) => {
     return s === "open" || s === "pending" || s === "reviewing";
   });
 
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const tripsToday = (trips || []).filter((t: any) => {
-    const d = t?.serviceDate || t?.scheduledTime;
-    return d && String(d).slice(0, 10) === todayKey;
-  }).length;
-  const completedToday = (trips || []).filter((t: any) => {
-    const d = t?.serviceDate || t?.scheduledTime;
-    return t?.status === "completed" && d && String(d).slice(0, 10) === todayKey;
-  }).length;
+  const tripsToday = todayRes?.data?.todayTotalTrips ?? 0;
+  const completedToday = todayRes?.data?.todayCompletedStatusTrips ?? 0;
   const completionRate = tripsToday > 0 ? Math.round((completedToday / tripsToday) * 100) : 0;
 
   if (showInitialLoader) {
@@ -105,7 +106,7 @@ const Operations = ({ role }: { role?: string | null }) => {
         <div>
           <h1 className="type-page-title">Operations</h1>
           <p className="text-sm text-ink-3 font-medium mt-1 tracking-normal flex items-center gap-2">
-            {trips.length} active and scheduled trips
+            {todayLoading ? "…" : tripsToday} {tripsToday === 1 ? "trip" : "trips"} today
             {loading ? (
               <Loader2 size={14} className="animate-spin text-primary" aria-label="Refreshing" />
             ) : null}
@@ -130,8 +131,8 @@ const Operations = ({ role }: { role?: string | null }) => {
         </button>
         <StatCard
           label="Trips Today"
-          value={tripsToday}
-          sub={`${pendingTrips.length} pending`}
+          value={todayLoading ? "…" : tripsToday}
+          sub={`${pendingTrips.length} pending review`}
           icon={Truck}
           accent="primary"
         />
