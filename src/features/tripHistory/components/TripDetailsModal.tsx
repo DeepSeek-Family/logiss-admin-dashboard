@@ -9,6 +9,7 @@ import {
   editDetailsErrorText,
   type EditDetailsErrors,
   canOfferAssignDriver,
+  canOfferManualComplete,
 } from "@/features/bookings/utils/tripActions";
 import {
   X,
@@ -637,7 +638,7 @@ export const TripDetailsModal = ({
                 <Button variant="outline" size="sm" icon={Pencil} onClick={startEdit}>
                   Edit Details
                 </Button>
-                {(trip.status === "no_show" || trip.status === "cancelled") && (
+                {canOfferManualComplete(trip) && (
                   <Button variant="primary" size="sm" onClick={() => setPerformMode(true)}>
                     Complete manually
                   </Button>

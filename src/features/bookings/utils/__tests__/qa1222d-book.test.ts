@@ -74,3 +74,22 @@ describe("QA round 5 #8: back to Pending Review unassigns the driver (one toast)
     expect(driverClearedByPendingReview({ hadDriver: true, payload, response: {} })).toBe(false);
   });
 });
+
+describe("QA round 5 #17: Complete manually is never offered for a declined trip", () => {
+  it("offered for a cancelled or no-show trip that was approved", async () => {
+    const { canOfferManualComplete } = await import("../tripActions");
+    expect(canOfferManualComplete({ status: "cancelled", isApproved: "approved" })).toBe(true);
+    expect(canOfferManualComplete({ status: "no_show", isApproved: "approved" })).toBe(true);
+  });
+  it("hidden for a declined trip, however its status reads", async () => {
+    const { canOfferManualComplete } = await import("../tripActions");
+    expect(canOfferManualComplete({ status: "cancelled", isApproved: "rejected" })).toBe(false);
+    expect(canOfferManualComplete({ status: "cancelled", rawStatus: "declined" })).toBe(false);
+  });
+  it("hidden for open and completed trips", async () => {
+    const { canOfferManualComplete } = await import("../tripActions");
+    expect(canOfferManualComplete({ status: "confirmed" })).toBe(false);
+    expect(canOfferManualComplete({ status: "completed" })).toBe(false);
+    expect(canOfferManualComplete(null)).toBe(false);
+  });
+});

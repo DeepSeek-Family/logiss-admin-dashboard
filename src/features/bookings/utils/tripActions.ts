@@ -197,6 +197,21 @@ export const canOfferAssignDriver = (
   return !closed(trip.status) && !closed(trip.rawStatus);
 };
 
+/**
+ * "Complete manually" (manual perform) is offered for a cancelled or no-show
+ * trip, but never for a declined one: it was never approved, so there is no
+ * trip to perform (QA 12/22 round 5, #17).
+ */
+export const canOfferManualComplete = (
+  trip: { status?: unknown; rawStatus?: unknown; isApproved?: unknown } | null | undefined,
+): boolean => {
+  if (!trip) return false;
+  if (String(trip.isApproved ?? "") === "rejected") return false;
+  const raw = String(trip.rawStatus ?? "").trim().toLowerCase();
+  if (raw === "declined" || raw === "rejected") return false;
+  return trip.status === "no_show" || trip.status === "cancelled";
+};
+
 const idText = (v: unknown): string =>
   v && typeof v === "object"
     ? String((v as { _id?: unknown; id?: unknown })._id ?? (v as { id?: unknown }).id ?? "")
