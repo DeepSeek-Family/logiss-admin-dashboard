@@ -8,6 +8,8 @@ import {
   type LatLngPoint,
 } from "@/utils/googleDrivingRoute";
 import { routePointsKey, type RouteSelectionState } from "../utils/addressChoice";
+import { tripPinMarkerOptions, type TripPinKind } from "@/shared/map/tripMarkers";
+import { MapLegend } from "@/shared/map/MapLegend";
 
 type Leg = "outbound" | "return";
 
@@ -212,27 +214,14 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
       option.path.forEach((p) => bounds.extend(p));
     });
 
-    const marker = (position: LatLngPoint, label: string, color: string, title: string) => {
-      const m = new google.maps.Marker({
-        position,
-        map,
-        title,
-        label: { text: label, color: "#FFFFFF", fontSize: "11px", fontWeight: "700" },
-        icon: {
-          path: google.maps.SymbolPath.CIRCLE,
-          scale: 11,
-          fillColor: color,
-          fillOpacity: 1,
-          strokeColor: "#FFFFFF",
-          strokeWeight: 2,
-        },
-      });
+    const pin = (position: LatLngPoint, kind: TripPinKind) => {
+      const m = new google.maps.Marker({ ...tripPinMarkerOptions(google, kind, { position }), map });
       overlaysRef.current.push(m);
       bounds.extend(position);
     };
-    if (pickup) marker(pickup, "P", "#2969CD", "Pickup");
-    if (stop && leg === "outbound") marker(stop, "S", "#F59E0B", "Stop");
-    if (dropoff) marker(dropoff, "D", "#DC2626", "Drop-off");
+    if (pickup) pin(pickup, "pickup");
+    if (stop && leg === "outbound") pin(stop, "stop");
+    if (dropoff) pin(dropoff, "dropoff");
 
     if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
   }, [routes, routesKey, routeKey, picked, activeLeg, roundTrip, pickup, dropoff, stop, scriptReady]);
@@ -272,7 +261,16 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
           Map could not load. The server will measure the trip miles itself.
         </p>
       ) : (
-        <div ref={mapRef} className="w-full h-64 bg-bg" />
+        <div className="relative">
+          <div ref={mapRef} className="w-full h-64 bg-bg" />
+          <MapLegend
+            shown={{
+              pickup: !!pickup,
+              stop: !!stop && leg === "outbound",
+              dropoff: !!dropoff,
+            }}
+          />
+        </div>
       )}
 
       <div className="p-2 space-y-1">

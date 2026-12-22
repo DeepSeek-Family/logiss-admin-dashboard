@@ -20,6 +20,8 @@ import {
   tripVehicleLine,
 } from "../utils/helpers";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
+import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { MapLegend } from "@/shared/map/MapLegend";
 
 const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -57,17 +59,12 @@ const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
           bounds.extend(pCoord);
           path.push(pCoord);
           new google.maps.Marker({
-            position: pCoord,
+            ...tripPinMarkerOptions(google, "pickup", {
+              position: pCoord,
+              address: booking.pickup,
+              time: booking.pickupTime || formatTime(booking.scheduledTime),
+            }),
             map,
-            title: `Pickup: ${booking.pickup || ""}`,
-            icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              scale: 8,
-              fillColor: "#2969CD",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2,
-            },
           });
         }
 
@@ -75,17 +72,12 @@ const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
           bounds.extend(sCoord);
           path.push(sCoord);
           new google.maps.Marker({
-            position: sCoord,
+            ...tripPinMarkerOptions(google, "stop", {
+              position: sCoord,
+              index: i,
+              address: i === 0 ? booking.stopAddressText : undefined,
+            }),
             map,
-            title: `Stop ${i + 1}`,
-            icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              scale: 7,
-              fillColor: "#F59E0B",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2,
-            },
           });
         });
 
@@ -93,17 +85,12 @@ const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
           bounds.extend(dCoord);
           path.push(dCoord);
           new google.maps.Marker({
-            position: dCoord,
+            ...tripPinMarkerOptions(google, "dropoff", {
+              position: dCoord,
+              address: booking.dropoff,
+              time: booking.appointmentTime ? `Appt ${booking.appointmentTime}` : undefined,
+            }),
             map,
-            title: `Drop-off: ${booking.dropoff || ""}`,
-            icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              scale: 8,
-              fillColor: "#EF4444",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2,
-            },
           });
         }
 
@@ -133,11 +120,23 @@ const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
     };
   }, [booking]);
 
+  const stopCount = extractBookingStopsCoords(booking).length;
   return (
-    <div
-      ref={mapRef}
-      className="w-full h-44 rounded-xl border border-line-2 overflow-hidden shadow-sm my-2"
-    />
+    <div className="relative my-2">
+      <div
+        ref={mapRef}
+        className="w-full h-44 rounded-xl border border-line-2 overflow-hidden shadow-sm"
+      />
+      <MapLegend
+        shown={{
+          pickup: !!parseLatLng(booking.pickupLocationRaw || booking.pickupLocation || booking.pickup),
+          stop: stopCount > 0,
+          dropoff: !!parseLatLng(
+            booking.dropOffLocationRaw || booking.dropOffLocation || booking.dropoff,
+          ),
+        }}
+      />
+    </div>
   );
 };
 

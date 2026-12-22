@@ -54,6 +54,8 @@ import {
 } from "../../bookings/utils/helpers";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
+import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { MapLegend } from "@/shared/map/MapLegend";
 import {
   PRICING_METHOD_LABELS,
   quoteFares,
@@ -64,7 +66,10 @@ const TripRouteGoogleMap: React.FC<{
   pickupLoc: any;
   dropoffLoc: any;
   stopsLoc?: any[];
-}> = ({ pickupLoc, dropoffLoc, stopsLoc = [] }) => {
+  /** Hover text of the pins. */
+  pickupText?: unknown;
+  dropoffText?: unknown;
+}> = ({ pickupLoc, dropoffLoc, stopsLoc = [], pickupText, dropoffText }) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const routeDrawGenRef = useRef(0);
 
@@ -90,62 +95,34 @@ const TripRouteGoogleMap: React.FC<{
 
         const routePath: any[] = [];
 
-        // Pickup Marker (Blue)
+        const google = (window as any).google;
+
+        // Pickup (green "P"), stops (grey 1, 2…), drop-off (red "D").
         bounds.extend(pCoord);
         routePath.push(pCoord);
-        new (window as any).google.maps.Marker({
-          position: pCoord,
+        new google.maps.Marker({
+          ...tripPinMarkerOptions(google, "pickup", { position: pCoord, address: pickupText }),
           map,
-          title: "Pickup Location",
-          icon: {
-            path: (window as any).google.maps.SymbolPath.CIRCLE,
-            scale: 9,
-            fillColor: "#2969CD",
-            fillOpacity: 1,
-            strokeColor: "#FFFFFF",
-            strokeWeight: 2,
-          },
         });
 
-        // Stops Markers (Green/Amber)
         parsedStops.forEach((sCoord, i) => {
           bounds.extend(sCoord);
           routePath.push(sCoord);
-          new (window as any).google.maps.Marker({
-            position: sCoord,
+          new google.maps.Marker({
+            ...tripPinMarkerOptions(google, "stop", { position: sCoord, index: i }),
             map,
-            title: `Stop ${i + 1}`,
-            icon: {
-              path: (window as any).google.maps.SymbolPath.CIRCLE,
-              scale: 8,
-              fillColor: "#F59E0B",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2,
-            },
           });
         });
 
-        // Dropoff Marker (Red)
         bounds.extend(dCoord);
         routePath.push(dCoord);
-        new (window as any).google.maps.Marker({
-          position: dCoord,
+        new google.maps.Marker({
+          ...tripPinMarkerOptions(google, "dropoff", { position: dCoord, address: dropoffText }),
           map,
-          title: "Drop-off Location",
-          icon: {
-            path: (window as any).google.maps.SymbolPath.CIRCLE,
-            scale: 9,
-            fillColor: "#EF4444",
-            fillOpacity: 1,
-            strokeColor: "#FFFFFF",
-            strokeWeight: 2,
-          },
         });
 
         if (routePath.length > 1) {
           const waypointPath = [...routePath];
-          const google = (window as any).google;
           let routeLine = createDirectionalRoutePolyline(google, map, waypointPath, "#2969CD");
           void getDrivingRoutePath(google, waypointPath).then((drivingPath) => {
             if (!active || drawGen !== routeDrawGenRef.current) return;
@@ -166,13 +143,17 @@ const TripRouteGoogleMap: React.FC<{
     return () => {
       active = false;
     };
-  }, [pickupLoc, dropoffLoc, stopsLoc]);
+  }, [pickupLoc, dropoffLoc, stopsLoc, pickupText, dropoffText]);
 
+  const hasStops = extractBookingStopsCoords({ stopAddressRaw: stopsLoc }).length > 0;
   return (
-    <div
-      ref={mapRef}
-      className="w-full h-52 rounded-xl border border-line-2 shadow-sm my-4 overflow-hidden"
-    />
+    <div className="relative my-4">
+      <div
+        ref={mapRef}
+        className="w-full h-52 rounded-xl border border-line-2 shadow-sm overflow-hidden"
+      />
+      <MapLegend shown={{ pickup: true, stop: hasStops, dropoff: true }} />
+    </div>
   );
 };
 
@@ -894,6 +875,8 @@ export const TripDetailsModal = ({
                     <TripRouteGoogleMap
                       pickupLoc={trip.pickupLocationRaw || trip.pickupLocation || trip.pickup}
                       dropoffLoc={trip.dropOffLocationRaw || trip.dropOffLocation || trip.dropoff}
+                      pickupText={trip.pickupAddressText || trip.pickup}
+                      dropoffText={trip.dropoffAddressText || trip.dropoff}
                       stopsLoc={
                         trip.stopAddressRaw
                           ? Array.isArray(trip.stopAddressRaw) &&
