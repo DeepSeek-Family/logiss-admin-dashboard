@@ -42,6 +42,7 @@ import {
   withStatusReason,
 } from "@/features/bookings/utils/tripActions";
 import { TripHistoryMap, TripDetailsModal } from "@/features/tripHistory";
+import { bookingFromByIdResponse } from "@/features/tripHistory/utils/tripPanel";
 import {
   useGetAllBookingsQuery,
   useGetAllAssignedBookingsQuery,
@@ -210,9 +211,12 @@ const Bookings = ({ role }: { role?: string | null }) => {
     return () => clearTimeout(timer);
   }, [driverSearch]);
 
+  // QA 12/22 round 6 #1: a trip opened from a notification needs the drivers
+  // list too (its driver and the Edit driver picker), on any tab.
+  const linkedBookingParam = searchParams.get("bookingId");
   const { data: apiDriversResponse, refetch: refetchDrivers } = useGetDriversQuery(
     { page: 1, limit: 200 },
-    { skip: activeTab !== "confirmed" },
+    { skip: activeTab !== "confirmed" && !linkedBookingParam },
   );
 
   const { data: searchedDriversResponse, isFetching: searchingDrivers } = useGetDriversQuery(
@@ -277,7 +281,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
     const isPendingReview =
       existingTrip?.status === "pending_review" ||
       existingTrip?.status === "pending" ||
-      activeTab === "pending";
+      // A trip opened from a notification is judged by its own status, not the tab.
+      (activeTab === "pending" && !(linkedTrip && existingTrip === linkedTrip));
 
     if (isDriverAssign && isPendingReview) {
       actionToast({
@@ -441,8 +446,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
   } = useGetBookingByIdQuery(linkedBookingId ?? "", { skip: !linkedBookingId });
   const linkedTrip = useMemo(
     () =>
-      linkedBookingId && linkedBookingResponse?.data
-        ? mapApiBooking(linkedBookingResponse.data)
+      // `[]` = not found / out of scope: nothing to open (not an empty "Rider").
+      linkedBookingId && bookingFromByIdResponse(linkedBookingResponse?.data)
+        ? mapApiBooking(bookingFromByIdResponse(linkedBookingResponse?.data)!)
         : null,
     [linkedBookingId, linkedBookingResponse],
   );
@@ -452,8 +458,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
       next.delete("bookingId");
       return next;
     });
+  const linkedBookingMissing =
+    Boolean(linkedBookingId && linkedBookingResponse) &&
+    !bookingFromByIdResponse(linkedBookingResponse?.data);
   useEffect(() => {
-    if (!linkedBookingError) return;
+    if (!linkedBookingError && !linkedBookingMissing) return;
     actionToast({
       key: `open:${linkedBookingId}`,
       ok: false,
@@ -461,7 +470,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
     });
     closeLinkedTrip();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedBookingError]);
+  }, [linkedBookingError, linkedBookingMissing]);
 
   const mergedDrivers = useMemo(() => {
     const merged = [...apiDrivers];

@@ -33,8 +33,11 @@ import {
   apiErrorMessage,
   tripRef,
   assignFilterToUnassignQuery,
+  cancelDialogPatch,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
+import { CancelTripModal } from "@/features/reports";
+import { needsCancelDialog } from "./utils/tripPanel";
 
 import {
   StatusUpdateModal,
@@ -185,6 +188,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   };
   const { vehicles, loading: fleetLoading } = useFleet();
 
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -323,6 +327,14 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       return;
     }
 
+    // QA 12/22 round 6 #7: Cancelled from the status dropdown opens the same
+    // cancel dialog as Bookings (reason, note, rules, fee); its confirm comes
+    // back here with skipConfirm, so there is one toast.
+    if (needsCancelDialog(patch, skipConfirm)) {
+      setCancelTargetId(String(id));
+      return;
+    }
+
     const executeUpdate = async (reason?: string) => {
       const mapped = mapPatchToApiPayload(patch);
       // Closing a trip still waiting for approval is a decline; any other
@@ -439,6 +451,21 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           item={editingCell.item}
           date={editingCell.date}
           onClose={() => setEditingCell(null)}
+        />
+      )}
+
+      {cancelTargetId && (
+        <CancelTripModal
+          bookingId={cancelTargetId}
+          tripLabel={tripRef(
+            (trips || []).find((t: any) => String(t.id) === cancelTargetId) ?? { id: cancelTargetId },
+          )}
+          onClose={() => setCancelTargetId(null)}
+          onConfirm={(reason, note) => {
+            const id = cancelTargetId;
+            setCancelTargetId(null);
+            void handleUpdateTrip(id, cancelDialogPatch(reason, note), true);
+          }}
         />
       )}
 

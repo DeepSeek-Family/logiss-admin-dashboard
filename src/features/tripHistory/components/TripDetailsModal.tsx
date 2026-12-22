@@ -59,16 +59,14 @@ import {
   cancelDialogPatch,
   tripVehicleDisplay,
   tripVehicleLine,
+  tripRef,
 } from "../../bookings/utils/helpers";
+import { changedOnlyPatch, editDetailsPatch, to12h, tripPanelDriver } from "../utils/tripPanel";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
-import {
-  PRICING_METHOD_LABELS,
-  quoteFares,
-  type PricingMethod,
-} from "@/hooks/usePricing";
+import { PRICING_METHOD_LABELS, quoteFares, type PricingMethod } from "@/hooks/usePricing";
 
 const TripRouteGoogleMap: React.FC<{
   pickupLoc: any;
@@ -202,16 +200,6 @@ const to24h = (val?: string): string => {
   if (ap === "PM" && h !== 12) h += 12;
   if (ap === "AM" && h === 12) h = 0;
   return `${String(h).padStart(2, "0")}:${m[2]}`;
-};
-// "HH:MM" → "h:MM AM/PM" for storage/display consistency with the rest of the app.
-const to12h = (hhmm?: string): string => {
-  if (!hhmm) return "";
-  const m = String(hhmm).match(/^(\d{1,2}):(\d{2})/);
-  if (!m) return String(hhmm);
-  let h = parseInt(m[1], 10);
-  const ap = h >= 12 ? "PM" : "AM";
-  h = h % 12 || 12;
-  return `${h}:${m[2]} ${ap}`;
 };
 const numFrom = (v?: string): string => {
   const m = String(v ?? "").match(/[\d.]+/);
@@ -361,7 +349,13 @@ export const TripDetailsModal = ({
   // QA 2026-12-22 bug 4: outside the editor the trip's saved driver is shown,
   // so a pick waiting for confirmation (or cancelled / failed) never shows.
   const shownDriverId = panelDriverId(isEditing, form.driverId, initialDriverId);
-  const driver = (drivers || []).find((d) => String(d?.id) === String(shownDriverId));
+  // QA 12/22 round 6 #1: the trip's own driver when the list lacks it.
+  const driver = tripPanelDriver(trip, drivers, shownDriverId);
+  const savedDriver = tripPanelDriver(trip, [], initialDriverId);
+  const driverOptions =
+    savedDriver && !(drivers || []).some((d) => String(d?.id) === String(savedDriver.id))
+      ? [savedDriver, ...(drivers || [])]
+      : drivers || [];
   const shownVehicle = tripVehicleDisplay(trip, driver);
   /** Open the editor on the trip as saved (drops an unconfirmed driver pick). */
   const startEdit = () => {
@@ -424,73 +418,15 @@ export const TripDetailsModal = ({
       return;
     }
     setErrors({});
-    const scheduledTimeOfDayVal = form.scheduledTimeOfDay || form.requestedPickup;
-    const scheduledTime =
-      form.scheduledDate && scheduledTimeOfDayVal
-        ? `${form.scheduledDate}T${scheduledTimeOfDayVal}:00`
-        : trip?.scheduledTime || trip?.serviceDate;
 
     // The server writes the audit entry (who / channel / what changed).
     const driverChanged = String(form.driverId || "") !== String(initialDriverId || "");
 
     // No fare in the patch: the server re-prices the booking from its contract.
-    const patch: Record<string, any> = {
-      scheduledDate: form.scheduledDate,
-      serviceDate: form.scheduledDate,
-      scheduledTime,
-      requestedPickup: to12h(scheduledTimeOfDayVal),
-      pickupTime: to12h(scheduledTimeOfDayVal),
-      appointmentTime: to12h(form.appointmentTime),
-      returnTime: form.returnTime ? to12h(form.returnTime) : undefined,
-      type: form.type,
-      tripType: form.type === "round-trip" ? "round-trip" : "one-way",
-      reason: form.reason,
-      tripReason: form.reason,
-      source: form.source,
-      programContext: form.source,
-      pickup: form.pickup,
-      pickupLocation: form.pickup,
-      stops: form.stops.map((s) => s.trim()).filter(Boolean),
-      stopAddress: form.stops.map((s) => s.trim()).filter(Boolean),
-      dropoff: form.dropoff,
-      dropOffLocation: form.dropoff,
-      mobility: form.mobility,
-      mobilityId: form.mobilityId,
-      mobilityRequirements: form.mobilityId || form.mobility,
-      passengers: Number(form.passengers) || 1,
-      passengerSeats: Number(form.passengers) || 1,
-      escort: form.escort,
-      notes: form.notes,
-      tripNote: form.notes,
-      privateNotes: form.privateNotes,
-      internalPrivateNote: form.privateNotes,
-      phone: form.phone,
-      rider: {
-        ...(trip?.rider || {}),
-        phone: form.phone,
-        age: form.age === "" ? undefined : Number(form.age),
-      },
-    };
-    // Round-trip return leg: no appointment of its own; a Will Call keeps
-    // "WILL CALL" until dispatch gives it a real time (that activates it).
-    if (trip?.legRole === "return") {
-      delete patch.appointmentTime;
-      delete patch.returnTime;
-      const t = String(patch.pickupTime || "");
-      if (!/\d/.test(t)) {
-        delete patch.pickupTime;
-        delete patch.requestedPickup;
-      }
-    }
-    // A required field the trip never had (older trips) is left out, not sent empty.
-    for (const k of ["appointmentTime", "tripReason", "reason", "pickupTime", "requestedPickup"]) {
-      if (k in patch && !String(patch[k] ?? "").trim()) delete patch[k];
-    }
-    if (trip?.legRole) {
-      // A leg is one trip; it is not turned back into a round trip.
-      delete patch.type;
-      delete patch.tripType;
-    }
+    const patchFor = (f: typeof form) => editDetailsPatch(f, trip);
+    // QA 12/22 round 6 #1: send only what staff changed, never a value the
+    // panel merely showed (an unloaded rider, phone or mobility).
+    const patch: Record<string, any> = changedOnlyPatch(patchFor(form), patchFor(savedForm));
 
     if (driverChanged) {
       // QA 2026-12-22 bug 3: same patch as the Bookings table (status "assigned").
@@ -506,7 +442,14 @@ export const TripDetailsModal = ({
 
     // Places: only the ones that were changed, as real points + their text.
     const edits = placeEdits.current;
-    for (const k of ["pickup", "pickupLocation", "dropoff", "dropOffLocation", "stops", "stopAddress"])
+    for (const k of [
+      "pickup",
+      "pickupLocation",
+      "dropoff",
+      "dropOffLocation",
+      "stops",
+      "stopAddress",
+    ])
       delete patch[k];
     if (edits.pickup !== undefined) {
       const point = await resolvePlace(form.pickup, edits.pickup);
@@ -530,7 +473,16 @@ export const TripDetailsModal = ({
       }
     }
 
-    onUpdate?.(trip.id || trip._id, patch);
+    if (!Object.keys(patch).length) {
+      // Nothing changed: no request, one toast.
+      actionToast({
+        key: `update:${trip.id || trip._id}`,
+        ok: true,
+        title: `No changes to ${tripRef(trip)}`,
+      });
+    } else {
+      onUpdate?.(trip.id || trip._id, patch);
+    }
     placeEdits.current = {};
     setEditMode(false);
   };
@@ -804,7 +756,9 @@ export const TripDetailsModal = ({
                         className={INPUT}
                       />
                       {errors.scheduledDate && (
-                        <p className="mt-1 text-xs font-medium text-urgent">{errors.scheduledDate}</p>
+                        <p className="mt-1 text-xs font-medium text-urgent">
+                          {errors.scheduledDate}
+                        </p>
                       )}
                     </div>
                     {/* QA 2026-12-19: no separate "Scheduled Time": it was the
@@ -1103,7 +1057,7 @@ export const TripDetailsModal = ({
                     className={`${INPUT} cursor-pointer`}
                   >
                     <option value="">Unassigned</option>
-                    {(drivers || []).map((d) => (
+                    {driverOptions.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
                       </option>
@@ -1204,8 +1158,9 @@ export const TripDetailsModal = ({
                     <div className="flex items-center justify-between text-xs text-ink-3 pt-1">
                       <span>Original quote (before cancellation / no-show)</span>
                       <span className="tabular-nums">
-                        {money(trip.originalQuote.totalPrice)} ({money(trip.originalQuote.passengerCopay)}{" "}
-                        passenger / {money(trip.originalQuote.fundingSourceCharge)} payer)
+                        {money(trip.originalQuote.totalPrice)} (
+                        {money(trip.originalQuote.passengerCopay)} passenger /{" "}
+                        {money(trip.originalQuote.fundingSourceCharge)} payer)
                       </span>
                     </div>
                   )}
