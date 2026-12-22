@@ -199,7 +199,13 @@ export const CancelTripModal = ({
                 )
               }
             >
-              {count > 1 ? `Cancel ${count} Bookings` : "Confirm Cancellation"}
+              {reason === "No Show"
+                ? count > 1
+                  ? `Mark ${count} as No-Show`
+                  : "Mark as No-Show"
+                : count > 1
+                  ? `Cancel ${count} Bookings`
+                  : "Confirm Cancellation"}
             </Button>
           </div>
         </div>

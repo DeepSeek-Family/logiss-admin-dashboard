@@ -8,8 +8,13 @@ import {
   type LatLngPoint,
 } from "@/utils/googleDrivingRoute";
 import { routePointsKey, type RouteSelectionState } from "../utils/addressChoice";
-import { tripPinMarkerOptions, type TripPinKind } from "@/shared/map/tripMarkers";
+import {
+  legendFitPadding,
+  tripPinMarkerOptions,
+  type TripPinKind,
+} from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
+import { pinAddress } from "../utils/recentAddresses";
 
 type Leg = "outbound" | "return";
 
@@ -25,6 +30,10 @@ interface RouteSelectMapProps {
   pickup: LatLngPoint | null;
   dropoff: LatLngPoint | null;
   stop?: LatLngPoint | null;
+  /** Address text of each point, for the pin's hover text ("Pickup: 12 Main St"). */
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  stopAddress?: string;
   roundTrip: boolean;
   onChange: (selection: RouteSelection) => void;
 }
@@ -60,6 +69,9 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
   pickup,
   dropoff,
   stop,
+  pickupAddress,
+  dropoffAddress,
+  stopAddress,
   roundTrip,
   onChange,
 }) => {
@@ -214,17 +226,35 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
       option.path.forEach((p) => bounds.extend(p));
     });
 
-    const pin = (position: LatLngPoint, kind: TripPinKind) => {
-      const m = new google.maps.Marker({ ...tripPinMarkerOptions(google, kind, { position }), map });
+    const pin = (position: LatLngPoint, kind: TripPinKind, address?: string) => {
+      const m = new google.maps.Marker({
+        ...tripPinMarkerOptions(google, kind, { position, address: pinAddress(address) }),
+        map,
+      });
       overlaysRef.current.push(m);
       bounds.extend(position);
     };
-    if (pickup) pin(pickup, "pickup");
-    if (stop && leg === "outbound") pin(stop, "stop");
-    if (dropoff) pin(dropoff, "dropoff");
+    if (pickup) pin(pickup, "pickup", pickupAddress);
+    if (stop && leg === "outbound") pin(stop, "stop", stopAddress);
+    if (dropoff) pin(dropoff, "dropoff", dropoffAddress);
 
-    if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
-  }, [routes, routesKey, routeKey, picked, activeLeg, roundTrip, pickup, dropoff, stop, scriptReady]);
+    // Room at the top so no pin sits under the legend (QA round 3, R3-6).
+    if (!bounds.isEmpty()) map.fitBounds(bounds, legendFitPadding(40));
+  }, [
+    routes,
+    routesKey,
+    routeKey,
+    picked,
+    activeLeg,
+    roundTrip,
+    pickup,
+    dropoff,
+    stop,
+    pickupAddress,
+    dropoffAddress,
+    stopAddress,
+    scriptReady,
+  ]);
 
   if (!hasPoints) return null;
 

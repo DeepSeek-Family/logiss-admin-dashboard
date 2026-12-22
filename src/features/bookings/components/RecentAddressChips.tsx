@@ -1,7 +1,7 @@
 import { History } from "lucide-react";
 import type { IRecentAddress } from "@/redux/api/bookingApi";
 import { recentChoices, recentToFormCoords } from "../utils/recentAddresses";
-import { sharedPointRows } from "../utils/addressChoice";
+import { untrustedRecentRows } from "../utils/addressChoice";
 
 interface RecentAddressChipsProps {
   rows?: IRecentAddress[];
@@ -22,8 +22,7 @@ export const RecentAddressChips = ({ rows, current, onPick, max = 4 }: RecentAdd
   if (!choices.length) return null;
   // Checked over every row (the one in the field too), not only the chips shown.
   const all = rows ?? [];
-  const shared = sharedPointRows(all);
-  const untrusted = new Set(all.filter((_, i) => shared.has(i)));
+  const untrusted = untrustedRecentRows(all);
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
       <span className="flex items-center gap-1 text-xs text-ink-4">

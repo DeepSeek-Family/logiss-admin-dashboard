@@ -266,6 +266,8 @@ export interface IRecentAddress {
   location: number[];
   lastUsedAt?: string;
   useCount?: number;
+  /** false: the server doubts this point belongs to this address (look the text up instead). */
+  locationTrusted?: boolean;
 }
 
 export interface ICreateBookingPayload {

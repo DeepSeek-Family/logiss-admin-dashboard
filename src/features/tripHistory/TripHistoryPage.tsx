@@ -9,6 +9,12 @@ import { toast } from "react-hot-toast";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import { mergeAssignWarnings } from "../bookings/utils/assignWarnings";
 import {
+  requiredFieldError,
+  statusChangeConfirm,
+  tripActionTitle,
+  withStatusReason,
+} from "../bookings/utils/tripActions";
+import {
   useGetAllTripHistoryQuery,
   useExportTripHistoryMutation,
   useUpdateBookingMutation,
@@ -24,7 +30,7 @@ import {
   mapPatchToApiPayload,
   isAwaitingApproval,
   apiErrorMessage,
-  statusLabel,
+  tripRef,
   assignFilterToUnassignQuery,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
@@ -306,30 +312,32 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     const isStatusUpdate =
       patchStatus !== undefined && String(patchStatus) !== String(existingStatus);
 
+    // Same trip number as everywhere else ("#LOGISS-8680F6"), R3-8.
+    const ref = tripRef(existingTrip ?? { id });
+
+    // R3-5: a required field can't be emptied — nothing is sent, one error toast.
+    const missing = requiredFieldError(patch);
+    if (missing) {
+      actionToast({ key: `trip-update:${id}`, ok: false, title: missing });
+      return;
+    }
+
     const executeUpdate = async (reason?: string) => {
-      const payload = mapPatchToApiPayload(patch);
+      const mapped = mapPatchToApiPayload(patch);
       // Closing a trip still waiting for approval is a decline; any other
       // cancel leaves the approval alone (never "rejected").
-      if (payload.bookingStatus === "cancelled" && isAwaitingApproval(existingTrip)) {
-        payload.isApproved = "rejected";
+      if (mapped.bookingStatus === "cancelled" && isAwaitingApproval(existingTrip)) {
+        mapped.isApproved = "rejected";
       }
-      // Staff status changes are corrections: the reason goes to the audit trail.
-      if (reason) {
-        if (payload.bookingStatus === "cancelled") payload.cancellationReason = reason;
-        else if (payload.bookingStatus === "no-show") payload.noShowReason = reason;
-        else payload.reason = reason;
-      }
-      const status = String(payload.bookingStatus || patch.status || "").toLowerCase();
-      const title =
-        status === "cancelled"
-          ? "Trip cancelled"
-          : status === "no-show" || status === "no_show"
-            ? "Marked no-show"
-            : status === "completed"
-              ? "Trip completed. Prior status kept in audit."
-              : isDriverAssign && patchDriverId
-                ? "Driver assigned"
-                : "Trip updated successfully";
+      // The reason typed in the confirm dialog (required for a no-show).
+      const payload = withStatusReason(mapped, reason);
+      const title = tripActionTitle({
+        ref,
+        status: payload.bookingStatus ?? (isStatusUpdate ? patch.status : ""),
+        declined: payload.isApproved === "rejected",
+        driver: isDriverAssign ? (patchDriverId ? "assigned" : "unassigned") : undefined,
+        statusChanged: isStatusUpdate,
+      });
       try {
         const res = await updateBookingMutation({ id, payload }).unwrap();
         actionToast({
@@ -359,31 +367,24 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       openConfirm({
         title: "Confirm Driver Assignment",
         message: patch.driverId
-          ? `Are you sure you want to assign driver "${driverName}" to Trip ${formatTripId(id)}?`
-          : `Are you sure you want to unassign driver from Trip ${formatTripId(id)}?`,
-        confirmText: "Assign Driver",
+          ? `Are you sure you want to assign driver "${driverName}" to Trip ${ref}?`
+          : `Are you sure you want to unassign driver from Trip ${ref}?`,
+        confirmText: patch.driverId ? "Assign Driver" : "Unassign Driver",
         variant: "primary",
-        onConfirm: executeUpdate,
+        onConfirm: () => executeUpdate(),
       });
       return;
     }
 
     if (isStatusUpdate) {
       const statusVal = patch.status || patch.bookingStatus || patch.isApproved;
-      const statusKey = String(statusVal).toLowerCase();
-      const isUrgent = ["cancelled", "rejected", "no_show", "no-show"].includes(statusKey);
-      const isNoShow = statusKey === "no_show" || statusKey === "no-show";
       // The trip popup's Cancel already asked for a reason: don't ask twice.
-      const givenReason = [patch.cancelReason, patch.noShowReason, patch.reason].find(
+      const givenReason = [patch.cancelReason, patch.noShowReason].find(
         (v) => typeof v === "string" && v.trim(),
       ) as string | undefined;
+      // R3-3 / R3-9: status shown by its label; a no-show asks for its reason.
       openConfirm({
-        title: "Confirm Status Change",
-        message: `Change the status of Trip ${formatTripId(id)} to "${statusLabel(String(statusVal))}"?`,
-        confirmText: "Update Status",
-        variant: isUrgent ? "urgent" : "warning",
-        reasonLabel: givenReason ? undefined : isNoShow ? "No-show reason" : "Reason for this change",
-        reasonRequired: !givenReason,
+        ...statusChangeConfirm({ ref, status: statusVal, noun: "Trip", givenReason }),
         onConfirm: (reason) => executeUpdate(reason ?? givenReason),
       });
       return;
@@ -575,6 +576,8 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         confirmText={confirmModal.confirmText}
         variant={confirmModal.variant}
         isLoading={confirmModal.isLoading}
+        reasonLabel={confirmModal.reasonLabel}
+        reasonRequired={confirmModal.reasonRequired}
         onConfirm={confirmModal.onConfirm}
         onClose={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
       />

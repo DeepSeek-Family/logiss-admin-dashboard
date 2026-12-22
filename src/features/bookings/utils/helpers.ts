@@ -959,6 +959,16 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: "Cancelled",
   "no-show": "No Show",
   no_show: "No Show",
+  // Dashboard words (status dropdowns) and approval values.
+  dispatched: "Assigned",
+  en_route: "En Route",
+  in_progress: "En Route",
+  arrived: "Arrived",
+  in_trip: "Picked Up",
+  picked_up: "Picked Up",
+  dropped_off: "Dropped Off",
+  approved: "Approved",
+  rejected: "Declined",
 };
 
 /** Human label for a trip status value ("in-progress" -> "En Route"). */
@@ -1095,7 +1105,8 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
 
   // 12. Trip Reason (tripReason)
   const reasonVal = patch.tripReason !== undefined ? patch.tripReason : patch.reason;
-  if (reasonVal !== undefined) {
+  // Required on the server: an empty one is never sent (R3-5).
+  if (reasonVal !== undefined && String(reasonVal).trim()) {
     payload.tripReason = String(reasonVal);
   }
 

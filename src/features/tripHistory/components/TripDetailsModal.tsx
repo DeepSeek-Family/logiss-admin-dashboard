@@ -3,6 +3,12 @@ import { createPortal } from "react-dom";
 import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
 import { CancelTripModal } from "@/features/reports";
 import { toast } from "react-hot-toast";
+import { actionToast } from "@/shared/feedback/actionToast";
+import {
+  editDetailsErrors,
+  editDetailsErrorText,
+  type EditDetailsErrors,
+} from "@/features/bookings/utils/tripActions";
 import {
   X,
   TrendingUp,
@@ -54,7 +60,7 @@ import {
 } from "../../bookings/utils/helpers";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
-import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
 import {
   PRICING_METHOD_LABELS,
@@ -131,12 +137,12 @@ const TripRouteGoogleMap: React.FC<{
               routeLine = createDirectionalRoutePolyline(google, map, drivingPath, "#2969CD");
               const routeBounds = new google.maps.LatLngBounds();
               drivingPath.forEach((pt) => routeBounds.extend(pt));
-              map.fitBounds(routeBounds, { top: 30, bottom: 30, left: 30, right: 30 });
+              map.fitBounds(routeBounds, legendFitPadding(30));
             }
           });
         }
 
-        map.fitBounds(bounds, { top: 30, bottom: 30, left: 30, right: 30 });
+        map.fitBounds(bounds, legendFitPadding(30));
       })
       .catch((err) => console.warn("Google Maps load failed", err));
 
@@ -259,7 +265,8 @@ export const TripDetailsModal = ({
     trip?.phone ||
     "";
 
-  const [form, setForm] = useState({
+  /** The form as the trip is saved (what the server last returned). */
+  const buildForm = () => ({
     scheduledDate:
       trip?.serviceDate || (trip?.scheduledTime ? String(trip.scheduledTime).slice(0, 10) : ""),
     scheduledTimeOfDay: initialTime,
@@ -302,8 +309,15 @@ export const TripDetailsModal = ({
     privateNotes: trip?.internalPrivateNote || trip?.privateNotes || "",
     driverId: initialDriverId,
   });
+  const [form, setForm] = useState(buildForm);
+  // R3-5: outside the editor the panel shows the saved trip, never values
+  // typed here — after a save it shows what the server returned.
+  const savedForm = buildForm();
+  const shown = isEditing ? form : savedForm;
+  const [errors, setErrors] = useState<EditDetailsErrors>({});
 
-  const set = (k: string, v: any) =>
+  const set = (k: string, v: any) => {
+    setErrors((e) => (k in e ? { ...e, [k]: undefined } : e));
     setForm((f) => {
       const updated = { ...f, [k]: v };
       if (k === "scheduledTimeOfDay") {
@@ -313,6 +327,7 @@ export const TripDetailsModal = ({
       }
       return updated;
     });
+  };
   // Which places the staff member changed, and the point Google gave for each.
   // Untouched places are not sent: the saved coordinates stay as they are
   // (before, the shown text was sent back and re-read as numbers, swapping
@@ -348,7 +363,9 @@ export const TripDetailsModal = ({
   const shownVehicle = tripVehicleDisplay(trip, driver);
   /** Open the editor on the trip as saved (drops an unconfirmed driver pick). */
   const startEdit = () => {
-    setForm((f) => ({ ...f, driverId: initialDriverId }));
+    setForm(buildForm());
+    setErrors({});
+    placeEdits.current = {};
     setEditMode(true);
   };
 
@@ -386,6 +403,25 @@ export const TripDetailsModal = ({
   const legTotal = trip?.linkedLegId || isRoundTripLeg ? 2 : 1;
 
   const handleSave = async () => {
+    // R3-5: required fields are checked before anything is sent. An empty
+    // pickup time was dropped from the request, so nothing was saved while
+    // the toast said "updated".
+    const isReturnLeg = trip?.legRole === "return";
+    const found = editDetailsErrors(form, savedForm, {
+      pickupOptional:
+        isReturnLeg && !/\d/.test(String(trip?.pickupTime || trip?.requestedPickup || "")),
+      appointmentOptional: isReturnLeg,
+    });
+    if (Object.keys(found).length) {
+      setErrors(found);
+      actionToast({
+        key: `update:${trip.id || trip._id}`,
+        ok: false,
+        title: editDetailsErrorText(found),
+      });
+      return;
+    }
+    setErrors({});
     const scheduledTimeOfDayVal = form.scheduledTimeOfDay || form.requestedPickup;
     const scheduledTime =
       form.scheduledDate && scheduledTimeOfDayVal
@@ -443,6 +479,10 @@ export const TripDetailsModal = ({
         delete patch.pickupTime;
         delete patch.requestedPickup;
       }
+    }
+    // A required field the trip never had (older trips) is left out, not sent empty.
+    for (const k of ["appointmentTime", "tripReason", "reason", "pickupTime", "requestedPickup"]) {
+      if (k in patch && !String(patch[k] ?? "").trim()) delete patch[k];
     }
     if (trip?.legRole) {
       // A leg is one trip; it is not turned back into a round trip.
@@ -511,7 +551,8 @@ export const TripDetailsModal = ({
     fmt?: (v: string) => string;
     step?: string;
   }) => {
-    const raw = String(form[k] ?? "");
+    const raw = String(shown[k] ?? "");
+    const error = isEditing ? errors[k as keyof EditDetailsErrors] : undefined;
     return (
       <div key={k as string}>
         <p className="text-xs text-ink-4 mb-1">{label}</p>
@@ -535,7 +576,8 @@ export const TripDetailsModal = ({
               min={type === "number" ? "0" : undefined}
               value={raw}
               onChange={(e) => set(k as string, e.target.value)}
-              className={`${INPUT}${type === "time" ? " w-fit" : ""}`}
+              aria-invalid={error ? true : undefined}
+              className={`${INPUT}${type === "time" ? " w-fit" : ""}${error ? " border-urgent" : ""}`}
             />
           )
         ) : (
@@ -543,6 +585,7 @@ export const TripDetailsModal = ({
             {raw ? fmt ? fmt(raw) : raw : <span className="text-ink-4">N/A</span>}
           </p>
         )}
+        {error && <p className="mt-1 text-xs font-medium text-urgent">{error}</p>}
       </div>
     );
   };
@@ -758,6 +801,9 @@ export const TripDetailsModal = ({
                         onChange={(v) => set("scheduledDate", v)}
                         className={INPUT}
                       />
+                      {errors.scheduledDate && (
+                        <p className="mt-1 text-xs font-medium text-urgent">{errors.scheduledDate}</p>
+                      )}
                     </div>
                     {/* QA 2026-12-19: no separate "Scheduled Time": it was the
                         pickup time again (same value). Edit it as Pickup Time below. */}
@@ -773,7 +819,7 @@ export const TripDetailsModal = ({
                     accent: true,
                     fmt: to12h,
                   })}
-                  {form.type === "round-trip" &&
+                  {shown.type === "round-trip" &&
                     Field({ label: "Return Time", k: "returnTime", type: "time", fmt: to12h })}
                   {Field({
                     label: "Trip Type",
