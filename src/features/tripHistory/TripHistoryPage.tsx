@@ -285,6 +285,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     id: string,
     patch: Record<string, any>,
     skipConfirm?: boolean,
+    clientWarnings: string[] = [],
   ) => {
     const existingTrip = (trips || []).find(
       (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
@@ -325,10 +326,17 @@ const TripHistory = ({ role }: { role?: string | null }) => {
             ? "Marked no-show"
             : status === "completed"
               ? "Trip completed. Prior status kept in audit."
-              : "Trip updated successfully";
+              : isDriverAssign && patchDriverId
+                ? "Driver assigned"
+                : "Trip updated successfully";
       try {
         const res = await updateBookingMutation({ id, payload }).unwrap();
-        actionToast({ key: `trip-update:${id}`, ok: true, title, warnings: responseWarnings(res) });
+        actionToast({
+          key: `trip-update:${id}`,
+          ok: true,
+          title,
+          warnings: [...clientWarnings, ...responseWarnings(res)],
+        });
         refetchHistory();
       } catch (e: any) {
         actionToast({
