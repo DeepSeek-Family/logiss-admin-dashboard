@@ -38,6 +38,7 @@ import {
   requiredFieldError,
   statusChangeConfirm,
   tripActionTitle,
+  driverClearedByPendingReview,
   withStatusReason,
 } from "@/features/bookings/utils/tripActions";
 import { TripHistoryMap, TripDetailsModal } from "@/features/tripHistory";
@@ -339,10 +340,16 @@ const Bookings = ({ role }: { role?: string | null }) => {
       });
       try {
         const res = await updateBookingMutation({ id, payload }).unwrap();
+        // #8: back to Pending Review takes the driver off: say so in the one toast.
+        const driverCleared = driverClearedByPendingReview({
+          hadDriver: Boolean(existingDriverId),
+          payload,
+          response: res,
+        });
         actionToast({
           key: toastKey,
           ok: true,
-          title: okTitle,
+          title: driverCleared ? tripActionTitle({ ref, driverCleared }) : okTitle,
           warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
         refresh();

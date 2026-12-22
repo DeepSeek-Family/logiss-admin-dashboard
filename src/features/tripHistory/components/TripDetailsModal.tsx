@@ -8,6 +8,7 @@ import {
   editDetailsErrors,
   editDetailsErrorText,
   type EditDetailsErrors,
+  canOfferAssignDriver,
 } from "@/features/bookings/utils/tripActions";
 import {
   X,
@@ -1155,11 +1156,18 @@ export const TripDetailsModal = ({
                 ) : (
                   <div className="py-8 flex flex-col items-center justify-center text-center bg-bg/50 border border-dashed border-line-2 rounded-xl">
                     <Car size={32} className="text-ink-4 mb-3 opacity-50" />
-                    <p className="text-sm font-medium text-ink mb-1">Unassigned Request</p>
-                    <p className="text-xs text-ink-4 mb-4">No driver has been assigned yet.</p>
-                    <Button variant="primary" size="sm" onClick={startEdit}>
-                      Assign Driver
-                    </Button>
+                    {canOfferAssignDriver(trip) ? (
+                      <>
+                        <p className="text-sm font-medium text-ink mb-1">Unassigned Request</p>
+                        <p className="text-xs text-ink-4 mb-4">No driver has been assigned yet.</p>
+                        <Button variant="primary" size="sm" onClick={startEdit}>
+                          Assign Driver
+                        </Button>
+                      </>
+                    ) : (
+                      // QA 12/22 round 5 #17: a closed trip needs no driver.
+                      <p className="text-sm font-medium text-ink">No driver assigned</p>
+                    )}
                   </div>
                 )}
               </section>
