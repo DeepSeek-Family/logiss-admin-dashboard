@@ -7,17 +7,17 @@ import {
   type DrivingRouteOption,
   type LatLngPoint,
 } from "@/utils/googleDrivingRoute";
+import { routePointsKey, type RouteSelectionState } from "../utils/addressChoice";
 
 type Leg = "outbound" | "return";
 
-/** What the booking form needs from the map: miles per leg, and whether they are settled. */
-export type RouteSelection = {
-  status: "idle" | "loading" | "ready" | "unavailable";
-  outbound: number | null;
-  return: number | null;
-  /** QA 2026-12-19: drive minutes of the picked outbound route, as its card shows them. */
-  outboundMinutes?: number | null;
-};
+/**
+ * What the booking form needs from the map: miles per leg, and whether they are settled.
+ * outboundMinutes (QA 2026-12-19): drive minutes of the picked outbound route.
+ * pointsKey (QA 2026-12-22 Bug 2): the points it was measured for, so the form
+ * never prices a new drop-off with the previous drop-off's route.
+ */
+export type RouteSelection = RouteSelectionState;
 
 interface RouteSelectMapProps {
   pickup: LatLngPoint | null;
@@ -44,8 +44,6 @@ const formatDuration = (seconds: number | null) => {
   const rest = minutes % 60;
   return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
 };
-
-const pointKey = (p?: LatLngPoint | null) => (p ? `${p.lat.toFixed(6)},${p.lng.toFixed(6)}` : "");
 
 /** Miles sent to the server: 2 decimals, matching what the list shows. */
 const milesOf = (option?: DrivingRouteOption) =>
@@ -76,6 +74,8 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
     outbound: [],
     return: [],
   });
+  /** Points the routes above were measured for (see RouteSelection.pointsKey). */
+  const [routesKey, setRoutesKey] = useState("");
   const [picked, setPicked] = useState<Record<Leg, number>>({ outbound: 0, return: 0 });
   const [activeLeg, setActiveLeg] = useState<Leg>("outbound");
 
@@ -88,7 +88,7 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
     };
   }, [pickup, dropoff, stop]);
 
-  const routeKey = `${pointKey(pickup)}|${pointKey(stop)}|${pointKey(dropoff)}`;
+  const routeKey = routePointsKey(pickup, stop, dropoff);
   const hasPoints = Boolean(pickup && dropoff);
 
   useEffect(() => {
@@ -125,18 +125,21 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
       overlaysRef.current = [];
       setLoading(false);
       setRoutes({ outbound: [], return: [] });
-      onChangeRef.current({ status: "idle", outbound: null, return: null });
+      setRoutesKey(routeKey);
+      onChangeRef.current({ status: "idle", outbound: null, return: null, pointsKey: routeKey });
       return;
     }
     if (!scriptReady) {
-      if (loadFailed) onChangeRef.current({ status: "unavailable", outbound: null, return: null });
+      if (loadFailed) {
+        onChangeRef.current({ status: "unavailable", outbound: null, return: null, pointsKey: routeKey });
+      }
       return;
     }
     let active = true;
     const google = (window as any).google;
     setLoading(true);
     setActiveLeg("outbound");
-    onChangeRef.current({ status: "loading", outbound: null, return: null });
+    onChangeRef.current({ status: "loading", outbound: null, return: null, pointsKey: routeKey });
     // Addresses are re-geocoded while typing; wait for the points to settle
     // so every keystroke is not a Routes request.
     const timer = window.setTimeout(() => {
@@ -147,10 +150,13 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
         .then(([outbound, ret]) => {
           if (!active) return;
           setRoutes({ outbound, return: ret });
+          setRoutesKey(routeKey);
           setPicked({ outbound: 0, return: 0 });
         })
         .catch(() => {
-          if (active) setRoutes({ outbound: [], return: [] });
+          if (!active) return;
+          setRoutes({ outbound: [], return: [] });
+          setRoutesKey(routeKey);
         })
         .finally(() => active && setLoading(false));
     }, 600);
@@ -173,8 +179,9 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
       outbound,
       return: ret,
       outboundMinutes: routeMinutes(routes.outbound[picked.outbound]?.durationSeconds),
+      pointsKey: routesKey,
     });
-  }, [routes, picked, roundTrip, loading, hasPoints, scriptReady]);
+  }, [routes, routesKey, picked, roundTrip, loading, hasPoints, scriptReady]);
 
   // Draw the active leg: other routes grey underneath, the picked one on top.
   useEffect(() => {
@@ -185,7 +192,8 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
     overlaysRef.current = [];
 
     const leg: Leg = roundTrip ? activeLeg : "outbound";
-    const options = routes[leg];
+    // The previous drop-off's routes are not drawn for the new points.
+    const options = routesKey === routeKey ? routes[leg] : [];
     const bounds = new google.maps.LatLngBounds();
 
     options.forEach((option, index) => {
@@ -227,7 +235,7 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
     if (dropoff) marker(dropoff, "D", "#DC2626", "Drop-off");
 
     if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
-  }, [routes, picked, activeLeg, roundTrip, pickup, dropoff, stop, scriptReady]);
+  }, [routes, routesKey, routeKey, picked, activeLeg, roundTrip, pickup, dropoff, stop, scriptReady]);
 
   if (!hasPoints) return null;
 
