@@ -17,6 +17,7 @@ import {
   extractBookingStopsCoords,
   tripRef,
   tripVehicleDisplay,
+  tripVehicleLine,
 } from "../utils/helpers";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 
@@ -402,7 +403,7 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                           <div>
                             <p className="text-xs text-ink-4 mb-0.5">Vehicle</p>
                             <p className="text-xs font-medium text-ink">
-                              {[v.label, v.type].filter(Boolean).join(" · ") || "—"}
+                              {tripVehicleLine(v, ["label", "type"])}
                             </p>
                           </div>
                           <div>
