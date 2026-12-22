@@ -1,6 +1,6 @@
 import React from "react";
 import { formatTripId } from "@/utils/helpers";
-import { tripVehicleDisplay } from "@/features/bookings/utils/helpers";
+import { tripVehicleDisplay, tripVehicleLine } from "@/features/bookings/utils/helpers";
 import { X, Repeat, MapPin, Search, ChevronRight } from "lucide-react";
 import { Avatar, Badge } from "@/shared/components/ui";
 
@@ -174,9 +174,7 @@ export const QuickDispatchModal: React.FC<QuickDispatchModalProps> = ({
                           <p className="text-xs text-ink-4 uppercase tracking-normal">
                             {(() => {
                               const v = tripVehicleDisplay(null, driver);
-                              return v.state === "assigned"
-                                ? [v.type || v.label, v.plate].filter(Boolean).join(" · ") || "—"
-                                : v.label;
+                              return tripVehicleLine(v, v.type ? ["type", "plate"] : ["label", "plate"]);
                             })()}
                           </p>
                           {driver.status !== "available" && (

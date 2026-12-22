@@ -18,6 +18,9 @@ import {
   parseLatLng,
   extractBookingStopsCoords,
   fareTotal,
+  tripVehicleDisplay,
+  tripVehicleLine,
+  tripVehicleStatusLabel,
 } from "@/features/bookings/utils/helpers";
 import {
   createDirectionalRoutePolyline,
@@ -137,17 +140,9 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
   const selected = selectedId ? historyTrips.find((t: any) => t.id === selectedId) : null;
   const selDriver = selected?.driverId ? driverById[String(selected.driverId)] : null;
 
-  const vehicleStatusLabel = selected
-    ? ["in_trip", "en_route"].includes(selected.status)
-      ? "En route to drop-off"
-      : selected.status === "arrived"
-        ? "Arrived at drop-off"
-        : selected.status === "completed"
-          ? "Trip completed"
-          : selDriver
-            ? "Staged at pickup"
-            : "Awaiting assignment"
-    : "";
+  // QA 2026-12-22 (C): from the server's status (it used to say "Staged at
+  // pickup" for any trip with a driver, even a week ahead).
+  const vehicleStatusLabel = tripVehicleStatusLabel(selected, Boolean(selected?.driverId));
 
   useEffect(() => {
     let active = true;
@@ -557,9 +552,8 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                   {selDriver ? selDriver.name : "Unassigned"}
                 </p>
                 <p className="text-xs text-ink-4">
-                  {selDriver
-                    ? `${selDriver.vehicle?.type || ""} · ${selDriver.vehicle?.plate || ""}`
-                    : "No vehicle assigned"}
+                  {/* QA 2026-12-22 bug 6: never a bare "·". */}
+                  {tripVehicleLine(tripVehicleDisplay(selected, selDriver), ["label", "type", "plate"])}
                 </p>
               </div>
               <span className="ml-auto text-xs font-semibold text-primary bg-white px-2 py-1 rounded-full border border-primary/20 whitespace-nowrap">

@@ -27,6 +27,7 @@ import {
   isRoundTrip,
   resolveMediaUrl,
   tripRef,
+  driverAssignPatch,
   type DriverAssignmentFilter,
 } from "../utils/helpers";
 import {
@@ -369,7 +370,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                     selectedTrips
                       .filter((id) => !trips.find((t: any) => String(t.id) === String(id))?.awaitingWillCall)
                       .forEach((id) =>
-                        updateTrip(id, { driverId, status: "assigned" }, undefined, clientWarnings),
+                        updateTrip(id, driverAssignPatch(driverId), undefined, clientWarnings),
                       );
                     setSelectedTrips([]);
                   }}
@@ -723,7 +724,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                           onAssign={(driverId: string, clientWarnings: string[] = []) =>
                             updateTrip(
                               booking.id,
-                              driverId ? { driverId, status: "assigned" } : { driverId: "" },
+                              driverAssignPatch(driverId),
                               undefined,
                               clientWarnings,
                             )

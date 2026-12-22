@@ -1,5 +1,5 @@
 import React from "react";
-import { tripRef, tripVehicleDisplay } from "@/features/bookings/utils/helpers";
+import { tripRef, tripVehicleDisplay, tripVehicleLine } from "@/features/bookings/utils/helpers";
 import { X, Clock, ChevronLeft } from "lucide-react";
 import { Card, Avatar, Badge } from "@/shared/components/ui";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
@@ -157,7 +157,7 @@ export const TripFocusMode: React.FC<TripFocusModeProps> = ({
                       return v.state === "assigned" ? (
                         <>
                           <p className="text-xs text-ink-4 mt-0.5">
-                            {[v.label, v.plate].filter(Boolean).join(" · ") || "—"}
+                            {tripVehicleLine(v, ["label", "plate"])}
                           </p>
                           {v.type && (
                             <Badge variant="accent" className="text-xs px-1.5 mt-1">

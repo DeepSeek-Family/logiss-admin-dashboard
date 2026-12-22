@@ -1,7 +1,7 @@
 import React from "react";
 import { X, Phone, Mail, AlertTriangle, MessageSquare, Truck } from "lucide-react";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
-import { tripVehicleDisplay } from "@/features/bookings/utils/helpers";
+import { tripVehicleDisplay, tripVehicleLine } from "@/features/bookings/utils/helpers";
 
 interface LiveTripDriverProfileProps {
   profile: any;
@@ -54,7 +54,7 @@ export const LiveTripDriverProfile: React.FC<LiveTripDriverProfileProps> = ({
                 const v = tripVehicleDisplay(null, profile);
                 return v.state === "assigned" ? (
                   <div>
-                    <p className="text-sm font-medium text-ink">{v.label || v.type}</p>
+                    <p className="text-sm font-medium text-ink">{tripVehicleLine(v, ["label", "type"])}</p>
                     {v.plate && <p className="text-xs text-primary">{v.plate}</p>}
                   </div>
                 ) : (
