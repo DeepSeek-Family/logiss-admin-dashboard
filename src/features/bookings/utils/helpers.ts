@@ -24,8 +24,16 @@ export const tripRef = (
 /** Booking vehicle, normalised; null when the server says none (or sends nothing usable). */
 const mapBookingVehicle = (v: IBookingVehicle | null | undefined) => {
   if (!v || typeof v !== "object") return null;
-  const s = (x: unknown) => (typeof x === "string" ? x.trim() : "");
-  return { make: s(v.make), model: s(v.model), color: s(v.color), plate: s(v.plate) };
+  const s = (x: unknown) => vehicleText(x);
+  const out = { make: s(v.make), model: s(v.model), color: s(v.color), plate: s(v.plate) };
+  // QA 2026-12-22 bug 6: an empty vehicle object is "no vehicle" (same rule as the server).
+  return out.make || out.model || out.plate ? out : null;
+};
+
+/** Trimmed vehicle field; placeholders ("—", "·", "-") count as empty. */
+const vehicleText = (x: unknown): string => {
+  const t = typeof x === "string" ? x.trim() : "";
+  return /^[—·\-–]*$/.test(t) ? "" : t;
 };
 
 export type TripVehicleDisplay = {
@@ -55,9 +63,89 @@ export const tripVehicleDisplay = (
     return { state: "assigned", label, plate: tv.plate, type: driver?.vehicle?.type?.trim() || "" };
   }
   const dv = trip && trip.vehicle === null ? null : driver?.vehicle;
-  if (!dv) return { state: "none", label: "No vehicle on file", plate: "", type: "" };
-  const label = [dv.make, dv.model].map((x) => x?.trim()).filter(Boolean).join(" ");
-  return { state: "assigned", label, plate: dv.plate?.trim() || "", type: dv.type?.trim() || "" };
+  const make = vehicleText(dv?.make);
+  const model = vehicleText(dv?.model);
+  const plate = vehicleText(dv?.plate);
+  // QA 2026-12-22 bug 6: a vehicle with no make / model / plate is no vehicle
+  // (it showed a bare "·").
+  if (!dv || !(make || model || plate)) return NO_VEHICLE;
+  const label = [make, model].filter(Boolean).join(" ");
+  return { state: "assigned", label, plate, type: vehicleText(dv.type) };
+};
+
+const NO_VEHICLE: TripVehicleDisplay = { state: "none", label: "No vehicle on file", plate: "", type: "" };
+
+/**
+ * One line of vehicle text from `tripVehicleDisplay`: the chosen parts joined
+ * with " · ", or the state's label ("Awaiting assignment" / "No vehicle on
+ * file"). Never empty and never a bare separator.
+ */
+export const tripVehicleLine = (
+  v: TripVehicleDisplay,
+  parts: ReadonlyArray<"label" | "type" | "plate"> = ["label", "plate"],
+): string => {
+  if (v.state !== "assigned") return v.label;
+  const pick = (keys: ReadonlyArray<"label" | "type" | "plate">) =>
+    [...new Set(keys.map((k) => vehicleText(v[k])).filter(Boolean))].join(" · ");
+  // An "assigned" vehicle always has a make, model or plate.
+  return pick(parts) || pick(["label", "plate"]) || NO_VEHICLE.label;
+};
+
+/**
+ * Patch for putting a driver on a trip (or taking them off), the same from the
+ * Bookings table and the trip panel: a driver = status "assigned"; no driver =
+ * unassign (the server sets an assigned trip back to confirmed). A trip already
+ * under way (en route, picked up, …) keeps its status.
+ */
+export const driverAssignPatch = (
+  driverId: string | null | undefined,
+  currentStatus?: string | null,
+): { driverId: string; status?: "assigned" } => {
+  const id = String(driverId ?? "").trim();
+  if (!id) return { driverId: "" };
+  const s = String(currentStatus ?? "").toLowerCase();
+  if (s && !["pending", "pending_review", "confirmed", "assigned"].includes(s)) return { driverId: id };
+  return { driverId: id, status: "assigned" };
+};
+
+/**
+ * Driver the trip panel shows: the pick while editing, otherwise the trip's
+ * saved driver — a pick waiting for confirmation, cancelled or refused by the
+ * server never shows (QA 2026-12-22 bug 4).
+ */
+export const panelDriverId = (
+  isEditing: boolean,
+  pickedDriverId: string | null | undefined,
+  savedDriverId: string | null | undefined,
+): string => String((isEditing ? pickedDriverId : savedDriverId) ?? "");
+
+/** Patch for a cancel / no-show confirmed in CancelTripModal (reason = shown label). */
+export const cancelDialogPatch = (reason: string, note?: string): Record<string, string> => ({
+  status: /no.?show/i.test(reason) ? "no_show" : "cancelled",
+  cancelReason: reason,
+  ...(note?.trim() ? { note: note.trim() } : {}),
+});
+
+/**
+ * What the map panel says the trip's vehicle is doing. Uses the server's
+ * statuses ("in-progress", "trip-started", …) — before it only knew dashboard
+ * words, so every trip with a driver read "Staged at pickup" (QA 2026-12-22 C).
+ */
+export const tripVehicleStatusLabel = (
+  trip: { status?: string; rawStatus?: string; driverArrivedAt?: string } | null | undefined,
+  hasDriver: boolean,
+): string => {
+  if (!trip) return "";
+  const s = String(trip.rawStatus || trip.status || "").toLowerCase();
+  if (s === "completed") return "Trip completed";
+  if (s === "trip-completed" || s === "dropped_off") return "Dropped off";
+  if (s === "cancelled") return "Cancelled";
+  if (s === "no-show" || s === "no_show") return "No-show";
+  if (s === "trip-started" || s === "in_trip" || s === "picked_up") return "En route to drop-off";
+  if (s === "in-progress" || s === "en_route") return "En route to pickup";
+  if (!hasDriver) return "Awaiting assignment";
+  if (s === "arrived" || (s === "confirmed" && trip.driverArrivedAt)) return "Arrived at pickup";
+  return "Driver assigned";
 };
 
 /** Empty string = no `unassign` query param until the user picks a filter. */
@@ -791,6 +879,9 @@ export const auditChangeLines = (changes: unknown): string[] =>
   Array.isArray(changes)
     ? changes
         .filter((c: any) => c && typeof c.field === "string")
+        // QA 12/22 F: older entries stored "nothing → nothing"; a line whose two
+        // sides read the same says nothing, so it is not shown.
+        .filter((c: any) => auditValue(c.from) !== auditValue(c.to))
         .map(
           (c: any) =>
             `${AUDIT_FIELD_LABELS[c.field] ?? c.field}: ${auditValue(c.from)} → ${auditValue(c.to)}`,
@@ -911,6 +1002,10 @@ export const cancelOrDeclinePayload = (
 
 /** Optional staff note on a cancel / no-show (server max). */
 export const CANCEL_NOTE_MAX = 500;
+
+/** QA 2026-12-22 (B): the cancel dialog's title names the trip being cancelled. */
+export const cancelDialogTitle = (count: number, tripLabel?: string): string =>
+  count > 1 ? `Cancel ${count} Bookings` : tripLabel ? `Cancel Booking ${tripLabel}` : "Cancel Booking";
 
 export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string, any> => {
   const payload: Record<string, any> = {};

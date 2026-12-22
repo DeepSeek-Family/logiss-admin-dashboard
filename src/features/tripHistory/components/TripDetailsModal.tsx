@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
-import { useGetCancelPreviewQuery } from "@/redux/api/bookingApi";
+import { CancelTripModal } from "@/features/reports";
 import { toast } from "react-hot-toast";
 import {
   X,
@@ -46,13 +46,19 @@ import {
   fareTotal,
   auditChangeLines,
   to2NumArrayLoc,
+  driverAssignPatch,
+  panelDriverId,
+  cancelDialogPatch,
+  tripVehicleDisplay,
+  tripVehicleLine,
 } from "../../bookings/utils/helpers";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
+import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { MapLegend } from "@/shared/map/MapLegend";
 import {
   PRICING_METHOD_LABELS,
   quoteFares,
-  quotePenalty,
   type PricingMethod,
 } from "@/hooks/usePricing";
 
@@ -60,7 +66,10 @@ const TripRouteGoogleMap: React.FC<{
   pickupLoc: any;
   dropoffLoc: any;
   stopsLoc?: any[];
-}> = ({ pickupLoc, dropoffLoc, stopsLoc = [] }) => {
+  /** Hover text of the pins. */
+  pickupText?: unknown;
+  dropoffText?: unknown;
+}> = ({ pickupLoc, dropoffLoc, stopsLoc = [], pickupText, dropoffText }) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const routeDrawGenRef = useRef(0);
 
@@ -86,62 +95,34 @@ const TripRouteGoogleMap: React.FC<{
 
         const routePath: any[] = [];
 
-        // Pickup Marker (Blue)
+        const google = (window as any).google;
+
+        // Pickup (green "P"), stops (grey 1, 2…), drop-off (red "D").
         bounds.extend(pCoord);
         routePath.push(pCoord);
-        new (window as any).google.maps.Marker({
-          position: pCoord,
+        new google.maps.Marker({
+          ...tripPinMarkerOptions(google, "pickup", { position: pCoord, address: pickupText }),
           map,
-          title: "Pickup Location",
-          icon: {
-            path: (window as any).google.maps.SymbolPath.CIRCLE,
-            scale: 9,
-            fillColor: "#2969CD",
-            fillOpacity: 1,
-            strokeColor: "#FFFFFF",
-            strokeWeight: 2,
-          },
         });
 
-        // Stops Markers (Green/Amber)
         parsedStops.forEach((sCoord, i) => {
           bounds.extend(sCoord);
           routePath.push(sCoord);
-          new (window as any).google.maps.Marker({
-            position: sCoord,
+          new google.maps.Marker({
+            ...tripPinMarkerOptions(google, "stop", { position: sCoord, index: i }),
             map,
-            title: `Stop ${i + 1}`,
-            icon: {
-              path: (window as any).google.maps.SymbolPath.CIRCLE,
-              scale: 8,
-              fillColor: "#F59E0B",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2,
-            },
           });
         });
 
-        // Dropoff Marker (Red)
         bounds.extend(dCoord);
         routePath.push(dCoord);
-        new (window as any).google.maps.Marker({
-          position: dCoord,
+        new google.maps.Marker({
+          ...tripPinMarkerOptions(google, "dropoff", { position: dCoord, address: dropoffText }),
           map,
-          title: "Drop-off Location",
-          icon: {
-            path: (window as any).google.maps.SymbolPath.CIRCLE,
-            scale: 9,
-            fillColor: "#EF4444",
-            fillOpacity: 1,
-            strokeColor: "#FFFFFF",
-            strokeWeight: 2,
-          },
         });
 
         if (routePath.length > 1) {
           const waypointPath = [...routePath];
-          const google = (window as any).google;
           let routeLine = createDirectionalRoutePolyline(google, map, waypointPath, "#2969CD");
           void getDrivingRoutePath(google, waypointPath).then((drivingPath) => {
             if (!active || drawGen !== routeDrawGenRef.current) return;
@@ -162,13 +143,17 @@ const TripRouteGoogleMap: React.FC<{
     return () => {
       active = false;
     };
-  }, [pickupLoc, dropoffLoc, stopsLoc]);
+  }, [pickupLoc, dropoffLoc, stopsLoc, pickupText, dropoffText]);
 
+  const hasStops = extractBookingStopsCoords({ stopAddressRaw: stopsLoc }).length > 0;
   return (
-    <div
-      ref={mapRef}
-      className="w-full h-52 rounded-xl border border-line-2 shadow-sm my-4 overflow-hidden"
-    />
+    <div className="relative my-4">
+      <div
+        ref={mapRef}
+        className="w-full h-52 rounded-xl border border-line-2 shadow-sm overflow-hidden"
+      />
+      <MapLegend shown={{ pickup: true, stop: hasStops, dropoff: true }} />
+    </div>
   );
 };
 
@@ -176,8 +161,16 @@ interface TripDetailsModalProps {
   trip: any;
   drivers: any[];
   onClose: () => void;
-  /** Persist edits (id, patch). Wired to useTrips().updateTrip. */
-  onUpdate?: (id: string, patch: Record<string, any>) => void;
+  /**
+   * Persist edits (id, patch, skipConfirm). `skipConfirm` = the user already
+   * confirmed here (the cancel dialog), so the page must not ask again.
+   */
+  onUpdate?: (id: string, patch: Record<string, any>, skipConfirm?: boolean) => void;
+  /**
+   * Cancel Trip opens the page's own cancel dialog (Bookings). Without it the
+   * same dialog (CancelTripModal) opens here and the cancel goes to `onUpdate`.
+   */
+  onCancelTrip?: (id: string) => void;
   /** Open directly in edit mode (used by the Bookings Edit / Assign action). */
   startInEdit?: boolean;
   /** View-only — no edit, cancel, or save actions (Trip History archive). */
@@ -225,20 +218,12 @@ export const TripDetailsModal = ({
   startInEdit = false,
   readOnly = false,
   onApprove,
+  onCancelTrip,
 }: TripDetailsModalProps) => {
   const [editMode, setEditMode] = useState(!readOnly && startInEdit);
   const isEditing = editMode && !readOnly;
+  // QA 2026-12-22 (A): the main cancel dialog (reason, note, rules, fee).
   const [cancelMode, setCancelMode] = useState(false);
-  const [cancelReason, setCancelReason] = useState("");
-  // QA 2026-12-19: the actual fee (server calculation) before confirming.
-  const { data: cancelPreview } = useGetCancelPreviewQuery(String(trip?._id || trip?.id || ""), {
-    skip: !cancelMode || !(trip?._id || trip?.id),
-  });
-  const cancelFee = cancelPreview
-    ? /no.?show/i.test(cancelReason)
-      ? cancelPreview.noShow
-      : cancelPreview.cancel
-    : null;
   const [overrideReason, setOverrideReason] = useState("");
   const [performMode, setPerformMode] = useState(false);
   const [performMiles, setPerformMiles] = useState(
@@ -356,7 +341,16 @@ export const TripDetailsModal = ({
   const resolvePlace = async (text: string, picked?: [number, number] | null) =>
     picked || to2NumArrayLoc(text) || (text.trim() ? await geocodeAddress(text) : null);
 
-  const driver = (drivers || []).find((d) => String(d?.id) === String(form.driverId));
+  // QA 2026-12-22 bug 4: outside the editor the trip's saved driver is shown,
+  // so a pick waiting for confirmation (or cancelled / failed) never shows.
+  const shownDriverId = panelDriverId(isEditing, form.driverId, initialDriverId);
+  const driver = (drivers || []).find((d) => String(d?.id) === String(shownDriverId));
+  const shownVehicle = tripVehicleDisplay(trip, driver);
+  /** Open the editor on the trip as saved (drops an unconfirmed driver pick). */
+  const startEdit = () => {
+    setForm((f) => ({ ...f, driverId: initialDriverId }));
+    setEditMode(true);
+  };
 
   const numF = (v: any) => {
     const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, ""));
@@ -457,12 +451,12 @@ export const TripDetailsModal = ({
     }
 
     if (driverChanged) {
-      patch.driverId = form.driverId;
+      // QA 2026-12-22 bug 3: same patch as the Bookings table (status "assigned").
+      Object.assign(patch, driverAssignPatch(form.driverId, trip.status));
       if (
         form.driverId &&
         (trip.status === "pending_review" || !trip.status || trip.status === "pending")
       ) {
-        patch.status = "assigned";
         patch.bookingStatus = "assigned";
         patch.isApproved = "approved";
       }
@@ -596,7 +590,7 @@ export const TripDetailsModal = ({
                     Approve Trip
                   </Button>
                 )}
-                <Button variant="outline" size="sm" icon={Pencil} onClick={() => setEditMode(true)}>
+                <Button variant="outline" size="sm" icon={Pencil} onClick={startEdit}>
                   Edit Details
                 </Button>
                 {(trip.status === "no_show" || trip.status === "cancelled") && (
@@ -606,7 +600,9 @@ export const TripDetailsModal = ({
                 )}
                 {trip.status !== "cancelled" && trip.status !== "completed" && (
                   <button
-                    onClick={() => setCancelMode(true)}
+                    onClick={() =>
+                      onCancelTrip ? onCancelTrip(String(trip.id || trip._id)) : setCancelMode(true)
+                    }
                     className="px-4 py-2 bg-urgent/10 text-urgent border border-urgent/20 rounded-xl text-xs font-medium hover:bg-urgent hover:text-white transition-colors shadow-sm"
                   >
                     Cancel Trip
@@ -623,62 +619,6 @@ export const TripDetailsModal = ({
                   Save Changes
                 </Button>
               </>
-            )}
-            {!readOnly && cancelMode && (
-              <div className="flex items-center gap-2  ">
-                <input
-                  placeholder="Reason for cancellation..."
-                  className="bg-white border border-urgent/30 rounded-xl px-3 py-2 text-xs font-medium outline-none focus:ring-2 focus:ring-urgent/10 min-w-[200px]"
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                />
-                {cancelFee && (
-                  <span className="text-xs font-medium text-ink-3 whitespace-nowrap">
-                    {cancelFee.totalPrice > 0
-                      ? `Fee ${money(cancelFee.totalPrice)} (passenger ${money(cancelFee.passengerCoPay)} / payer ${money(cancelFee.organizationContribution)})`
-                      : "No fee"}
-                  </span>
-                )}
-                <Button
-                  variant="primary"
-                  className="bg-urgent hover:bg-urgent/90"
-                  size="sm"
-                  onClick={() => {
-                    if (!cancelReason) return toast.error("Please provide a reason");
-                    const isNoShow = /no.?show/i.test(cancelReason);
-                    const hours = trip?.scheduledTime
-                      ? (new Date(trip.scheduledTime).getTime() - Date.now()) / 36e5
-                      : undefined;
-                    const penalty = quotePenalty({
-                      kind: isNoShow ? "no_show" : "late_cancel",
-                      fundingSourceId: trip.fundingSourceId,
-                      fundingSource: trip.fundingSource,
-                      hoursBeforePickup: hours,
-                      tripDate: trip.scheduledTime,
-                    });
-                    onUpdate?.(trip.id, {
-                      status: isNoShow ? "no_show" : "cancelled",
-                      cancelReason,
-                      passengerCopay: penalty.passengerCopay,
-                      copay: penalty.passengerCopay,
-                      fundingSourceCharge: penalty.fundingSourceCharge,
-                      costToCounty: penalty.fundingSourceCharge,
-                      cost: penalty.fundingSourceCharge,
-                    });
-                    // No toast here: the page's update handler shows the one toast once
-                    // the server answers (it may also ask to confirm first).
-                    setCancelMode(false);
-                  }}
-                >
-                  Confirm
-                </Button>
-                <button
-                  onClick={() => setCancelMode(false)}
-                  className="p-2 text-ink-4 hover:text-ink"
-                >
-                  <X size={16} />
-                </button>
-              </div>
             )}
             {!readOnly && performMode && (
               <div className="flex items-center gap-2">
@@ -736,6 +676,20 @@ export const TripDetailsModal = ({
             </button>
           </div>
         </div>
+
+        {!readOnly && cancelMode && (
+          <CancelTripModal
+            bookingId={String(trip?._id || trip?.id || "")}
+            tripLabel={formatTripId(trip?.tripNumber || trip?.id || trip?._id)}
+            onClose={() => setCancelMode(false)}
+            onConfirm={(reason, note) => {
+              // No toast here: the page's update handler shows the one toast
+              // once the server answers. Confirmed in the dialog: no second ask.
+              onUpdate?.(trip.id || trip._id, cancelDialogPatch(reason, note), true);
+              setCancelMode(false);
+            }}
+          />
+        )}
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 bg-bg/40">
@@ -921,6 +875,8 @@ export const TripDetailsModal = ({
                     <TripRouteGoogleMap
                       pickupLoc={trip.pickupLocationRaw || trip.pickupLocation || trip.pickup}
                       dropoffLoc={trip.dropOffLocationRaw || trip.dropOffLocation || trip.dropoff}
+                      pickupText={trip.pickupAddressText || trip.pickup}
+                      dropoffText={trip.dropoffAddressText || trip.dropoff}
                       stopsLoc={
                         trip.stopAddressRaw
                           ? Array.isArray(trip.stopAddressRaw) &&
@@ -1115,16 +1071,20 @@ export const TripDetailsModal = ({
                       </div>
                     </div>
                     <div className="bg-bg rounded-xl p-3 border border-line-2 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-ink-4">Vehicle Type</span>
-                        <span className="text-xs text-ink">{driver.vehicle?.type}</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-ink-4">Plate Number</span>
-                        <span className="text-xs text-ink bg-white px-2 py-0.5 rounded border border-line">
-                          {driver.vehicle?.plate}
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs text-ink-4">Vehicle</span>
+                        <span className="text-xs text-ink text-right">
+                          {tripVehicleLine(shownVehicle, ["label", "type"])}
                         </span>
                       </div>
+                      {shownVehicle.plate && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-ink-4">Plate Number</span>
+                          <span className="text-xs text-ink bg-white px-2 py-0.5 rounded border border-line">
+                            {shownVehicle.plate}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-ink-4">Driver Rating</span>
                         <span className="text-xs text-ink">★ {driver.rating}</span>
@@ -1151,7 +1111,7 @@ export const TripDetailsModal = ({
                     <Car size={32} className="text-ink-4 mb-3 opacity-50" />
                     <p className="text-sm font-medium text-ink mb-1">Unassigned Request</p>
                     <p className="text-xs text-ink-4 mb-4">No driver has been assigned yet.</p>
-                    <Button variant="primary" size="sm" onClick={() => setEditMode(true)}>
+                    <Button variant="primary" size="sm" onClick={startEdit}>
                       Assign Driver
                     </Button>
                   </div>

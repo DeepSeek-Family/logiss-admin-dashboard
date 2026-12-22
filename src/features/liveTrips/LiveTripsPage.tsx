@@ -34,7 +34,7 @@ import { useTrips } from "@/hooks/useTrips";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
 import { useDrivers } from "@/hooks/useDrivers";
 import { tripTypeLabel, formatTime } from "@/utils/helpers";
-import { tripRef, tripVehicleDisplay } from "@/features/bookings/utils/helpers";
+import { tripRef, tripVehicleDisplay, tripVehicleLine } from "@/features/bookings/utils/helpers";
 import {
   EmergencyProtocolModal,
   LiveTripRiderProfile,
@@ -283,7 +283,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
                     <span className="text-xs text-ink-4">
                       {(() => {
                         const v = tripVehicleDisplay(selectedTrip, selectedDriver);
-                        return v.state === "assigned" ? v.plate || v.label || "—" : v.label;
+                        return tripVehicleLine(v, ["plate"]);
                       })()}
                     </span>
                   </div>

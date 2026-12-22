@@ -7,6 +7,7 @@ import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
+import { mergeAssignWarnings } from "../bookings/utils/assignWarnings";
 import {
   useGetAllTripHistoryQuery,
   useExportTripHistoryMutation,
@@ -335,7 +336,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           key: `trip-update:${id}`,
           ok: true,
           title,
-          warnings: [...clientWarnings, ...responseWarnings(res)],
+          warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
         refetchHistory();
       } catch (e: any) {

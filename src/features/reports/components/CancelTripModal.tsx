@@ -2,8 +2,8 @@ import { useState } from "react";
 import { AlertTriangle, Clock, X } from "lucide-react";
 import { Card, Button } from "@/shared/components/ui";
 import { useGetCancelPreviewQuery } from "@/redux/api/bookingApi";
-import { money } from "@/utils/helpers";
-import { CANCEL_NOTE_MAX } from "@/features/bookings/utils/helpers";
+import { formatTripId, money } from "@/utils/helpers";
+import { CANCEL_NOTE_MAX, cancelDialogTitle } from "@/features/bookings/utils/helpers";
 
 interface CancelTripModalProps {
   onClose: () => void;
@@ -16,6 +16,8 @@ interface CancelTripModalProps {
   noShowCharge?: number;
   /** Single cancel: the trip, so the dialog can show its actual fee. */
   bookingId?: string;
+  /** Single cancel: the trip number shown in the title ("#LOGISS-30D8E3"). */
+  tripLabel?: string;
 }
 
 export const CancelTripModal = ({
@@ -26,6 +28,7 @@ export const CancelTripModal = ({
   lateCancelCharge = 0,
   noShowCharge = 0,
   bookingId,
+  tripLabel,
 }: CancelTripModalProps) => {
   const [reason, setReason] = useState("Rider Request");
   const [note, setNote] = useState("");
@@ -90,7 +93,7 @@ export const CancelTripModal = ({
             </div>
             <div>
               <h2 className="text-xl font-semibold text-ink leading-none">
-                {count > 1 ? `Cancel ${count} Bookings` : "Cancel Booking"}
+                {cancelDialogTitle(count, tripLabel ?? (bookingId ? formatTripId(bookingId) : undefined))}
               </h2>
               <p className="text-xs text-ink-3 mt-1 font-medium">
                 Please select the official reason for this cancellation.

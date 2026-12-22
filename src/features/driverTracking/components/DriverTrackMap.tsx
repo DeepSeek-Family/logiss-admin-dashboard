@@ -3,6 +3,7 @@ import { Loader2, MapPin, MapPinOff, Minus, Plus, RotateCcw } from "lucide-react
 import { loadGoogleMapsScript } from "@/shared/components/ui";
 import { metersBetween } from "@/utils/googleDrivingRoute";
 import { reverseGeocodeLngLat } from "@/utils/geofenceEngine";
+import { MapLegend } from "@/shared/map/MapLegend";
 import type { IDriverTrackPoint } from "@/redux/api/driverTrackingApi";
 import {
   formatLatLng,
@@ -285,6 +286,16 @@ export const DriverTrackMap: React.FC<DriverTrackMapProps> = ({
   return (
     <div className="relative h-full min-h-[420px] bg-bg">
       <div ref={mapRef} className="w-full h-full" />
+
+      {scriptLoaded && points.length > 0 && (
+        <MapLegend
+          shown={{
+            trackStart: true,
+            trackEnd: points.length > 1,
+            trackPoint: points.length > 2,
+          }}
+        />
+      )}
 
       {!scriptLoaded && !loadFailed && (
         <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-10">

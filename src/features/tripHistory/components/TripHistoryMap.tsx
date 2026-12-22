@@ -18,6 +18,9 @@ import {
   parseLatLng,
   extractBookingStopsCoords,
   fareTotal,
+  tripVehicleDisplay,
+  tripVehicleLine,
+  tripVehicleStatusLabel,
 } from "@/features/bookings/utils/helpers";
 import {
   createDirectionalRoutePolyline,
@@ -26,6 +29,8 @@ import {
 } from "@/utils/googleDrivingRoute";
 import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
+import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { MapLegend } from "@/shared/map/MapLegend";
 
 type LatLng = { lat: number; lng: number };
 
@@ -135,19 +140,26 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
   );
 
   const selected = selectedId ? historyTrips.find((t: any) => t.id === selectedId) : null;
+
+  /** Legend: the selected trip's places, plus a dot for every other trip. */
+  const legendShown = useMemo(() => {
+    const sel = selected ? tripPoints(selected) : null;
+    return {
+      pickup: Boolean(sel?.pickup),
+      stop: Boolean(sel?.stops.length),
+      dropoff: Boolean(sel?.dropoff),
+      otherTrip: historyTrips.some((t: any) => {
+        if (t.id === selectedId) return false;
+        const p = tripPoints(t);
+        return Boolean(p.pickup || p.dropoff);
+      }),
+    };
+  }, [selected, selectedId, historyTrips]);
   const selDriver = selected?.driverId ? driverById[String(selected.driverId)] : null;
 
-  const vehicleStatusLabel = selected
-    ? ["in_trip", "en_route"].includes(selected.status)
-      ? "En route to drop-off"
-      : selected.status === "arrived"
-        ? "Arrived at drop-off"
-        : selected.status === "completed"
-          ? "Trip completed"
-          : selDriver
-            ? "Staged at pickup"
-            : "Awaiting assignment"
-    : "";
+  // QA 2026-12-22 (C): from the server's status (it used to say "Staged at
+  // pickup" for any trip with a driver, even a week ahead).
+  const vehicleStatusLabel = tripVehicleStatusLabel(selected, Boolean(selected?.driverId));
 
   useEffect(() => {
     let active = true;
@@ -240,17 +252,12 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           validCount++;
 
           const pMarker = new google.maps.Marker({
-            position: pCoord,
+            ...tripPinMarkerOptions(google, "pickup", {
+              position: pCoord,
+              address: t.pickupAddressText,
+              time: formatTime(t.scheduledTime),
+            }),
             map,
-            title: `Pickup: ${t.pickupAddressText || "Pickup Location"}`,
-            icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              scale: 9,
-              fillColor: "#2969CD",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2.5,
-            },
           });
           pMarker.addListener("click", () =>
             openPlaceInfo(pMarker, "Pickup", t.pickupAddressText, pCoord),
@@ -264,17 +271,12 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           validCount++;
 
           const sMarker = new google.maps.Marker({
-            position: sCoord,
+            ...tripPinMarkerOptions(google, "stop", {
+              position: sCoord,
+              index: idx,
+              address: idx === 0 ? t.stopAddressText : undefined,
+            }),
             map,
-            title: `Stop ${idx + 1}: ${(idx === 0 && t.stopAddressText) || "Stop"}`,
-            icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              scale: 8,
-              fillColor: "#F59E0B",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2.5,
-            },
           });
           sMarker.addListener("click", () =>
             openPlaceInfo(
@@ -293,17 +295,12 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           validCount++;
 
           const dMarker = new google.maps.Marker({
-            position: dCoord,
+            ...tripPinMarkerOptions(google, "dropoff", {
+              position: dCoord,
+              address: t.dropoffAddressText,
+              time: t.appointmentTime ? `Appt ${t.appointmentTime}` : undefined,
+            }),
             map,
-            title: `Drop-off: ${t.dropoffAddressText || "Drop-off Location"}`,
-            icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              scale: 9,
-              fillColor: "#EF4444",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2.5,
-            },
           });
           dMarker.addListener("click", () =>
             openPlaceInfo(dMarker, "Drop-off", t.dropoffAddressText, dCoord),
@@ -479,6 +476,8 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
         <div className="relative overflow-hidden h-[360px] bg-bg">
           <div ref={mapRef} className="w-full h-full" />
 
+          {scriptLoaded && <MapLegend shown={legendShown} />}
+
           {!scriptLoaded && !loadFailed && (
             <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-10">
               <Loader2 className="w-7 h-7 text-primary animate-spin" />
@@ -557,9 +556,8 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                   {selDriver ? selDriver.name : "Unassigned"}
                 </p>
                 <p className="text-xs text-ink-4">
-                  {selDriver
-                    ? `${selDriver.vehicle?.type || ""} · ${selDriver.vehicle?.plate || ""}`
-                    : "No vehicle assigned"}
+                  {/* QA 2026-12-22 bug 6: never a bare "·". */}
+                  {tripVehicleLine(tripVehicleDisplay(selected, selDriver), ["label", "type", "plate"])}
                 </p>
               </div>
               <span className="ml-auto text-xs font-semibold text-primary bg-white px-2 py-1 rounded-full border border-primary/20 whitespace-nowrap">

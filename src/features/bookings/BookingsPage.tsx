@@ -29,8 +29,10 @@ import {
   assignFilterToUnassignQuery,
   toApiTime,
   tripRef,
+  driverAssignPatch,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
+import { mergeAssignWarnings } from "@/features/bookings/utils/assignWarnings";
 import { TripHistoryMap, TripDetailsModal } from "@/features/tripHistory";
 import {
   useGetAllBookingsQuery,
@@ -319,7 +321,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           key: toastKey,
           ok: true,
           title: okTitle,
-          warnings: [...clientWarnings, ...responseWarnings(res)],
+          warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
         refresh();
       } catch (e: any) {
@@ -582,7 +584,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           targets.map((id) =>
             updateBookingMutation({
               id,
-              payload: mapPatchToApiPayload({ driverId, status: "assigned" }),
+              payload: mapPatchToApiPayload(driverAssignPatch(driverId)),
             }).unwrap(),
           ),
         );
@@ -599,8 +601,10 @@ const Bookings = ({ role }: { role?: string | null }) => {
             ? `${driverName} assigned to ${done.length} ${done.length === 1 ? "trip" : "trips"}`
             : "Failed to assign driver",
           warnings: [
-            ...clientWarnings,
-            ...done.flatMap((r) => responseWarnings((r as PromiseFulfilledResult<unknown>).value)),
+            ...mergeAssignWarnings(
+              clientWarnings,
+              done.flatMap((r) => responseWarnings((r as PromiseFulfilledResult<unknown>).value)),
+            ),
             ...failed,
             skipped ? `${skipped} Will Call ${skipped === 1 ? "return" : "returns"} skipped` : null,
           ],
@@ -647,7 +651,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
             key: `assign:${bookingId}`,
             ok: true,
             title: `Driver assigned to ${ref} — ready to dispatch`,
-            warnings: [...clientWarnings, ...responseWarnings(res)],
+            warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
           });
           setIsAssigning(false);
           refresh();
@@ -718,6 +722,13 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const handleReject = () => {
     if (!allowed("cancel")) return;
     setCancelTargetId(null);
+    setShowCancelModal(true);
+  };
+
+  /** QA 2026-12-22 (A): the trip panel's Cancel Trip opens the main cancel dialog. */
+  const openCancelFor = (id: string) => {
+    if (!allowed("cancel")) return;
+    setCancelTargetId(String(id));
     setShowCancelModal(true);
   };
 
@@ -948,6 +959,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           lateCancelCharge={cancelPolicy?.lateCancelCharge}
           noShowCharge={cancelPolicy?.noShowCharge}
           bookingId={cancelId ? String(cancelId) : undefined}
+          tripLabel={cancelId ? tripRef(cancelTrip ?? { id: cancelId }) : undefined}
           onConfirm={async (reason, note) => {
             if (cancelId && cancelTrip) {
               // Still waiting for approval = declined; otherwise cancelled
@@ -966,6 +978,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
                   warnings: responseWarnings(res),
                 });
                 if (cancelId === selectedBookingId) closeBooking();
+                if (cancelId === editTripId) setEditTripId(null);
                 refresh();
               } catch (e: any) {
                 actionToast({
@@ -1099,6 +1112,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           drivers={mergedDrivers}
           onClose={closeLinkedTrip}
           onUpdate={handleUpdateBooking}
+          onCancelTrip={openCancelFor}
           onApprove={(id) => handleApprove(id)}
         />
       )}
@@ -1110,6 +1124,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           drivers={mergedDrivers}
           onClose={() => setEditTripId(null)}
           onUpdate={handleUpdateBooking}
+          onCancelTrip={openCancelFor}
           startInEdit
         />
       )}
