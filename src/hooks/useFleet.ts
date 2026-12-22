@@ -8,7 +8,7 @@ import {
   useAssignVehicleDriverMutation,
   useUpdateVehicleAssignMutation,
 } from "@/redux/api/vehiclesMangeApi";
-import toast from "react-hot-toast";
+import { actionToast } from "@/shared/feedback/actionToast";
 import { driverFullName, driverInitials } from "@/features/drivers/utils/helpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
 import { submitVehicleAssign } from "@/features/fleet/utils/submitVehicleAssign";
@@ -25,8 +25,9 @@ const displayConfigurationType = (val: string) =>
 export const normalizeVehicle = (v: any) => {
   if (!v) return v;
   const id = v._id || v.id;
-  const make = v.manufacturer || v.make || "Ford";
-  const model = v.model || "Transit 350";
+  // QA 2026-12-22 (C): never a made-up vehicle — empty when the record has none.
+  const make = v.manufacturer || v.make || "";
+  const model = v.model || "";
   const year = v.year || new Date().getFullYear();
   const plate = v.licensePlateNumber || v.plate || "---";
 
@@ -145,8 +146,8 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
     async (data: any) => {
       try {
         const payload = {
-          manufacturer: data.make || data.manufacturer || "Ford",
-          model: data.model || "Transit 350",
+          manufacturer: data.make || data.manufacturer || "",
+          model: data.model || "",
           year: Number(data.year) || 2024,
           licensePlateNumber: data.plate || data.licensePlateNumber || "TX-4821-AB",
           vinNumber: data.vin || data.vinNumber || "1FTBW2XG5PKA12345",
@@ -165,7 +166,11 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
         };
 
         const result = await addNewVehicles(payload).unwrap();
-        toast.success(result.message || "Vehicle added successfully");
+        actionToast({
+          key: "vehicle-add",
+          ok: true,
+          title: result.message || "Vehicle added successfully",
+        });
         refetch();
         return result;
       } catch (err: any) {
@@ -173,7 +178,7 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
         const errorMsg =
           err?.data?.message || err?.data?.errorMessages?.[0]?.message || err?.message;
         if (errorMsg) {
-          toast.error(errorMsg);
+          actionToast({ key: "vehicle-add", ok: false, title: errorMsg });
         }
         throw err;
       }
@@ -199,7 +204,12 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
           patchDriverOnly: options?.patchDriverOnly,
         },
       );
-      toast.success(result.message || "Driver assigned to vehicle");
+      // Only the success toast: on failure this throws and the caller shows the error.
+      actionToast({
+        key: `vehicle-assign:${vehicleId}`,
+        ok: true,
+        title: result.message || "Driver assigned to vehicle",
+      });
       const { data: refetched } = await refetch();
       const raw = refetched?.data?.find(
         (v: { _id?: string; id?: string }) => (v._id || v.id) === vehicleId,
@@ -223,7 +233,11 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
         await updateVehicleApi({ id, data: { isActive: status === "available" } as any }).unwrap();
         refetch();
       } catch (err: any) {
-        toast.error(err?.data?.message || err?.message || "Failed to update vehicle status");
+        actionToast({
+          key: `vehicle-status:${id}`,
+          ok: false,
+          title: err?.data?.message || err?.message || "Failed to update vehicle status",
+        });
         throw err;
       }
     },
@@ -234,11 +248,19 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
     async (id: string) => {
       try {
         const result = await deleteVehicleApi(id).unwrap();
-        toast.success(result.message || "Vehicle deleted");
+        actionToast({
+          key: `vehicle-delete:${id}`,
+          ok: true,
+          title: result.message || "Vehicle deleted",
+        });
         refetch();
         return result;
       } catch (err: any) {
-        toast.error(err?.data?.message || err?.message || "Failed to delete vehicle");
+        actionToast({
+          key: `vehicle-delete:${id}`,
+          ok: false,
+          title: err?.data?.message || err?.message || "Failed to delete vehicle",
+        });
       }
     },
     [deleteVehicleApi, refetch],

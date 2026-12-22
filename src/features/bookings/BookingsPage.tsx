@@ -13,7 +13,7 @@ import {
 import { ManualTripModal } from "@/components/ManualTripModal";
 import {  quotePenalty, findFundingPolicy } from "@/hooks/usePricing";
 import { CancelTripModal } from "@/features/reports";
-import { toast } from "react-hot-toast";
+import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import {
   BookingDetailsSidebar,
   BookingsList,
@@ -27,6 +27,8 @@ import {
   cancelOrDeclinePayload,
   isAwaitingApproval,
   assignFilterToUnassignQuery,
+  toApiTime,
+  tripRef,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
 import { TripHistoryMap, TripDetailsModal } from "@/features/tripHistory";
@@ -54,7 +56,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
   /** QA-17: false (with a message) when the role lacks this booking action. */
   const allowed = (action: BookingAction) => {
     if (canAction("/bookings", action)) return true;
-    toast.error(ACTION_DENIED[action]);
+    actionToast({ key: `denied:${action}`, ok: false, title: ACTION_DENIED[action] });
     return false;
   };
   const [searchParams, setSearchParams] = useSearchParams();
@@ -220,14 +222,32 @@ const Bookings = ({ role }: { role?: string | null }) => {
     }
   };
 
+  /**
+   * `clientWarnings`: checks the driver picker already made (off duty, overlap,
+   * vehicle fit). They go into the ONE toast of this action, with the server's
+   * `warnings` (rule 2026-12-22: one action, one toast).
+   */
   const handleUpdateBooking = async (
     id: string,
-    patch: Record<string, any>,
+    rawPatch: Record<string, any>,
     skipConfirm?: boolean,
+    clientWarnings: string[] = [],
   ) => {
-    const existingTrip = bookingsList.find(
-      (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
-    );
+    const existingTrip =
+      bookingsList.find(
+        (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
+      ) ?? (linkedTrip && String(linkedTrip.id) === String(id) ? linkedTrip : undefined);
+    // QA 2026-12-22 (D): a pickup time typed by staff is "manual", so a later
+    // route / appointment change keeps it (the server warns if it is too late).
+    const patchPickup = rawPatch.pickupTime ?? rawPatch.requestedPickup;
+    const patch =
+      rawPatch.pickupTimeSource === undefined &&
+      patchPickup &&
+      existingTrip &&
+      toApiTime(String(patchPickup)) !== toApiTime(String(existingTrip.pickupTime || ""))
+        ? { ...rawPatch, pickupTimeSource: "manual" }
+        : rawPatch;
+    const ref = tripRef(existingTrip ?? { id });
     const driverObj = existingTrip?.driverId as any;
     const existingDriverId = driverObj
       ? typeof driverObj === "object"
@@ -243,7 +263,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
       activeTab === "pending";
 
     if (isDriverAssign && isPendingReview) {
-      toast.error("Approve the booking before assigning a driver");
+      actionToast({
+        key: `assign:${id}`,
+        ok: false,
+        title: "Approve the booking before assigning a driver",
+      });
       return;
     }
     if (isDriverAssign && !allowed("assign")) return;
@@ -265,14 +289,41 @@ const Bookings = ({ role }: { role?: string | null }) => {
     const isStatusUpdate =
       patchStatus !== undefined && String(patchStatus) !== String(existingStatus);
 
+    const statusKey = String(patch.status ?? patch.bookingStatus ?? "").toLowerCase();
+    const isNoShow = statusKey === "no_show" || statusKey === "no-show";
+    const toastKey = isDriverAssign
+      ? `assign:${id}`
+      : isNoShow
+        ? `cancel:${id}`
+        : `update:${id}`;
+    const okTitle = isDriverAssign
+      ? patchDriverId
+        ? `Driver assigned to ${ref}`
+        : `Driver unassigned from ${ref}`
+      : isNoShow
+        ? `${ref} marked no-show`
+        : `${ref} updated`;
+    const failTitle = isDriverAssign
+      ? patchDriverId
+        ? "Failed to assign driver"
+        : "Failed to unassign driver"
+      : isNoShow
+        ? "Failed to mark no-show"
+        : "Failed to update booking";
+
     const executeUpdate = async () => {
       const payload = mapPatchToApiPayload(patch);
       try {
-        await updateBookingMutation({ id, payload }).unwrap();
-        toast.success("Booking updated successfully");
+        const res = await updateBookingMutation({ id, payload }).unwrap();
+        actionToast({
+          key: toastKey,
+          ok: true,
+          title: okTitle,
+          warnings: [...clientWarnings, ...responseWarnings(res)],
+        });
         refresh();
       } catch (e: any) {
-        toast.error(apiErrorMessage(e, "Failed to update booking"));
+        actionToast({ key: toastKey, ok: false, title: apiErrorMessage(e, failTitle) });
       }
     };
 
@@ -287,9 +338,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
       openConfirm({
         title: "Confirm Driver Assignment",
         message: patch.driverId
-          ? `Are you sure you want to assign driver "${driverName}" to Booking #${id}?`
-          : `Are you sure you want to unassign driver from Booking #${id}?`,
-        confirmText: "Assign Driver",
+          ? `Are you sure you want to assign driver "${driverName}" to Booking ${ref}?`
+          : `Are you sure you want to unassign driver from Booking ${ref}?`,
+        confirmText: patch.driverId ? "Assign Driver" : "Unassign Driver",
         variant: "primary",
         onConfirm: executeUpdate,
       });
@@ -303,7 +354,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
       );
       openConfirm({
         title: "Confirm Status Change",
-        message: `Are you sure you want to change status of Booking #${id} to "${statusVal}"?`,
+        message: `Are you sure you want to change status of Booking ${ref} to "${statusVal}"?`,
         confirmText: "Update Status",
         variant: isUrgent ? "urgent" : "warning",
         onConfirm: executeUpdate,
@@ -374,7 +425,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
     });
   useEffect(() => {
     if (!linkedBookingError) return;
-    toast.error("That booking could not be opened. It may have been removed.");
+    actionToast({
+      key: `open:${linkedBookingId}`,
+      ok: false,
+      title: "That booking could not be opened. It may have been removed.",
+    });
     closeLinkedTrip();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedBookingError]);
@@ -392,7 +447,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
           .join("")
           .slice(0, 2)
           .toUpperCase(),
-        vehicle: { type: "Van", plate: "" },
+        // No made-up vehicle (QA 2026-12-22 C): unknown until the driver list loads.
+        vehicle: undefined,
       }));
     extra.forEach((d: any) => {
       if (!merged.some((x: any) => String(x.id) === String(d.id))) merged.push(d);
@@ -420,7 +476,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
         variant: "accent",
         onConfirm: async () => {
           try {
-            await Promise.all(
+            const results = await Promise.all(
               selectedTrips.map((id) =>
                 updateBookingMutation({
                   id,
@@ -428,11 +484,20 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 }).unwrap(),
               ),
             );
-            toast.success(`${selectedTrips.length} bookings approved successfully`);
+            actionToast({
+              key: "bulk-approve",
+              ok: true,
+              title: `${selectedTrips.length} bookings approved successfully`,
+              warnings: results.flatMap(responseWarnings),
+            });
             setSelectedTrips([]);
             refresh();
           } catch (e: any) {
-            toast.error(apiErrorMessage(e, "Failed to approve bookings"));
+            actionToast({
+              key: "bulk-approve",
+              ok: false,
+              title: apiErrorMessage(e, "Failed to approve bookings"),
+            });
           }
         },
       });
@@ -442,7 +507,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
         return t && t.driverId;
       });
       if (tripsToDispatch.length === 0) {
-        toast.error("No selected trips have a driver assigned.");
+        actionToast({
+          key: "bulk-dispatch",
+          ok: false,
+          title: "No selected trips have a driver assigned.",
+        });
         return;
       }
       openConfirm({
@@ -452,7 +521,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
         variant: "accent",
         onConfirm: async () => {
           try {
-            await Promise.all(
+            const results = await Promise.all(
               tripsToDispatch.map((id) =>
                 updateBookingMutation({
                   id,
@@ -460,17 +529,86 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 }).unwrap(),
               ),
             );
-            toast.success(`${tripsToDispatch.length} trips dispatched to Live Trips`);
+            actionToast({
+              key: "bulk-dispatch",
+              ok: true,
+              title: `${tripsToDispatch.length} trips dispatched to Live Trips`,
+              warnings: results.flatMap(responseWarnings),
+            });
             setSelectedTrips([]);
             refresh();
           } catch (e: any) {
-            toast.error(apiErrorMessage(e, "Failed to dispatch trips"));
+            actionToast({
+              key: "bulk-dispatch",
+              ok: false,
+              title: apiErrorMessage(e, "Failed to dispatch trips"),
+            });
           }
         },
       });
     } else if (action === "cancel") {
       setShowBulkCancelModal(true);
     }
+  };
+
+  /**
+   * Bulk "Assign" (list toolbar): one confirm, one request per trip, ONE toast
+   * for the whole action. Will Call returns waiting for dispatch are skipped.
+   */
+  const handleBulkAssign = (driverId: string, ids: string[], clientWarnings: string[] = []) => {
+    if (!driverId || ids.length === 0) return;
+    if (!allowed("assign")) return;
+    const targets = ids.filter(
+      (id) => !bookingsList.find((t: any) => String(t.id) === String(id))?.awaitingWillCall,
+    );
+    const skipped = ids.length - targets.length;
+    if (targets.length === 0) {
+      actionToast({
+        key: "bulk-assign",
+        ok: false,
+        title: "Will Call returns get a driver only after dispatch activates them.",
+      });
+      return;
+    }
+    const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
+    const driverName = driver?.name || "the selected driver";
+    openConfirm({
+      title: "Assign Driver",
+      message: `Assign ${driverName} to ${targets.length} selected ${targets.length === 1 ? "trip" : "trips"}?`,
+      confirmText: "Assign Driver",
+      variant: "primary",
+      onConfirm: async () => {
+        const results = await Promise.allSettled(
+          targets.map((id) =>
+            updateBookingMutation({
+              id,
+              payload: mapPatchToApiPayload({ driverId, status: "assigned" }),
+            }).unwrap(),
+          ),
+        );
+        const done = results.filter((r) => r.status === "fulfilled");
+        const failed = results.flatMap((r, i) =>
+          r.status === "rejected"
+            ? [`${tripRef(bookingsList.find((t: any) => String(t.id) === String(targets[i])) ?? { id: targets[i] })}: ${apiErrorMessage(r.reason, "not assigned")}`]
+            : [],
+        );
+        actionToast({
+          key: "bulk-assign",
+          ok: done.length > 0,
+          title: done.length
+            ? `${driverName} assigned to ${done.length} ${done.length === 1 ? "trip" : "trips"}`
+            : "Failed to assign driver",
+          warnings: [
+            ...clientWarnings,
+            ...done.flatMap((r) => responseWarnings((r as PromiseFulfilledResult<unknown>).value)),
+            ...failed,
+            skipped ? `${skipped} Will Call ${skipped === 1 ? "return" : "returns"} skipped` : null,
+          ],
+        });
+        setSelectedTrips([]);
+        refresh();
+      },
+    });
   };
 
   const toggleSelectAll = () => {
@@ -487,27 +625,38 @@ const Bookings = ({ role }: { role?: string | null }) => {
     setSelectedTrips((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
   };
 
-  const handleAssign = async (driverId: string) => {
+  const handleAssign = async (driverId: string, clientWarnings: string[] = []) => {
     if (!selectedBookingId) return;
     if (!allowed("assign")) return;
+    const bookingId = selectedBookingId;
     const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
     const driverName = driver?.name || "Selected Driver";
+    const ref = tripRef(selectedBooking ?? { id: bookingId });
     openConfirm({
       title: "Assign Driver",
-      message: `Are you sure you want to assign ${driverName} to Booking #${selectedBookingId}?`,
+      message: `Are you sure you want to assign ${driverName} to Booking ${ref}?`,
       confirmText: "Assign Driver",
       variant: "primary",
       onConfirm: async () => {
         try {
-          await updateBookingMutation({
-            id: selectedBookingId,
+          const res = await updateBookingMutation({
+            id: bookingId,
             payload: { driverId, bookingStatus: "assigned", isApproved: "approved" },
           }).unwrap();
-          toast.success("Driver assigned — ready to dispatch");
+          actionToast({
+            key: `assign:${bookingId}`,
+            ok: true,
+            title: `Driver assigned to ${ref} — ready to dispatch`,
+            warnings: [...clientWarnings, ...responseWarnings(res)],
+          });
           setIsAssigning(false);
           refresh();
         } catch (e: any) {
-          toast.error(apiErrorMessage(e, "Failed to assign driver"));
+          actionToast({
+            key: `assign:${bookingId}`,
+            ok: false,
+            title: apiErrorMessage(e, "Failed to assign driver"),
+          });
         }
       },
     });
@@ -528,25 +677,39 @@ const Bookings = ({ role }: { role?: string | null }) => {
     if (!targetId) return;
     const targetTrip = bookingsList.find((t: any) => t.id === targetId);
     if (!targetTrip?.driverId) {
-      toast.error("Cannot dispatch: No driver assigned");
+      actionToast({
+        key: `dispatch:${targetId}`,
+        ok: false,
+        title: "Cannot dispatch: No driver assigned",
+      });
       return;
     }
+    const ref = tripRef(targetTrip);
     openConfirm({
       title: "Dispatch Trip",
-      message: `Are you sure you want to dispatch Booking #${targetId} to Live Trips?`,
+      message: `Are you sure you want to dispatch Booking ${ref} to Live Trips?`,
       confirmText: "Dispatch Trip",
       variant: "accent",
       onConfirm: async () => {
         try {
-          await updateBookingMutation({
+          const res = await updateBookingMutation({
             id: targetId,
             payload: { bookingStatus: "en_route" },
           }).unwrap();
-          toast.success("Trip dispatched to Live Trips");
+          actionToast({
+            key: `dispatch:${targetId}`,
+            ok: true,
+            title: `${ref} dispatched to Live Trips`,
+            warnings: responseWarnings(res),
+          });
           if (targetId === selectedBookingId) closeBooking();
           refresh();
         } catch (e: any) {
-          toast.error(apiErrorMessage(e, "Failed to dispatch trip"));
+          actionToast({
+            key: `dispatch:${targetId}`,
+            ok: false,
+            title: apiErrorMessage(e, "Failed to dispatch trip"),
+          });
         }
       },
     });
@@ -562,22 +725,35 @@ const Bookings = ({ role }: { role?: string | null }) => {
     const targetId = typeof id === "string" ? id : selectedBookingId;
     if (!targetId) return;
     if (!allowed("approve")) return;
+    const ref = tripRef(
+      bookingsList.find((t: any) => String(t.id) === String(targetId)) ??
+        (linkedTrip && String(linkedTrip.id) === String(targetId) ? linkedTrip : { id: targetId }),
+    );
     openConfirm({
       title: "Approve Booking",
-      message: `Are you sure you want to approve Booking #${targetId}?`,
+      message: `Are you sure you want to approve Booking ${ref}?`,
       confirmText: "Approve Booking",
       variant: "accent",
       onConfirm: async () => {
         try {
-          await updateBookingMutation({
+          const res = await updateBookingMutation({
             id: targetId,
             payload: { isApproved: "approved", bookingStatus: "confirmed" },
           }).unwrap();
-          toast.success("Booking approved — moved to Ready to Assign");
+          actionToast({
+            key: `approve:${targetId}`,
+            ok: true,
+            title: `${ref} approved — moved to Ready to Assign`,
+            warnings: responseWarnings(res),
+          });
           refresh();
         } catch (e: any) {
           console.error(e);
-          toast.error(apiErrorMessage(e, "Failed to approve booking"));
+          actionToast({
+            key: `approve:${targetId}`,
+            ok: false,
+            title: apiErrorMessage(e, "Failed to approve booking"),
+          });
         }
       },
     });
@@ -620,9 +796,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
     : null;
   const cancelId = cancelTargetId ?? selectedBookingId;
   const cancelTrip = cancelId
-    ? bookingsList.find(
+    ? (bookingsList.find(
         (t: any) => String(t?.id) === String(cancelId) || String(t?._id) === String(cancelId),
-      )
+      ) ?? (linkedTrip && String(linkedTrip.id) === String(cancelId) ? linkedTrip : null))
     : null;
   const cancelPolicy = cancelTrip
     ? findFundingPolicy(cancelTrip.fundingSourceId || cancelTrip.fundingSource || undefined)
@@ -692,8 +868,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
         <ManualTripModal
           trips={bookingsList}
           onClose={() => setShowManualModal(false)}
-          onSave={(newTrip) => {
-            toast.success("Manual booking created");
+          onSave={() => {
+            actionToast({ key: "create-booking", ok: true, title: "Manual booking created" });
             setShowManualModal(false);
             refresh();
           }}
@@ -707,7 +883,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           freeCancelHours={selectedCancelPolicy?.freeCancelHours}
           lateCancelCharge={selectedCancelPolicy?.lateCancelCharge}
           noShowCharge={selectedCancelPolicy?.noShowCharge}
-          onConfirm={async (reason) => {
+          onConfirm={async (reason, note) => {
             try {
               // Per trip: still waiting for approval = declined (rejected);
               // anything else = cancelled, approval left as it is.
@@ -718,7 +894,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
                   ),
                 ),
               ).length;
-              await Promise.all(
+              const results = await Promise.all(
                 selectedTrips.map((id) =>
                   updateBookingMutation({
                     id,
@@ -727,13 +903,17 @@ const Bookings = ({ role }: { role?: string | null }) => {
                         (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
                       ),
                       reason,
+                      note,
                     ),
                   }).unwrap(),
                 ),
               );
               const cancelledCount = selectedTrips.length - declinedCount;
-              toast.success(
-                [
+              actionToast({
+                key: "bulk-cancel",
+                ok: true,
+                warnings: results.flatMap(responseWarnings),
+                title: [
                   cancelledCount
                     ? `${cancelledCount} ${cancelledCount === 1 ? "booking" : "bookings"} cancelled`
                     : "",
@@ -743,12 +923,16 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 ]
                   .filter(Boolean)
                   .join(", "),
-              );
+              });
               setSelectedTrips([]);
               setShowBulkCancelModal(false);
               refresh();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, "Failed to cancel bookings"));
+              actionToast({
+                key: "bulk-cancel",
+                ok: false,
+                title: apiErrorMessage(e, "Failed to cancel bookings"),
+              });
             }
           }}
         />
@@ -764,26 +948,34 @@ const Bookings = ({ role }: { role?: string | null }) => {
           lateCancelCharge={cancelPolicy?.lateCancelCharge}
           noShowCharge={cancelPolicy?.noShowCharge}
           bookingId={cancelId ? String(cancelId) : undefined}
-          onConfirm={async (reason) => {
+          onConfirm={async (reason, note) => {
             if (cancelId && cancelTrip) {
               // Still waiting for approval = declined; otherwise cancelled
               // (a cancel never sets the "rejected" approval).
               const pendingTrip = isAwaitingApproval(cancelTrip);
+              const ref = tripRef(cancelTrip);
               try {
-                await updateBookingMutation({
+                const res = await updateBookingMutation({
                   id: cancelId,
-                  payload: cancelOrDeclinePayload(cancelTrip, reason),
+                  payload: cancelOrDeclinePayload(cancelTrip, reason, note),
                 }).unwrap();
-                toast.success(pendingTrip ? "Booking declined" : "Booking cancelled");
+                actionToast({
+                  key: `cancel:${cancelId}`,
+                  ok: true,
+                  title: pendingTrip ? `${ref} declined` : `${ref} cancelled`,
+                  warnings: responseWarnings(res),
+                });
                 if (cancelId === selectedBookingId) closeBooking();
                 refresh();
               } catch (e: any) {
-                toast.error(
-                  apiErrorMessage(
+                actionToast({
+                  key: `cancel:${cancelId}`,
+                  ok: false,
+                  title: apiErrorMessage(
                     e,
                     pendingTrip ? "Failed to decline booking" : "Failed to cancel booking",
                   ),
-                );
+                });
               }
             }
             setCancelTargetId(null);
@@ -857,6 +1049,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
             totalItems={currentPagination?.total ?? filteredTrips.length}
             setSelectedTrips={setSelectedTrips}
             handleBulkAction={handleBulkAction}
+            bulkAssign={handleBulkAssign}
             updateTrip={handleUpdateBooking}
             onEditTrip={(id) => setEditTripId(id)}
             onRowSelect={(id) => {

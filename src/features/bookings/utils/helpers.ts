@@ -3,8 +3,62 @@ import type {
   IBookingDriver,
   IBookingPricingLeg,
   IBookingUser,
+  IBookingVehicle,
   IMobilityRequirement,
 } from "@/redux/api/bookingApi";
+import { formatTripId } from "@/utils/helpers";
+import { formatRiderName } from "@/shared/utils/riderName";
+
+/**
+ * Trip number as shown to people: the server's `tripNumber` ("LOGISS-30D8E3")
+ * when the booking has one, else the same number derived from the id.
+ */
+export const tripRef = (
+  trip?: { tripNumber?: string | null; id?: string | number | null; _id?: string | null } | null,
+): string => {
+  const n = typeof trip?.tripNumber === "string" ? trip.tripNumber.trim() : "";
+  if (n) return n.startsWith("#") ? n : `#${n}`;
+  return formatTripId(trip?.id || trip?._id);
+};
+
+/** Booking vehicle, normalised; null when the server says none (or sends nothing usable). */
+const mapBookingVehicle = (v: IBookingVehicle | null | undefined) => {
+  if (!v || typeof v !== "object") return null;
+  const s = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+  return { make: s(v.make), model: s(v.model), color: s(v.color), plate: s(v.plate) };
+};
+
+export type TripVehicleDisplay = {
+  /** "awaiting" = no driver yet; "none" = driver without a vehicle on file. */
+  state: "assigned" | "awaiting" | "none";
+  /** Main line: "White Toyota Sienna", "Awaiting assignment" or "No vehicle on file". */
+  label: string;
+  plate: string;
+  /** Vehicle type from the driver's record, when known. */
+  type: string;
+};
+
+/**
+ * QA 2026-12-22 (C): what vehicle to show for a trip — never a made-up one.
+ * `trip.vehicle` (server) wins; `null` there means "no vehicle yet". Older
+ * servers send no field, then the assigned driver's vehicle is used.
+ */
+export const tripVehicleDisplay = (
+  trip: { vehicle?: ReturnType<typeof mapBookingVehicle> | undefined; driverId?: unknown } | null | undefined,
+  driver?: { vehicle?: { make?: string; model?: string; plate?: string; type?: string } | null } | null,
+): TripVehicleDisplay => {
+  const hasDriver = Boolean(trip ? trip.driverId : driver);
+  if (!hasDriver) return { state: "awaiting", label: "Awaiting assignment", plate: "", type: "" };
+  const tv = trip?.vehicle;
+  if (tv) {
+    const label = [tv.color, tv.make, tv.model].filter(Boolean).join(" ");
+    return { state: "assigned", label, plate: tv.plate, type: driver?.vehicle?.type?.trim() || "" };
+  }
+  const dv = trip && trip.vehicle === null ? null : driver?.vehicle;
+  if (!dv) return { state: "none", label: "No vehicle on file", plate: "", type: "" };
+  const label = [dv.make, dv.model].map((x) => x?.trim()).filter(Boolean).join(" ");
+  return { state: "assigned", label, plate: dv.plate?.trim() || "", type: dv.type?.trim() || "" };
+};
 
 /** Empty string = no `unassign` query param until the user picks a filter. */
 export type DriverAssignmentFilter = "" | "all" | "assigned" | "unassigned";
@@ -489,7 +543,8 @@ export const mapApiBooking = (b: IBooking) => {
       : "";
   const fundingSourceLabel = bookingCountyName || payerSourceName || b.programContext || "";
 
-  const riderName = personName(userObj) || "Rider";
+  // QA 2026-12-19 p.6: "First Last" on every screen.
+  const riderName = formatRiderName(userObj, "Rider");
   const driverName = personName(driverObj) || undefined;
   const pickupTime = b.pickupTime || "";
   const appointmentTime = b.appointmentTime || "";
@@ -525,6 +580,12 @@ export const mapApiBooking = (b: IBooking) => {
   return {
     id: b._id,
     _id: b._id,
+    /** Server trip number ("LOGISS-30D8E3"); show with `tripRef()`. */
+    tripNumber: typeof b.tripNumber === "string" && b.tripNumber.trim() ? b.tripNumber.trim() : undefined,
+    /** undefined = older server (field not sent); null = no vehicle yet. */
+    vehicle: b.vehicle === undefined ? undefined : mapBookingVehicle(b.vehicle),
+    pickupTimeSource: b.pickupTimeSource,
+    assignSeq: b.assignSeq,
     passengerId: userObj?.id || userObj?._id || (typeof b.userId === "string" ? b.userId : ""),
     rider: {
       name: riderName,
@@ -836,14 +897,20 @@ export const isAwaitingApproval = (trip?: Record<string, any> | null): boolean =
 export const cancelOrDeclinePayload = (
   trip: Record<string, any> | null | undefined,
   reason?: string,
+  note?: string,
 ): Record<string, any> => {
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
+  const cleanNote = typeof note === "string" ? note.trim().slice(0, CANCEL_NOTE_MAX) : "";
   return {
     ...(isAwaitingApproval(trip) ? { isApproved: "rejected" } : {}),
     bookingStatus: "cancelled",
     ...(cleanReason ? { cancellationReason: cleanReason } : {}),
+    ...(cleanNote ? { note: cleanNote } : {}),
   };
 };
+
+/** Optional staff note on a cancel / no-show (server max). */
+export const CANCEL_NOTE_MAX = 500;
 
 export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string, any> => {
   const payload: Record<string, any> = {};
@@ -998,6 +1065,16 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     // A no-show needs noShowReason on the server (it refuses one without).
     if (payload.bookingStatus === "no-show") payload.noShowReason = cancelReasonVal.trim().slice(0, 500);
     else payload.cancellationReason = cancelReasonVal.trim().slice(0, 500);
+  }
+
+  // Cancel / no-show: optional staff note (saved on the audit entry).
+  if (typeof patch.note === "string" && patch.note.trim()) {
+    payload.note = patch.note.trim().slice(0, CANCEL_NOTE_MAX);
+  }
+
+  // Who chose the pickup time: "manual" survives a route / appointment change.
+  if (patch.pickupTimeSource === "manual" || patch.pickupTimeSource === "suggested") {
+    payload.pickupTimeSource = patch.pickupTimeSource;
   }
 
   // 18. Trip timestamps staff can correct ("yyyy-MM-dd HH:mm:ss", "" clears).

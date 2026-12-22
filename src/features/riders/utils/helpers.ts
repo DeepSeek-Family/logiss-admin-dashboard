@@ -2,17 +2,12 @@ import { formatUsDate } from "@/utils/helpers";
 import type { IRider } from "@/redux/api/ridersApi";
 import { isMongoId } from "@/features/bookings/utils/helpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
+import { formatRiderName } from "@/shared/utils/riderName";
 
+/** "First Last" (QA 2026-12-19 p.6: same rider name on every screen). */
 export const riderFullName = (
   rider?: Pick<IRider, "firstName" | "middleName" | "lastName"> | null,
-): string => {
-  if (!rider) return "";
-  return [rider.firstName, rider.middleName, rider.lastName]
-    .filter(Boolean)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
-};
+): string => formatRiderName(rider);
 
 export const riderInitials = (rider?: Pick<IRider, "firstName" | "lastName"> | null): string => {
   if (!rider) return "R";

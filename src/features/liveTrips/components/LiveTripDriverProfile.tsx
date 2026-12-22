@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Phone, Mail, AlertTriangle, MessageSquare, Truck } from "lucide-react";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
+import { tripVehicleDisplay } from "@/features/bookings/utils/helpers";
 
 interface LiveTripDriverProfileProps {
   profile: any;
@@ -48,12 +49,18 @@ export const LiveTripDriverProfile: React.FC<LiveTripDriverProfileProps> = ({
               <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-primary shadow-sm">
                 <Truck size={18} />
               </div>
-              <div>
-                <p className="text-sm font-medium text-ink">
-                  {profile.vehicle?.make || "Ford Transit"}
-                </p>
-                <p className="text-xs text-primary">{profile.vehicle?.plate || "VA-0123"}</p>
-              </div>
+              {(() => {
+                // QA 2026-12-22 (C): the driver's real vehicle, or say there is none.
+                const v = tripVehicleDisplay(null, profile);
+                return v.state === "assigned" ? (
+                  <div>
+                    <p className="text-sm font-medium text-ink">{v.label || v.type}</p>
+                    {v.plate && <p className="text-xs text-primary">{v.plate}</p>}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-4">{v.label}</p>
+                );
+              })()}
             </div>
           </section>
 
