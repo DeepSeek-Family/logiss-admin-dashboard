@@ -1,0 +1,100 @@
+/**
+ * Pure rules for the Scheduled page (QA 12/22 round 5 #5, #6, #7, #18).
+ */
+
+type ScheduleTrip = {
+  id: string;
+  status?: string;
+  rawStatus?: string;
+  isApproved?: string;
+  driverId?: unknown;
+  vehicle?: { plate?: string } | null;
+  scheduledTime?: string;
+  pickup?: string;
+  dropoff?: string;
+  pickupAddressText?: string;
+  dropoffAddressText?: string;
+};
+
+/** Trips that are over: nobody has to assign or drive them. */
+const CLOSED_STATUSES = new Set([
+  "cancelled",
+  "declined",
+  "rejected",
+  "no-show",
+  "no_show",
+  "completed",
+  "trip-completed",
+]);
+
+const lower = (v: unknown) => String(v ?? "").toLowerCase();
+
+/** Cancelled, declined, no-show or completed. */
+export const isClosedTrip = (trip: ScheduleTrip): boolean =>
+  CLOSED_STATUSES.has(lower(trip.status)) ||
+  CLOSED_STATUSES.has(lower(trip.rawStatus)) ||
+  lower(trip.isApproved) === "rejected";
+
+export const hasDriver = (trip: ScheduleTrip): boolean =>
+  Boolean(trip.driverId) && String(trip.driverId) !== "null";
+
+/** Still needs a driver: open trip with no driver, or waiting for review. */
+export const isUnassignedWork = (trip: ScheduleTrip): boolean =>
+  !isClosedTrip(trip) &&
+  (!hasDriver(trip) || trip.status === "unassigned" || trip.status === "pending_review");
+
+/**
+ * Trip ids that clash: the same driver (or the same vehicle) on two open trips
+ * whose times overlap. Unassigned and closed trips never conflict.
+ */
+export const findScheduleConflicts = <T extends ScheduleTrip>(
+  trips: T[],
+  durationMinutes: (trip: T) => number,
+): Set<string> => {
+  const conflicts = new Set<string>();
+  const groups = new Map<string, T[]>();
+  const add = (key: string, trip: T) => {
+    const list = groups.get(key) || [];
+    list.push(trip);
+    groups.set(key, list);
+  };
+
+  for (const trip of trips || []) {
+    if (isClosedTrip(trip) || !hasDriver(trip)) continue;
+    const start = new Date(trip.scheduledTime || "").getTime();
+    if (Number.isNaN(start)) continue;
+    add(`driver:${String(trip.driverId)}`, trip);
+    const plate = String(trip.vehicle?.plate || "").trim().toLowerCase();
+    if (plate) add(`vehicle:${plate}`, trip);
+  }
+
+  for (const list of groups.values()) {
+    const timed = list
+      .map((trip) => {
+        const start = new Date(trip.scheduledTime as string).getTime();
+        return { trip, start, end: start + durationMinutes(trip) * 60000 };
+      })
+      .sort((a, b) => a.start - b.start);
+    let latest = timed[0];
+    for (let i = 1; i < timed.length; i++) {
+      const cur = timed[i];
+      if (latest && cur.start < latest.end && cur.trip.id !== latest.trip.id) {
+        conflicts.add(cur.trip.id);
+        conflicts.add(latest.trip.id);
+      }
+      if (!latest || cur.end > latest.end) latest = cur;
+    }
+  }
+  return conflicts;
+};
+
+/** Pickup / drop-off as the booked street address; coordinates only if no text. */
+export const routeStopText = (trip: ScheduleTrip, stop: "pickup" | "dropoff"): string => {
+  const text = stop === "pickup" ? trip.pickupAddressText : trip.dropoffAddressText;
+  const fallback = stop === "pickup" ? trip.pickup : trip.dropoff;
+  return String(text || "").trim() || String(fallback || "").trim();
+};
+
+/** "1 booking", "2 bookings". */
+export const countLabel = (count: number, singular: string, plural = `${singular}s`): string =>
+  `${count} ${count === 1 ? singular : plural}`;

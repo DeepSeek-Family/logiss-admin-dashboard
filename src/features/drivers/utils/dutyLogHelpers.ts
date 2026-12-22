@@ -36,8 +36,10 @@ export type MappedDutyLog = ReturnType<typeof mapDutyLogRow>;
 export const formatDurationMs = (ms?: number): string => {
   if (ms == null || Number.isNaN(ms) || ms < 0) return "0m";
   const totalMinutes = Math.floor(ms / 60000);
-  const hours = Math.floor(totalMinutes / 60);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
   const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
   if (hours <= 0) return `${minutes}m`;
   return `${hours}h ${minutes}m`;
 };
@@ -48,4 +50,19 @@ export const openSessionStart = (sessions?: ActiveDutySession[]): string | null 
     if (sessions[i].endTime === null) return sessions[i].startTime;
   }
   return null;
+};
+
+/**
+ * How long an on-duty driver has been on duty (QA 12/22 round 5 #9): time since
+ * the open session started, across days. `totalDurationMs` only adds a session
+ * once it ends, so it read "0m" for a session open since 12/19.
+ */
+export const activeDutyDurationMs = (
+  duty: { sessions?: ActiveDutySession[]; totalDurationMs?: number },
+  now: number = Date.now(),
+): number => {
+  const start = openSessionStart(duty.sessions);
+  const startMs = start ? new Date(start).getTime() : NaN;
+  if (Number.isNaN(startMs)) return Math.max(0, Number(duty.totalDurationMs) || 0);
+  return Math.max(0, now - startMs);
 };
