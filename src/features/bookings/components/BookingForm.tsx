@@ -99,6 +99,12 @@ import { FarePaymentSection } from "./FarePaymentSection";
 import { RouteSelectMap, type RouteSelection } from "./RouteSelectMap";
 import { RecentAddressChips } from "./RecentAddressChips";
 import { addressTextForBooking } from "../utils/recentAddresses";
+import {
+  chooseTripAddress,
+  quoteInputsKey,
+  routeForPoints,
+  routePointsKey,
+} from "../utils/addressChoice";
 import { BUSINESS_TIME_ZONE, businessNow, minutesUntil, timeZoneLabel } from "../utils/businessTime";
 import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
@@ -363,13 +369,20 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const routePickup = useMemo(() => asLatLng(routePickupPair), [routePickupKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const routeDropoff = useMemo(() => asLatLng(routeDropoffPair), [routeDropoffKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const routeStop = useMemo(() => asLatLng(routeStopPair), [routeStopKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // QA 2026-12-22 Bug 2: only the route measured for these exact points counts;
+  // the previous drop-off's route reads as "loading" until the map has the new one.
+  const route = routeForPoints(
+    routeSelection,
+    routePointsKey(routePickup, routeStop, routeDropoff),
+    Boolean(routePickup && routeDropoff),
+  );
 
   /** Picked route miles for the API; undefined lets the server measure them. */
   const selectedRouteMiles = (): ISelectedRouteMiles | undefined => {
-    if (routeSelection.status !== "ready" || routeSelection.outbound == null) return undefined;
-    const miles: ISelectedRouteMiles = { outbound: routeSelection.outbound };
-    if (form.tripType === "round-trip" && routeSelection.return != null) {
-      miles.return = routeSelection.return;
+    if (route.status !== "ready" || route.outbound == null) return undefined;
+    const miles: ISelectedRouteMiles = { outbound: route.outbound };
+    if (form.tripType === "round-trip" && route.return != null) {
+      miles.return = route.return;
     }
     return miles;
   };
@@ -750,29 +763,34 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   // A quote is only valid for the inputs it was priced with. Trip reason, seats,
   // rider and service date all feed the contract rules, so they drop it too.
   const quoteServiceDate = selectedDates[0] != null ? toYmd(selectedDates[0]) : "";
+  const priceInputsKey = quoteInputsKey({
+    pickup: form.pickup,
+    dropoff: form.dropoff,
+    stops: form.stops,
+    gps: tripGps,
+    stopsGps,
+    routeOutbound: route.outbound,
+    routeReturn: route.return,
+    other: [
+      form.countyId,
+      form.payerSourceId,
+      form.tripType,
+      form.mobilityId,
+      form.tripReason,
+      form.totalSeats,
+      selectedUserId,
+      quoteServiceDate,
+      form.requestedPickup,
+      apiCountyId,
+    ],
+  });
+  // A quote that comes back after the inputs changed is not shown (Bug 2).
+  const priceInputsKeyRef = useRef(priceInputsKey);
+  priceInputsKeyRef.current = priceInputsKey;
   useEffect(() => {
     setCalculatedPrice(null);
     setPriceAgreed(false);
-  }, [
-    form.pickup,
-    form.dropoff,
-    form.stops.join("|"),
-    form.countyId,
-    form.payerSourceId,
-    form.tripType,
-    form.mobilityId,
-    form.tripReason,
-    form.totalSeats,
-    selectedUserId,
-    quoteServiceDate,
-    form.requestedPickup,
-    tripGps.pickup?.join(","),
-    tripGps.dropoff?.join(","),
-    stopsGps.map((s) => s?.join(",") ?? "").join("|"),
-    apiCountyId,
-    routeSelection.outbound,
-    routeSelection.return,
-  ]);
+  }, [priceInputsKey]);
 
   // Auto-select the day of the week of the first Service Date
   useEffect(() => {
@@ -856,11 +874,11 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     if (!isMongoId(resolveMobilityId())) blockers.push("mobility");
     if (!form.tripReason.trim()) blockers.push("trip reason");
     // Wait for the map so the quote uses the picked route's miles.
-    if (routeSelection.status === "loading") blockers.push("driving route (loading)");
+    if (route.status === "loading") blockers.push("driving route (loading)");
     return blockers;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    routeSelection.status,
+    route.status,
     form.pickup,
     form.dropoff,
     form.mobilityId,
@@ -1018,7 +1036,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     rulesCheckUserId,
     quoteServiceDate,
     form.appointmentTime,
-    routeSelection.status === "ready" ? routeSelection.outboundMinutes ?? null : null,
+    route.status === "ready" ? route.outboundMinutes ?? null : null,
   ]);
   useEffect(() => {
     setPickupSuggestionError("");
@@ -1045,8 +1063,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (stopRaw != null) body.stopAddress = toGeoJsonPosition(stopRaw);
       if (isMongoId(rulesCheckUserId)) body.userId = rulesCheckUserId;
       // QA 2026-12-19: the same drive time as the picked route card.
-      if (routeSelection.status === "ready" && routeSelection.outboundMinutes) {
-        body.routeDurationMinutes = routeSelection.outboundMinutes;
+      if (route.status === "ready" && route.outboundMinutes) {
+        body.routeDurationMinutes = route.outboundMinutes;
       }
       try {
         const res = await suggestPickup(body).unwrap();
@@ -1157,6 +1175,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       return;
     }
 
+    const requestedFor = priceInputsKey;
     let pickupRaw = tripGps.pickup || toLocationValue(form.pickup);
     let dropoffRaw = tripGps.dropoff || toLocationValue(form.dropoff);
 
@@ -1187,6 +1206,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
 
     try {
       const res = await calculateBookingPrice(payload).unwrap();
+      if (priceInputsKeyRef.current !== requestedFor) {
+        toast.error("The trip changed while pricing. Click Show Price again.", {
+          id: "booking-price-stale",
+        });
+        return;
+      }
       setCalculatedPrice(res.data);
       setPriceAgreed(false);
       toast.success(res.message || "Price calculated");
@@ -1447,7 +1472,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       toast.error("Please select at least one service date");
       return;
     }
-    if (routeSelection.status === "loading") {
+    if (route.status === "loading") {
       toast.error("Please wait for the driving route to load");
       return;
     }
@@ -1868,9 +1893,11 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   onChange={(address) => {
                     setForm((prev) => ({ ...prev, pickup: address }));
                     // Old coords belong to the previous text (e.g. the rider's home).
-                    setTripGps((prev) => ({ ...prev, pickup: undefined }));
+                    setTripGps((prev) => chooseTripAddress(prev, "pickup", null));
                   }}
-                  onSelectCoords={(coords) => setTripGps((prev) => ({ ...prev, pickup: coords }))}
+                  onSelectCoords={(coords) =>
+                    setTripGps((prev) => chooseTripAddress(prev, "pickup", coords))
+                  }
                   placeholder="Search address, landmark or Google Maps..."
                   className={inputClass}
                 />
@@ -1879,7 +1906,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   current={form.pickup}
                   onPick={(address, coords) => {
                     setForm((prev) => ({ ...prev, pickup: address }));
-                    setTripGps((prev) => ({ ...prev, pickup: coords }));
+                    setTripGps((prev) => chooseTripAddress(prev, "pickup", coords));
                   }}
                 />
               </div>
@@ -1938,9 +1965,11 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   value={form.dropoff}
                   onChange={(address) => {
                     setForm((prev) => ({ ...prev, dropoff: address }));
-                    setTripGps((prev) => ({ ...prev, dropoff: undefined }));
+                    setTripGps((prev) => chooseTripAddress(prev, "dropoff", null));
                   }}
-                  onSelectCoords={(coords) => setTripGps((prev) => ({ ...prev, dropoff: coords }))}
+                  onSelectCoords={(coords) =>
+                    setTripGps((prev) => chooseTripAddress(prev, "dropoff", coords))
+                  }
                   placeholder="Search address, landmark or Google Maps..."
                   className={inputClass}
                 />
@@ -1949,7 +1978,9 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   current={form.dropoff}
                   onPick={(address, coords) => {
                     setForm((prev) => ({ ...prev, dropoff: address }));
-                    setTripGps((prev) => ({ ...prev, dropoff: coords }));
+                    // New point (or none, so the text is looked up); the route
+                    // and quote follow the point (Bug 2).
+                    setTripGps((prev) => chooseTripAddress(prev, "dropoff", coords));
                   }}
                 />
               </div>
