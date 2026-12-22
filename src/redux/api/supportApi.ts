@@ -30,7 +30,7 @@ export interface ICompanySupportResponse {
   data: ICompanySupport;
 }
 
-const normalizeCompanySupportResponse = (response: unknown): ICompanySupportResponse => {
+export const normalizeCompanySupportResponse = (response: unknown): ICompanySupportResponse => {
   const r = response as Record<string, unknown>;
   const data = (r?.data ?? r) as ICompanySupport;
   return {

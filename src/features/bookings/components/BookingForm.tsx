@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { createPickupTimeTracker, pickupAfterSuggestion } from "../utils/pickupTime";
 import {
   ArrowLeft,
   User as UserIcon,
@@ -1055,6 +1056,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   >(null);
   const [pickupSuggestionError, setPickupSuggestionError] = useState("");
   const [pickupEditedManually, setPickupEditedManually] = useState(false);
+  // Read when a suggestion ARRIVES (the state above is stale inside its request).
+  const pickupTracker = useRef(createPickupTimeTracker()).current;
   const pickupSuggestKey = JSON.stringify([
     apiCountyId,
     form.pickup.trim(),
@@ -1100,9 +1103,15 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         const res = await suggestPickup(body).unwrap();
         if (cancelled) return;
         setPickupSuggestion({ ...res.data, key: pickupSuggestKey });
-        if (!pickupEditedManually) {
-          setForm((prev) => ({ ...prev, requestedPickup: res.data.pickupTime24 }));
-        }
+        // QA round 6 #3: a time typed while this request was in flight stays.
+        setForm((prev) => ({
+          ...prev,
+          requestedPickup: pickupAfterSuggestion(
+            prev.requestedPickup,
+            res.data.pickupTime24,
+            pickupTracker.isManual(),
+          ),
+        }));
       } catch (err: any) {
         if (cancelled) return;
         setPickupSuggestion(null);
@@ -1383,6 +1392,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const resetManualDispatchForm = () => {
     const defaultMobility = availableMobility.find((m: any) => isMongoId(m.id));
     const defaultPolicy = fundingPolicies[0];
+    pickupTracker.followSuggestion();
     setPickupEditedManually(false);
     setPickupSuggestion(null);
     setForm({
@@ -2374,8 +2384,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     // Cleared, or typed the same as the suggestion → it follows the
                     // suggestion again ("suggested"); anything else is "manual".
                     setPickupEditedManually(
-                      Boolean(e.target.value) &&
-                        e.target.value !== freshPickupSuggestion?.pickupTime24,
+                      pickupTracker.typed(e.target.value, freshPickupSuggestion?.pickupTime24),
                     );
                     setForm({
                       ...form,
@@ -2420,6 +2429,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                           type="button"
                           className="text-primary font-medium hover:underline"
                           onClick={() => {
+                            pickupTracker.followSuggestion();
                             setPickupEditedManually(false);
                             setForm({ ...form, requestedPickup: freshPickupSuggestion.pickupTime24 });
                           }}

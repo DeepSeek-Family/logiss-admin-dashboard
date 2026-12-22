@@ -16,7 +16,7 @@ import {
   Loader2,
   List,
 } from "lucide-react";
-import { Card, Avatar, Badge, UsDateInput } from "@/shared/components/ui";
+import { Card, Avatar, Badge, TripStatusBadge, UsDateInput } from "@/shared/components/ui";
 import { tripStatusStyle, tripStatusSwatch } from "@/shared/components/ui/tripStatusConfig";
 import { formatTime, formatUsDate, formatTripId } from "@/utils/helpers";
 import {
@@ -106,6 +106,7 @@ const statusAccent = (status: string) => tripStatusSwatch(status);
 /** Legend entries: statuses the server stores, in trip order. */
 const LEGEND_STATUSES = [
   "pending_review",
+  "confirmed",
   "assigned",
   "in-progress",
   "completed",
@@ -461,9 +462,8 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                         : "One Way"}
                     </p>
                   </div>
-                  <Badge variant="warning" className="text-xs capitalize">
-                    {String(trip.status || "pending").replace(/_/g, " ")}
-                  </Badge>
+                  {/* QA round 6 #15: same colour as the agenda and the legend. */}
+                  <TripStatusBadge status={String(trip.status || "pending")} className="text-xs" />
                 </div>
                 <div className="flex items-center gap-2 text-xs text-ink-3 bg-bg px-2.5 py-1 rounded-lg flex-wrap">
                   <Clock size={12} className="text-primary shrink-0" />

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   defaultOrgSettings,
+  hasSavedOrgSupport,
   mapApiCompanySupportToOrg,
   mapOrgSettingsToApiBody,
   orgSettingsError,
@@ -41,5 +42,28 @@ describe("QA 12/22 #12: CMS Organization & Support", () => {
   it("a blocked save shows only the error toast, not also 'saved'", () => {
     const page = readFileSync(resolve(__dirname, "../../CmsPage.tsx"), "utf8");
     expect(page).toMatch(/if \(!\(await saveOrgSupport\(\)\)\) return;\s*\n\s*toast\.success\("Organization & support settings saved\."\)/);
+  });
+});
+
+describe("QA round 6 #11: Organization & Support loads the live response", () => {
+  it("hydrates every field from the real GET envelope", async () => {
+    const { normalizeCompanySupportResponse } = await import("@/redux/api/supportApi");
+    const res = normalizeCompanySupportResponse({
+      success: true,
+      message: "Company support fetched successfully",
+      data: saved,
+    });
+    expect(mapOrgSettingsToApiBody(mapApiCompanySupportToOrg(res.data))).toEqual(
+      mapOrgSettingsToApiBody(mapApiCompanySupportToOrg(saved)),
+    );
+    expect(hasSavedOrgSupport(res.data)).toBe(true);
+  });
+
+  it("nothing saved (data {} / blank record) is reported, not shown as a load error", async () => {
+    const { normalizeCompanySupportResponse } = await import("@/redux/api/supportApi");
+    const none = normalizeCompanySupportResponse({ success: true, data: {} });
+    expect(hasSavedOrgSupport(none.data)).toBe(false);
+    const blank = { _id: "s1", supportEmail: "", organizationName: "", helplineNumber: "" };
+    expect(hasSavedOrgSupport(blank)).toBe(false);
   });
 });
