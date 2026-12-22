@@ -60,7 +60,7 @@ import {
 } from "../../bookings/utils/helpers";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
-import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
 import {
   PRICING_METHOD_LABELS,
@@ -137,12 +137,12 @@ const TripRouteGoogleMap: React.FC<{
               routeLine = createDirectionalRoutePolyline(google, map, drivingPath, "#2969CD");
               const routeBounds = new google.maps.LatLngBounds();
               drivingPath.forEach((pt) => routeBounds.extend(pt));
-              map.fitBounds(routeBounds, { top: 30, bottom: 30, left: 30, right: 30 });
+              map.fitBounds(routeBounds, legendFitPadding(30));
             }
           });
         }
 
-        map.fitBounds(bounds, { top: 30, bottom: 30, left: 30, right: 30 });
+        map.fitBounds(bounds, legendFitPadding(30));
       })
       .catch((err) => console.warn("Google Maps load failed", err));
 
