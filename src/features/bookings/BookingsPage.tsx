@@ -24,7 +24,6 @@ import {
   mapApiBooking,
   mapPatchToApiPayload,
   apiErrorMessage,
-  cancelOrDeclinePayload,
   isAwaitingApproval,
   assignFilterToUnassignQuery,
   toApiTime,
@@ -33,6 +32,14 @@ import {
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
 import { mergeAssignWarnings } from "@/features/bookings/utils/assignWarnings";
+import {
+  cancelDialogPayload,
+  isNoShowStatus,
+  requiredFieldError,
+  statusChangeConfirm,
+  tripActionTitle,
+  withStatusReason,
+} from "@/features/bookings/utils/tripActions";
 import { TripHistoryMap, TripDetailsModal } from "@/features/tripHistory";
 import {
   useGetAllBookingsQuery,
@@ -155,7 +162,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
     confirmText?: string;
     variant?: "primary" | "urgent" | "accent" | "warning";
     isLoading?: boolean;
-    onConfirm: () => void | Promise<void>;
+    reasonLabel?: string;
+    reasonRequired?: boolean;
+    onConfirm: (reason?: string) => void | Promise<void>;
   }>({
     isOpen: false,
     title: "",
@@ -168,7 +177,10 @@ const Bookings = ({ role }: { role?: string | null }) => {
     message: string;
     confirmText?: string;
     variant?: "primary" | "urgent" | "accent" | "warning";
-    onConfirm: () => void | Promise<void>;
+    /** Shows a reason box in the dialog; its text is passed to onConfirm. */
+    reasonLabel?: string;
+    reasonRequired?: boolean;
+    onConfirm: (reason?: string) => void | Promise<void>;
   }) => {
     setConfirmModal({
       isOpen: true,
@@ -177,10 +189,12 @@ const Bookings = ({ role }: { role?: string | null }) => {
       confirmText: params.confirmText || "Confirm",
       variant: params.variant || "primary",
       isLoading: false,
-      onConfirm: async () => {
+      reasonLabel: params.reasonLabel,
+      reasonRequired: params.reasonRequired,
+      onConfirm: async (reason?: string) => {
         setConfirmModal((prev) => ({ ...prev, isLoading: true }));
         try {
-          await params.onConfirm();
+          await params.onConfirm(reason);
         } finally {
           setConfirmModal((prev) => ({ ...prev, isOpen: false, isLoading: false }));
         }
@@ -292,19 +306,19 @@ const Bookings = ({ role }: { role?: string | null }) => {
       patchStatus !== undefined && String(patchStatus) !== String(existingStatus);
 
     const statusKey = String(patch.status ?? patch.bookingStatus ?? "").toLowerCase();
-    const isNoShow = statusKey === "no_show" || statusKey === "no-show";
+    const isNoShow = isNoShowStatus(statusKey);
     const toastKey = isDriverAssign
       ? `assign:${id}`
       : isNoShow
         ? `cancel:${id}`
         : `update:${id}`;
-    const okTitle = isDriverAssign
-      ? patchDriverId
-        ? `Driver assigned to ${ref}`
-        : `Driver unassigned from ${ref}`
-      : isNoShow
-        ? `${ref} marked no-show`
-        : `${ref} updated`;
+
+    // R3-5: a required field can't be emptied — nothing is sent, one error toast.
+    const missing = requiredFieldError(patch);
+    if (missing) {
+      actionToast({ key: toastKey, ok: false, title: missing });
+      return;
+    }
     const failTitle = isDriverAssign
       ? patchDriverId
         ? "Failed to assign driver"
@@ -313,8 +327,16 @@ const Bookings = ({ role }: { role?: string | null }) => {
         ? "Failed to mark no-show"
         : "Failed to update booking";
 
-    const executeUpdate = async () => {
-      const payload = mapPatchToApiPayload(patch);
+    const executeUpdate = async (reason?: string) => {
+      // A no-show needs its reason (typed in the confirm dialog) as noShowReason.
+      const payload = withStatusReason(mapPatchToApiPayload(patch), isNoShow ? reason : undefined);
+      const okTitle = tripActionTitle({
+        ref,
+        status: payload.bookingStatus ?? (isStatusUpdate ? statusKey : ""),
+        declined: payload.isApproved === "rejected",
+        driver: isDriverAssign ? (patchDriverId ? "assigned" : "unassigned") : undefined,
+        statusChanged: isStatusUpdate,
+      });
       try {
         const res = await updateBookingMutation({ id, payload }).unwrap();
         actionToast({
@@ -344,22 +366,20 @@ const Bookings = ({ role }: { role?: string | null }) => {
           : `Are you sure you want to unassign driver from Booking ${ref}?`,
         confirmText: patch.driverId ? "Assign Driver" : "Unassign Driver",
         variant: "primary",
-        onConfirm: executeUpdate,
+        onConfirm: () => executeUpdate(),
       });
       return;
     }
 
     if (isStatusUpdate) {
       const statusVal = patch.status || patch.bookingStatus || patch.isApproved;
-      const isUrgent = ["cancelled", "rejected", "no_show"].includes(
-        String(statusVal).toLowerCase(),
-      );
+      const givenReason = [patch.cancelReason, patch.noShowReason].find(
+        (v) => typeof v === "string" && v.trim(),
+      ) as string | undefined;
+      // R3-3 / R3-9: status shown by its label; a no-show asks for its reason.
       openConfirm({
-        title: "Confirm Status Change",
-        message: `Are you sure you want to change status of Booking ${ref} to "${statusVal}"?`,
-        confirmText: "Update Status",
-        variant: isUrgent ? "urgent" : "warning",
-        onConfirm: executeUpdate,
+        ...statusChangeConfirm({ ref, status: statusVal, noun: "Booking", givenReason }),
+        onConfirm: (reason) => executeUpdate(reason),
       });
       return;
     }
@@ -898,7 +918,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
             try {
               // Per trip: still waiting for approval = declined (rejected);
               // anything else = cancelled, approval left as it is.
-              const declinedCount = selectedTrips.filter((id) =>
+              const noShow = isNoShowStatus(cancelDialogPayload(null, reason).bookingStatus);
+              const declinedCount = noShow ? 0 : selectedTrips.filter((id) =>
                 isAwaitingApproval(
                   bookingsList.find(
                     (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
@@ -909,7 +930,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 selectedTrips.map((id) =>
                   updateBookingMutation({
                     id,
-                    payload: cancelOrDeclinePayload(
+                    payload: cancelDialogPayload(
                       bookingsList.find(
                         (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
                       ),
@@ -926,7 +947,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 warnings: results.flatMap(responseWarnings),
                 title: [
                   cancelledCount
-                    ? `${cancelledCount} ${cancelledCount === 1 ? "booking" : "bookings"} cancelled`
+                    ? `${cancelledCount} ${cancelledCount === 1 ? "booking" : "bookings"} ${noShow ? "marked as no-show" : "cancelled"}`
                     : "",
                   declinedCount
                     ? `${declinedCount} ${declinedCount === 1 ? "booking" : "bookings"} declined`
@@ -964,17 +985,17 @@ const Bookings = ({ role }: { role?: string | null }) => {
             if (cancelId && cancelTrip) {
               // Still waiting for approval = declined; otherwise cancelled
               // (a cancel never sets the "rejected" approval).
-              const pendingTrip = isAwaitingApproval(cancelTrip);
               const ref = tripRef(cancelTrip);
+              // R3-4: "Rider No-Show" is saved as No Show (no-show charge), not Cancelled.
+              const payload = cancelDialogPayload(cancelTrip, reason, note);
+              const noShow = isNoShowStatus(payload.bookingStatus);
+              const pendingTrip = !noShow && isAwaitingApproval(cancelTrip);
               try {
-                const res = await updateBookingMutation({
-                  id: cancelId,
-                  payload: cancelOrDeclinePayload(cancelTrip, reason, note),
-                }).unwrap();
+                const res = await updateBookingMutation({ id: cancelId, payload }).unwrap();
                 actionToast({
                   key: `cancel:${cancelId}`,
                   ok: true,
-                  title: pendingTrip ? `${ref} declined` : `${ref} cancelled`,
+                  title: tripActionTitle({ ref, status: payload.bookingStatus, declined: pendingTrip }),
                   warnings: responseWarnings(res),
                 });
                 if (cancelId === selectedBookingId) closeBooking();
@@ -986,7 +1007,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
                   ok: false,
                   title: apiErrorMessage(
                     e,
-                    pendingTrip ? "Failed to decline booking" : "Failed to cancel booking",
+                    noShow
+                      ? "Failed to mark no-show"
+                      : pendingTrip
+                        ? "Failed to decline booking"
+                        : "Failed to cancel booking",
                   ),
                 });
               }
@@ -1136,6 +1161,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
         confirmText={confirmModal.confirmText}
         variant={confirmModal.variant}
         isLoading={confirmModal.isLoading}
+        reasonLabel={confirmModal.reasonLabel}
+        reasonRequired={confirmModal.reasonRequired}
         onConfirm={confirmModal.onConfirm}
         onClose={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
       />

@@ -24,11 +24,40 @@ export type ActionToastInput = {
   duration?: number;
 };
 
-export const actionToast = ({ key, ok, title, warnings, duration }: ActionToastInput) => {
-  const lines = Array.from(
-    new Set((warnings ?? []).filter((w): w is string => typeof w === "string" && w.trim() !== "")),
+/** Non-empty warning sentences, each once. */
+export const warningLines = (warnings: ActionToastInput["warnings"]): string[] =>
+  Array.from(
+    new Set(
+      (warnings ?? [])
+        .filter((w): w is string => typeof w === "string" && w.trim() !== "")
+        .map((w) => w.trim()),
+    ),
   );
-  const id = `action-${key}`;
+
+/**
+ * How the toast is shown. `icon` is always set: react-hot-toast merges a toast
+ * that reuses an id into the one still on screen, so a success after a warning
+ * of the same action (assign an off-duty driver, then unassign) kept the old
+ * "⚠️" icon with no warning line (QA round 3, R3-10). `undefined` clears it.
+ */
+export const actionToastPlan = (input: Omit<ActionToastInput, "key" | "title">) => {
+  const lines = warningLines(input.warnings);
+  const kind: "error" | "warning" | "success" = !input.ok
+    ? "error"
+    : lines.length
+      ? "warning"
+      : "success";
+  return {
+    kind,
+    lines,
+    duration: input.duration ?? (kind === "success" ? 4000 : 7000),
+    icon: kind === "warning" ? "⚠️" : undefined,
+  };
+};
+
+export const actionToast = ({ key, ok, title, warnings, duration }: ActionToastInput) => {
+  const plan = actionToastPlan({ ok, warnings, duration });
+  const { lines } = plan;
   const body =
     lines.length === 0 ? (
       title
@@ -42,10 +71,10 @@ export const actionToast = ({ key, ok, title, warnings, duration }: ActionToastI
         ))}
       </div>
     );
-  const ms = duration ?? (!ok || lines.length ? 7000 : 4000);
-  if (!ok) return toast.error(body, { id, duration: ms });
-  if (lines.length) return toast(body, { id, duration: ms, icon: "⚠️" });
-  return toast.success(body, { id, duration: ms });
+  const options = { id: `action-${key}`, duration: plan.duration, icon: plan.icon };
+  if (plan.kind === "error") return toast.error(body, options);
+  if (plan.kind === "warning") return toast(body, options);
+  return toast.success(body, options);
 };
 
 /** Pull `warnings: string[]` out of an API response (any shape), if present. */
