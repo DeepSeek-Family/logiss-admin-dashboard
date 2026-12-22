@@ -5,6 +5,13 @@ import { useGetLiveDriversQuery, type ILiveDriver } from "@/redux/api/driverTrac
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import { parseRouteCoordinate } from "@/utils/googleMaps";
 import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
+import {
+  MAP_COLORS,
+  tripPinMarkerOptions,
+  tripPinSpec,
+  type TripPinKind,
+} from "@/shared/map/tripMarkers";
+import { MapLegend } from "@/shared/map/MapLegend";
 
 /**
  * QA-15: the dispatch map. Was a drawing (grid + one curved line, drivers at
@@ -49,7 +56,11 @@ const ageText = (seconds: number) =>
 const markerColor = (d: ILiveDriver) =>
   !d.location?.live ? "#9CA3AF" : d.trip ? "#0F6E56" : "#2969CD";
 
-export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripId, className = "" }) => {
+export const TripMap: React.FC<TripMapProps> = ({
+  selectedTrip,
+  setSelectedTripId,
+  className = "",
+}) => {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const driverMarkersRef = useRef<any[]>([]);
@@ -90,7 +101,11 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
         });
         infoWindowRef.current = new google.maps.InfoWindow();
       })
-      .catch(() => active && setMapError("Google Maps did not load (check the Maps API key for this website)."));
+      .catch(
+        () =>
+          active &&
+          setMapError("Google Maps did not load (check the Maps API key for this website)."),
+      );
     return () => {
       active = false;
     };
@@ -113,7 +128,12 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
         map,
         title: `${d.name} · ${d.location.live ? "live" : "last known"} ${ageText(d.location.ageSeconds)}${d.trip ? ` · trip ${d.trip.status}` : d.onDuty ? " · available" : ""}`,
         label: {
-          text: d.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase(),
+          text: d.name
+            .split(/\s+/)
+            .map((p) => p[0])
+            .join("")
+            .slice(0, 2)
+            .toUpperCase(),
           color: "#FFFFFF",
           fontSize: "10px",
           fontWeight: "600",
@@ -123,7 +143,7 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
           scale: 13,
           fillColor: markerColor(d),
           fillOpacity: 1,
-          strokeColor: "#FFFFFF",
+          strokeColor: MAP_COLORS.driverRing,
           strokeWeight: 2,
         },
         zIndex: d.location.live ? 2 : 1,
@@ -168,22 +188,13 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
     let active = true;
     const dot = (
       position: { lat: number; lng: number },
-      color: string,
-      label: string,
+      kind: TripPinKind,
       stored: string | undefined,
     ) => {
+      const label = tripPinSpec(kind).name;
       const marker = new google.maps.Marker({
-        position,
+        ...tripPinMarkerOptions(google, kind, { position, address: stored }),
         map,
-        title: `${label}: ${stored || ""}`.trim(),
-        icon: {
-          path: google.maps.SymbolPath.CIRCLE,
-          scale: 8,
-          fillColor: color,
-          fillOpacity: 1,
-          strokeColor: "#FFFFFF",
-          strokeWeight: 2,
-        },
       });
       // Click: the booked street address, else a lookup, else labelled GPS.
       marker.addListener("click", () => {
@@ -203,8 +214,8 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
       return marker;
     };
     tripLayerRef.current.push(
-      dot(pickup, "#2969CD", "Pickup", selectedTrip.pickupAddressText),
-      dot(drop, "#EF4444", "Drop-off", selectedTrip.dropoffAddressText),
+      dot(pickup, "pickup", selectedTrip.pickupAddressText),
+      dot(drop, "dropoff", selectedTrip.dropoffAddressText),
     );
     void getDrivingRoutePath(google, [pickup, drop]).then((path) => {
       if (!active) return;
@@ -220,13 +231,29 @@ export const TripMap: React.FC<TripMapProps> = ({ selectedTrip, setSelectedTripI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTrip?.id, pickupKey, dropKey]);
 
+  const hasTripPins = Boolean(
+    selectedTrip &&
+    parseRouteCoordinate(selectedTrip.pickupLocationRaw) &&
+    parseRouteCoordinate(selectedTrip.dropOffLocationRaw),
+  );
   const live = liveDrivers.filter((d) => d.location?.live).length;
   const lastKnown = liveDrivers.filter((d) => d.location && !d.location.live).length;
   const noFix = liveDrivers.filter((d) => !d.location).length;
 
   return (
-    <div className={`relative bg-bg rounded-xl border border-line-2 overflow-hidden min-h-[260px] ${className}`}>
+    <div
+      className={`relative bg-bg rounded-xl border border-line-2 overflow-hidden min-h-[260px] ${className}`}
+    >
       <div ref={mapDivRef} className="absolute inset-0" />
+      {!mapError ? (
+        <MapLegend
+          shown={{
+            pickup: hasTripPins,
+            dropoff: hasTripPins,
+            driver: liveDrivers.some((d) => d.location),
+          }}
+        />
+      ) : null}
       {mapError ? (
         <div className="absolute inset-0 flex items-center justify-center bg-white/90 p-6 text-center text-xs text-urgent">
           {mapError}
