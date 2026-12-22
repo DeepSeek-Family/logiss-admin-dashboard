@@ -879,6 +879,9 @@ export const auditChangeLines = (changes: unknown): string[] =>
   Array.isArray(changes)
     ? changes
         .filter((c: any) => c && typeof c.field === "string")
+        // QA 12/22 F: older entries stored "nothing → nothing"; a line whose two
+        // sides read the same says nothing, so it is not shown.
+        .filter((c: any) => auditValue(c.from) !== auditValue(c.to))
         .map(
           (c: any) =>
             `${AUDIT_FIELD_LABELS[c.field] ?? c.field}: ${auditValue(c.from)} → ${auditValue(c.to)}`,
