@@ -44,3 +44,10 @@ export const mapOrgSettingsToApiBody = (org: OrgSettings): ICompanySupportBody =
   generalOfficeLine: org.generalPhone.trim(),
   headquartersAddress: org.address.trim(),
 });
+
+/**
+ * QA 12/22 #12: why the form can't be saved (null = ok). Checked before the
+ * request so a blocked save shows one error toast and no "saved" toast.
+ */
+export const orgSettingsError = (body: ICompanySupportBody): string | null =>
+  !body.organizationName || !body.supportEmail ? "Organization name and support email are required." : null;
