@@ -117,7 +117,24 @@ export interface IBooking {
   driverArrivedAt?: string;
   driverPicupAt?: string;
   driverDropOffAt?: string;
+  /** QA 2026-12-22 (§4): canonical trip number, e.g. "LOGISS-30D8E3". */
+  tripNumber?: string;
+  /** "manual" = staff typed it (kept on route / appointment change). */
+  pickupTimeSource?: PickupTimeSource;
+  /** Null until a driver with a vehicle is assigned. Absent on older servers. */
+  vehicle?: IBookingVehicle | null;
+  /** Bumped on every assign / unassign. */
+  assignSeq?: number;
   __v?: number;
+}
+
+export type PickupTimeSource = "suggested" | "manual";
+
+export interface IBookingVehicle {
+  make?: string | null;
+  model?: string | null;
+  color?: string | null;
+  plate?: string | null;
 }
 
 export interface IBookingPagination {
@@ -138,6 +155,8 @@ export interface ISingleBookingResponse {
   success: boolean;
   message: string;
   data: IBooking;
+  /** Mutations only (QA 2026-12-22): shown as lines in the one action toast. */
+  warnings?: string[];
 }
 
 export interface IScheduleOnboardingData {
@@ -282,6 +301,10 @@ export interface ICreateBookingPayload {
   vehicleId?: string;
   /** Driving miles of the route picked on the booking map, per leg. */
   selectedRouteMiles?: ISelectedRouteMiles;
+  /** "manual" when staff typed the pickup time, "suggested" when they kept the suggestion. */
+  pickupTimeSource?: PickupTimeSource;
+  /** Cancel / no-show: optional staff note (max 500), saved on the audit entry. */
+  note?: string;
   [key: string]: any;
 }
 
@@ -595,7 +618,7 @@ export const bookingApi = baseApi.injectEndpoints({
 
     /** Randomly spreads unassigned bookings across on-duty drivers (runs on a server worker). */
     bulkAssignDrivers: builder.mutation<
-      { success: boolean; message: string; data: IBulkAssignResult },
+      { success: boolean; message: string; data: IBulkAssignResult; warnings?: string[] },
       IBulkAssignBody | void
     >({
       query: (body) => ({
@@ -649,6 +672,8 @@ export interface ICancelFee {
 export interface ICancelPreview {
   cancel: ICancelFee;
   noShow: ICancelFee;
+  /** QA 2026-12-22: the county's rules as plain sentences; absent on older servers. */
+  rules?: { cancel?: string[]; noShow?: string[] };
 }
 
 export interface IPickupSuggestionBody {

@@ -549,10 +549,12 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       placeholder="Unassigned"
                       disabled={Boolean((trip as { awaitingWillCall?: boolean }).awaitingWillCall)}
                       disabledTitle={WILL_CALL_BEFORE_DRIVER_TOOLTIP}
-                      onAssign={(driverId) =>
+                      onAssign={(driverId, clientWarnings) =>
                         updateTrip(
                           trip.id,
                           driverId ? { driverId, status: "assigned" } : { driverId: "" },
+                          undefined,
+                          clientWarnings,
                         )
                       }
                       className={`${INLINE_EDIT_INPUT_CLASS} w-[210px] ${trip.driverId ? "" : "text-ink-4"}`}

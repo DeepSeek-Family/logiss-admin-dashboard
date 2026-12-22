@@ -42,8 +42,9 @@ import {
   EntitySearchSelect,
 } from "@/shared/components/ui";
 import { driverToSelectItem } from "@/features/fleet/utils/entitySelectMappers";
-import { money, formatUsDate, formatTripId } from "@/utils/helpers";
+import { money, formatUsDate } from "@/utils/helpers";
 import toast from "react-hot-toast";
+import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import {
   useGetAllBookingsQuery,
   useCalculateBookingPriceMutation,
@@ -58,6 +59,7 @@ import {
   IPickupSuggestion,
   IPickupSuggestionBody,
   ISelectedRouteMiles,
+  PickupTimeSource,
 } from "@/redux/api/bookingApi";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 import { useGetRiderApprovedFundingSourcesQuery } from "@/redux/api/riderEligibilityApi";
@@ -81,6 +83,7 @@ import {
   fareTotal,
   toMoney,
   TRIP_REASONS,
+  tripRef,
 } from "../utils/helpers";
 import {
   usePricing,
@@ -126,6 +129,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const canSeePrice = !isDispatcher || accessScope.includes(BOOKING_PRICE_PERMISSION);
   const { pricing } = usePricing();
   const [manualCreateBooking, { isLoading: isCreating }] = useManualCreateBookingMutation();
+  // Covers the per-date rule checks before the first create request.
+  const [submitting, setSubmitting] = useState(false);
   const [calculateBookingPrice, { isLoading: isCalculatingPrice }] =
     useCalculateBookingPriceMutation();
   const [calculatedPrice, setCalculatedPrice] = useState<ICalculatedBookingPrice | null>(null);
@@ -612,7 +617,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     setExistingSearch("");
     setDebouncedRiderSearch("");
     setIsRiderDropdownOpen(false);
-    toast.success(`Selected ${rider.name}`);
+    // No "Selected …" toast: the rider shows in the form, and a rider just
+    // created here already got its own toast (one action, one toast).
   };
 
   // A rider just created from the "New passenger" modal: map it to the same
@@ -1065,6 +1071,13 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   }, [pickupSuggestKey]);
   const freshPickupSuggestion =
     pickupSuggestion?.key === pickupSuggestKey ? pickupSuggestion : null;
+  // QA 2026-12-22 (D): "manual" = staff typed a time other than the suggestion.
+  // The server then keeps it on a route / appointment change (and warns if late).
+  const pickupTimeSource: PickupTimeSource =
+    pickupEditedManually &&
+    (!freshPickupSuggestion || form.requestedPickup !== freshPickupSuggestion.pickupTime24)
+      ? "manual"
+      : "suggested";
 
   const serverRulesFresh = serverRules?.key === rulesCheckKey;
   // Fresh server result wins (it already includes stop/companion/limit checks);
@@ -1280,6 +1293,13 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   ]);
 
   const scheduleHasErrors = scheduleTimeValidation.errors.length > 0;
+  // "May arrive late" sits right under the pickup field (staff-chosen time);
+  // the other schedule warnings stay in the list below the times.
+  const pickupLateWarning =
+    scheduleTimeValidation.warnings.find((w) => /may arrive late/i.test(w)) ?? null;
+  const otherScheduleWarnings = scheduleTimeValidation.warnings.filter(
+    (w) => w !== pickupLateWarning,
+  );
 
   const pickupApptScheduleError = scheduleTimeValidation.errors.some(
     (e) => !e.toLowerCase().includes("return"),
@@ -1473,6 +1493,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         passengerSeats: form.totalSeats,
         serviceDate,
         pickupTime: toApiTime(form.requestedPickup),
+        pickupTimeSource,
         appointmentTime: toApiTime(form.appointmentTime),
         recurringBooking: isRecurring,
         countyId: apiCountyId,
@@ -1510,63 +1531,77 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     };
 
     const datesToSend = isRecurring ? [selectedDates[0]] : selectedDates;
-    const toastId = toast.loading(
-      isRecurring ? "Creating recurring booking..." : "Creating booking...",
-    );
-
-    // Several dates are created one by one: check every date's funding-source
-    // rules first (effective dates, trip limits, advance hours), so a bad
-    // date does not leave the earlier ones half-created.
-    if (datesToSend.length > 1) {
-      const dateErrors: string[] = [];
-      for (const date of datesToSend) {
-        const ymd = toYmd(date);
-        const body: IBookingRulesCheckBody = {
-          pickupLocation: toGeoJsonPosition(pickupLocation),
-          dropOffLocation: toGeoJsonPosition(dropOffLocation),
-          countyId: apiCountyId,
-          passengerSeats: form.totalSeats,
-          serviceDate: ymd,
-          pickupTime: toApiTime(form.requestedPickup),
-        };
-        if (form.tripReason.trim()) body.tripReason = form.tripReason.trim();
-        if (stopAddress != null) body.stopAddress = toGeoJsonPosition(stopAddress);
-        if (isMongoId(userId)) body.userId = userId;
-        try {
-          const res = await checkBookingRules(body).unwrap();
-          const v = res.data.violations || [];
-          if (v.length) dateErrors.push(`${formatUsDate(ymd)}: ${v[0]}`);
-        } catch (err: any) {
-          dateErrors.push(`${formatUsDate(ymd)}: ${apiErrorMessage(err, "rule check failed")}`);
+    // One toast for the whole save (the button shows the progress).
+    setSubmitting(true);
+    try {
+      // Several dates are created one by one: check every date's funding-source
+      // rules first (effective dates, trip limits, advance hours), so a bad
+      // date does not leave the earlier ones half-created.
+      if (datesToSend.length > 1) {
+        const dateErrors: string[] = [];
+        for (const date of datesToSend) {
+          const ymd = toYmd(date);
+          const body: IBookingRulesCheckBody = {
+            pickupLocation: toGeoJsonPosition(pickupLocation),
+            dropOffLocation: toGeoJsonPosition(dropOffLocation),
+            countyId: apiCountyId,
+            passengerSeats: form.totalSeats,
+            serviceDate: ymd,
+            pickupTime: toApiTime(form.requestedPickup),
+          };
+          if (form.tripReason.trim()) body.tripReason = form.tripReason.trim();
+          if (stopAddress != null) body.stopAddress = toGeoJsonPosition(stopAddress);
+          if (isMongoId(userId)) body.userId = userId;
+          try {
+            const res = await checkBookingRules(body).unwrap();
+            const v = res.data.violations || [];
+            if (v.length) dateErrors.push(`${formatUsDate(ymd)}: ${v[0]}`);
+          } catch (err: any) {
+            dateErrors.push(`${formatUsDate(ymd)}: ${apiErrorMessage(err, "rule check failed")}`);
+          }
+        }
+        if (dateErrors.length) {
+          actionToast({
+            key: "create-booking",
+            ok: false,
+            title: `No bookings created. ${dateErrors.join(" | ")}`,
+          });
+          return;
         }
       }
-      if (dateErrors.length) {
-        toast.error(`No bookings created. ${dateErrors.join(" | ")}`, { id: toastId });
-        return;
-      }
-    }
 
-    try {
-      const createdIds: string[] = [];
-      for (const date of datesToSend) {
-        const res: any = await manualCreateBooking(buildPayload(toYmd(date))).unwrap();
-        const created = Array.isArray(res?.data) ? res.data[0] : res?.data;
-        if (created?._id) createdIds.push(String(created._id));
+      try {
+        const created: { _id?: string; tripNumber?: string }[] = [];
+        const warnings: string[] = [];
+        for (const date of datesToSend) {
+          const res: any = await manualCreateBooking(buildPayload(toYmd(date))).unwrap();
+          const row = Array.isArray(res?.data) ? res.data[0] : res?.data;
+          if (row?._id) created.push(row);
+          warnings.push(...responseWarnings(res));
+        }
+        // QA 2026-12-19 / 22: say which trip was made (server trip number when sent).
+        const tripNos = created.map((b) => tripRef({ id: b._id, tripNumber: b.tripNumber })).join(", ");
+        actionToast({
+          key: "create-booking",
+          ok: true,
+          title: isRecurring
+            ? `Recurring booking created${tripNos ? ` (${tripNos})` : ""}`
+            : datesToSend.length > 1
+              ? `${datesToSend.length} bookings created${tripNos ? `: ${tripNos}` : ""}`
+              : `Booking created${tripNos ? `: ${tripNos}` : ""}`,
+          warnings,
+        });
+        resetManualDispatchForm();
+        navigate("/bookings?tab=confirmed");
+      } catch (err: any) {
+        actionToast({
+          key: "create-booking",
+          ok: false,
+          title: apiErrorMessage(err, "Failed to create booking"),
+        });
       }
-      // QA 2026-12-19: say which trip was made (canonical trip number).
-      const tripNos = createdIds.map((id) => formatTripId(id)).join(", ");
-      toast.success(
-        isRecurring
-          ? `Recurring booking created${tripNos ? ` (${tripNos})` : ""}`
-          : datesToSend.length > 1
-            ? `${datesToSend.length} bookings created${tripNos ? `: ${tripNos}` : ""}`
-            : `Booking created${tripNos ? `: ${tripNos}` : ""}`,
-        { id: toastId },
-      );
-      resetManualDispatchForm();
-      navigate("/bookings?tab=confirmed");
-    } catch (err: any) {
-      toast.error(apiErrorMessage(err, "Failed to create booking"), { id: toastId });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -2273,8 +2308,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   className={timeInputClass("pickup")}
                   value={form.requestedPickup}
                   onChange={(e) => {
-                    // Cleared → go back to the automatic suggestion.
-                    setPickupEditedManually(Boolean(e.target.value));
+                    // Cleared, or typed the same as the suggestion → it follows the
+                    // suggestion again ("suggested"); anything else is "manual".
+                    setPickupEditedManually(
+                      Boolean(e.target.value) &&
+                        e.target.value !== freshPickupSuggestion?.pickupTime24,
+                    );
                     setForm({
                       ...form,
                       requestedPickup:
@@ -2330,6 +2369,12 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                 ) : pickupSuggestionError ? (
                   <p className="text-xs text-ink-4 leading-snug">{pickupSuggestionError}</p>
                 ) : null}
+                {pickupLateWarning && (
+                  <p className="flex items-start gap-1 text-xs font-medium text-warning-dark leading-snug">
+                    <Info size={12} className="shrink-0 mt-0.5" />
+                    <span>{pickupLateWarning}</span>
+                  </p>
+                )}
               </div>
             </div>
 
@@ -2337,8 +2382,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
               All times are {tripTimeLabel} · now {bizNow.label}
             </p>
 
-            {(scheduleTimeValidation.errors.length > 0 ||
-              scheduleTimeValidation.warnings.length > 0) && (
+            {(scheduleTimeValidation.errors.length > 0 || otherScheduleWarnings.length > 0) && (
               <div className="mt-4 space-y-2">
                 {scheduleTimeValidation.errors.map((msg) => (
                   <div
@@ -2349,7 +2393,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     <span>{msg}</span>
                   </div>
                 ))}
-                {scheduleTimeValidation.warnings.map((msg) => (
+                {otherScheduleWarnings.map((msg) => (
                   <div
                     key={msg}
                     className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-ink font-medium"
@@ -2591,13 +2635,14 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
             type="submit"
             disabled={
               isCreating ||
+              submitting ||
               (canSeePrice && (!calculatedPrice || !priceAgreed)) ||
               scheduleHasErrors
             }
             className="w-full py-4 text-sm font-medium shadow-lg shadow-primary/10 transition-colors"
             icon={ArrowRight}
           >
-            {isCreating ? "Creating booking..." : "Complete & Dispatch"}
+            {isCreating || submitting ? "Creating booking..." : "Complete & Dispatch"}
           </Button>
         </div>
       </form>

@@ -20,10 +20,15 @@ import {
   DollarSign,
 } from "lucide-react";
 import { Avatar, GoogleMapsRouteButton, Pagination, SearchInput } from "@/shared/components/ui";
-import { formatUsDate, formatTripId } from "@/utils/helpers";
+import { formatUsDate } from "@/utils/helpers";
 import { useGetCountyNamesQuery } from "@/redux/api/coverageApi";
 import { DriverAssignSelect, WILL_CALL_BEFORE_DRIVER_TOOLTIP } from "./DriverAssignSelect";
-import { isRoundTrip, resolveMediaUrl, type DriverAssignmentFilter } from "../utils/helpers";
+import {
+  isRoundTrip,
+  resolveMediaUrl,
+  tripRef,
+  type DriverAssignmentFilter,
+} from "../utils/helpers";
 import {
   BookingZoneCell,
   BookingMilesCell,
@@ -155,7 +160,15 @@ interface BookingsListProps {
   totalItems?: number;
   setSelectedTrips: (trips: string[]) => void;
   handleBulkAction: (action: string) => void;
-  updateTrip: (id: string, patch: Record<string, any>) => void;
+  /** Toolbar "Assign": one confirm and one toast for all selected trips. */
+  bulkAssign?: (driverId: string, ids: string[], clientWarnings?: string[]) => void;
+  /** `clientWarnings`: the driver picker's checks, shown inside the one result toast. */
+  updateTrip: (
+    id: string,
+    patch: Record<string, any>,
+    skipConfirm?: boolean,
+    clientWarnings?: string[],
+  ) => void;
   onEditTrip: (id: string) => void;
   /** Locate this booking's vehicle on the side map. */
   onRowSelect?: (id: string | null) => void;
@@ -196,6 +209,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
   totalItems,
   setSelectedTrips,
   handleBulkAction,
+  bulkAssign,
   updateTrip,
   onEditTrip,
   onRowSelect,
@@ -343,12 +357,20 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                   allTrips={trips}
                   allowUnassign={false}
                   placeholder="Search driver…"
-                  onAssign={(driverId) => {
+                  onAssign={(driverId: string, clientWarnings: string[] = []) => {
                     if (!driverId) return;
+                    if (bulkAssign) {
+                      // One confirm + one toast for the whole selection (Will Call
+                      // returns are skipped there).
+                      bulkAssign(driverId, selectedTrips, clientWarnings);
+                      return;
+                    }
                     // A Will Call return gets a driver only after dispatch activates it.
                     selectedTrips
                       .filter((id) => !trips.find((t: any) => String(t.id) === String(id))?.awaitingWillCall)
-                      .forEach((id) => updateTrip(id, { driverId, status: "assigned" }));
+                      .forEach((id) =>
+                        updateTrip(id, { driverId, status: "assigned" }, undefined, clientWarnings),
+                      );
                     setSelectedTrips([]);
                   }}
                   className="bg-white border border-line rounded-lg py-1.5 px-2.5 text-xs font-medium text-ink outline-none focus:ring-2 focus:ring-primary/15 min-w-[180px]"
@@ -508,7 +530,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                       <td className="px-3.5 py-3 min-w-[120px]">
                         <div className="flex flex-col gap-1.5 items-start">
                           <span className="text-xs text-ink-3 whitespace-nowrap">
-                            {formatTripId(booking?.id || booking?._id)}
+                            {tripRef(booking)}
                           </span>
                           {booking.legLabel && (
                             <span className="text-xs font-medium text-ink-4 whitespace-nowrap">
@@ -555,13 +577,17 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                             <span className="text-xs font-semibold text-amber-700">WILL CALL</span>
                             <InlineTime
                               value=""
-                              onCommit={(v) => updateTrip(booking.id, { requestedPickup: v })}
+                              onCommit={(v) =>
+                                updateTrip(booking.id, { requestedPickup: v, pickupTimeSource: "manual" })
+                              }
                             />
                           </div>
                         ) : (
                           <InlineTime
                             value={booking?.pickupTime || booking?.requestedPickup || ""}
-                            onCommit={(v) => updateTrip(booking.id, { requestedPickup: v })}
+                            onCommit={(v) =>
+                                updateTrip(booking.id, { requestedPickup: v, pickupTimeSource: "manual" })
+                              }
                           />
                         )}
                       </td>
@@ -694,10 +720,12 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                               ? WILL_CALL_BEFORE_DRIVER_TOOLTIP
                               : APPROVE_BEFORE_DRIVER_TOOLTIP
                           }
-                          onAssign={(driverId) =>
+                          onAssign={(driverId: string, clientWarnings: string[] = []) =>
                             updateTrip(
                               booking.id,
                               driverId ? { driverId, status: "assigned" } : { driverId: "" },
+                              undefined,
+                              clientWarnings,
                             )
                           }
                           className={`${INLINE_INPUT} w-[210px] ${booking.driverId ? "" : "text-ink-4"}`}

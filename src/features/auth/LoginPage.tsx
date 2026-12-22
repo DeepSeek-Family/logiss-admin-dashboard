@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import toast from "react-hot-toast";
+import { actionToast } from "@/shared/feedback/actionToast";
 import { useLoginMutation } from "@/redux/api/authApi";
 import { useAppDispatch } from "@/redux/hooks";
 import { setCredentials } from "@/redux/slice/authSlice";
@@ -66,7 +66,7 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
   };
 
   /** Stores the session and opens the dashboard. False when there is no token. */
-  const finishLogin = (response: LoginResponse): boolean => {
+  const finishLogin = (response: LoginResponse, warnings?: string[]): boolean => {
     const data = response.data;
     const dataObj =
       typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
@@ -110,9 +110,11 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
     const loggedInRole = rawRole.includes("dispatch") ? "dispatcher" : "admin";
 
     if (!accessToken) {
-      toast.error(
-        response?.message || "Authentication failed: Server did not return an access token.",
-      );
+      actionToast({
+        key: "login",
+        ok: false,
+        title: response?.message || "Authentication failed: Server did not return an access token.",
+      });
       return false;
     }
 
@@ -124,7 +126,7 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
         user,
       }),
     );
-    toast.success(response.message || "Login successful!");
+    actionToast({ key: "login", ok: true, title: response.message || "Login successful!", warnings });
     setRole(loggedInRole);
 
     const destination = getPostLoginDestination(loggedInRole);
@@ -158,7 +160,11 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
         navigated = finishLogin(response);
         return;
       } else {
-        toast.error(response?.message || "Login failed. Please check your credentials.");
+        actionToast({
+          key: "login",
+          ok: false,
+          title: response?.message || "Login failed. Please check your credentials.",
+        });
       }
     } catch (err: any) {
       console.warn("API login error:", err);
@@ -168,7 +174,11 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
         errorMsg = "Cannot connect to server. Connection timed out or server is offline.";
       }
 
-      toast.error(errorMsg || "Login failed. Please check your credentials and try again.");
+      actionToast({
+        key: "login",
+        ok: false,
+        title: errorMsg || "Login failed. Please check your credentials and try again.",
+      });
     } finally {
       // On success the page is leaving: keep the spinner until it does.
       if (!navigated) setSubmitting(false);
@@ -184,8 +194,11 @@ const Login = ({ setRole }: { setRole: (role: string | null) => void }) => {
           mode={mfa.mode}
           mfaToken={mfa.token}
           email={email}
-          onSession={(session, message) =>
-            finishLogin({ success: true, message: message ?? "Login successful!", data: session })
+          onSession={(session, message, warnings) =>
+            finishLogin(
+              { success: true, message: message ?? "Login successful!", data: session },
+              warnings,
+            )
           }
           onBack={() => {
             setMfa(null);

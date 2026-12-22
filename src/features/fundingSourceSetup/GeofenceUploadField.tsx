@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { FileUp, Trash2 } from "lucide-react";
-import toast from "react-hot-toast";
+import { actionToast } from "@/shared/feedback/actionToast";
 import { Button } from "@/shared/components/ui";
 import { checkUploadFile } from "@/shared/utils/fileSecurity";
 import { makeId } from "./defaults";
@@ -155,16 +155,18 @@ export const GeofenceUploadField = ({ onFilesChange }: Props) => {
     const nextFiles = [...filesRef.current];
     const nextChips = [...chips];
     let added = 0;
+    // One pick = one toast: rejected files become lines inside it, not toasts of their own.
+    const rejected: string[] = [];
 
     for (const file of picked) {
       if (!isGeoJsonName(file.name)) {
-        toast.error(`${file.name}: only .json / .geojson allowed`);
+        rejected.push(`${file.name}: only .json / .geojson allowed`);
         continue;
       }
       // Block binaries / files with hidden scripts before upload
       const securityError = await checkUploadFile(file, "geojson");
       if (securityError) {
-        toast.error(securityError);
+        rejected.push(securityError);
         continue;
       }
       if (nextFiles.some((f) => f.name === file.name && f.size === file.size)) continue;
@@ -174,15 +176,26 @@ export const GeofenceUploadField = ({ onFilesChange }: Props) => {
     }
 
     if (!added) {
+      if (rejected.length) {
+        actionToast({
+          key: "geofence-upload",
+          ok: false,
+          title: rejected[0],
+          warnings: rejected.slice(1),
+        });
+      }
       restoreScroll();
       return;
     }
 
     sync(nextFiles, nextChips);
     const totalMb = (nextFiles.reduce((n, f) => n + f.size, 0) / (1024 * 1024)).toFixed(1);
-    toast.success(
-      `${added} file${added === 1 ? "" : "s"} added · ${nextFiles.length} total (${totalMb} MB)`,
-    );
+    actionToast({
+      key: "geofence-upload",
+      ok: true,
+      title: `${added} file${added === 1 ? "" : "s"} added · ${nextFiles.length} total (${totalMb} MB)`,
+      warnings: rejected,
+    });
     restoreScroll();
   };
 

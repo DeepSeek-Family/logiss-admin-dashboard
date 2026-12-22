@@ -9,7 +9,6 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { toast } from "react-hot-toast";
 import { Button } from "@/shared/components/ui";
 import {
   useGetTripHistoryExportFieldsQuery,
@@ -79,13 +78,8 @@ export const TripHistoryExportModal = ({
     return () => window.removeEventListener("keydown", handleEscape);
   }, [isExporting, isOpen, onClose]);
 
-  useEffect(() => {
-    if (isOpen && isError) {
-      toast.error("Could not load the columns available for export. Please try again.", {
-        id: "trip-history-export-fields-error",
-      });
-    }
-  }, [isError, isOpen]);
+  // A failed column load shows inline below (with "Try again"); a server / network error is
+  // already toasted once by the global API error handler, so no toast here.
 
   const visibleFields = useMemo(() => {
     const term = search.trim().toLowerCase();

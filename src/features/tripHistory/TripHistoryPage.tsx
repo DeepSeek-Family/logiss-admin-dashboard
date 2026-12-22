@@ -6,6 +6,7 @@ import { parseExportErrorMessage, type FileExportType } from "@/utils/fileExport
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
+import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import {
   useGetAllTripHistoryQuery,
   useExportTripHistoryMutation,
@@ -284,6 +285,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     id: string,
     patch: Record<string, any>,
     skipConfirm?: boolean,
+    clientWarnings: string[] = [],
   ) => {
     const existingTrip = (trips || []).find(
       (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
@@ -316,12 +318,32 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         else if (payload.bookingStatus === "no-show") payload.noShowReason = reason;
         else payload.reason = reason;
       }
+      const status = String(payload.bookingStatus || patch.status || "").toLowerCase();
+      const title =
+        status === "cancelled"
+          ? "Trip cancelled"
+          : status === "no-show" || status === "no_show"
+            ? "Marked no-show"
+            : status === "completed"
+              ? "Trip completed. Prior status kept in audit."
+              : isDriverAssign && patchDriverId
+                ? "Driver assigned"
+                : "Trip updated successfully";
       try {
-        await updateBookingMutation({ id, payload }).unwrap();
-        toast.success("Trip updated successfully");
+        const res = await updateBookingMutation({ id, payload }).unwrap();
+        actionToast({
+          key: `trip-update:${id}`,
+          ok: true,
+          title,
+          warnings: [...clientWarnings, ...responseWarnings(res)],
+        });
         refetchHistory();
       } catch (e: any) {
-        toast.error(apiErrorMessage(e, "Failed to update trip"));
+        actionToast({
+          key: `trip-update:${id}`,
+          ok: false,
+          title: apiErrorMessage(e, "Failed to update trip"),
+        });
       }
     };
 

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
-import { toast } from "react-hot-toast";
 import { Avatar } from "@/shared/components/ui";
 import { useGetDriversQuery } from "@/redux/api/driversApi";
 import {
@@ -22,7 +21,12 @@ interface DriverAssignSelectProps {
   drivers: any[];
   /** All trips — used to read each candidate driver's same-day route/workload. */
   allTrips: any[];
-  onAssign: (driverId: string) => void;
+  /**
+   * Called with the picked driver id ("" = unassign) and the client-side warnings for that pick
+   * (off duty, overlapping trip, vehicle may not fit). This component never toasts: the caller
+   * shows ONE toast for the assign, with these warnings as extra lines (see `actionToast`).
+   */
+  onAssign: (driverId: string, clientWarnings: string[]) => void;
   className?: string;
   disabled?: boolean;
   disabledTitle?: string;
@@ -184,20 +188,23 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
     };
   }, [open]);
 
+  /** Warning sentences for picking this driver; empty when the pick is clean. */
+  const warningsFor = (id: string): string[] => {
+    if (!id || !trip) return [];
+    const s = scored.find((x) => String(x.driver.id) === String(id));
+    if (!s) return [];
+    const name = s.driver.name || "This driver";
+    const out: string[] = [];
+    if (!isDriverOnDuty(s.driver)) out.push(`${name} is off duty — assigned anyway`);
+    if (s.conflict) out.push(`${name} has an overlapping trip — force-assigned`);
+    if (!s.fit) out.push(`${name}'s vehicle may not fit a ${trip.mobility} rider — assigned anyway`);
+    return out;
+  };
+
   const handle = (id: string) => {
     if (disabled) return;
-    onAssign(id);
+    onAssign(id, warningsFor(id));
     closeMenu();
-    if (!id || !trip) return;
-    const s = scored.find((x) => String(x.driver.id) === String(id));
-    if (s?.conflict)
-      toast(`${s.driver.name} has an overlapping trip — force-assigned`, { icon: "⚠️" });
-    else if (s && !s.fit)
-      toast(`${s.driver.name}'s vehicle may not fit a ${trip.mobility} rider — assigned anyway`, {
-        icon: "⚠️",
-      });
-    else if (s && !isDriverOnDuty(s.driver))
-      toast(`${s.driver.name} is off duty — assigned anyway`, { icon: "⚠️" });
   };
 
   return (
