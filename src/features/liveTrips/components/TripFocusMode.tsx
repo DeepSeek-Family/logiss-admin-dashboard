@@ -1,5 +1,5 @@
 import React from "react";
-import { formatTripId } from "@/utils/helpers";
+import { tripRef, tripVehicleDisplay } from "@/features/bookings/utils/helpers";
 import { X, Clock, ChevronLeft } from "lucide-react";
 import { Card, Avatar, Badge } from "@/shared/components/ui";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
@@ -37,7 +37,7 @@ export const TripFocusMode: React.FC<TripFocusModeProps> = ({
             </div>
             <p className="text-sm font-medium text-ink-3">
               Monitoring active assignment{" "}
-              <span className="font-medium text-primary ">{formatTripId(selectedTrip.id)}</span> ·{" "}
+              <span className="font-medium text-primary ">{tripRef(selectedTrip)}</span> ·{" "}
               {selectedTrip.program || "General Program"}
             </p>
           </div>
@@ -151,12 +151,24 @@ export const TripFocusMode: React.FC<TripFocusModeProps> = ({
                     <h4 className="text-base font-semibold text-ink">
                       {selectedDriver?.name || "Unassigned"}
                     </h4>
-                    <p className="text-xs text-ink-4 mt-0.5">
-                      {selectedDriver?.vehicle?.plate || "---"}
-                    </p>
-                    <Badge variant="accent" className="text-xs px-1.5 mt-1">
-                      {selectedDriver?.vehicle?.type || "Standard"}
-                    </Badge>
+                    {(() => {
+                      // QA 2026-12-22 (C): no made-up vehicle.
+                      const v = tripVehicleDisplay(selectedTrip, selectedDriver);
+                      return v.state === "assigned" ? (
+                        <>
+                          <p className="text-xs text-ink-4 mt-0.5">
+                            {[v.label, v.plate].filter(Boolean).join(" · ") || "—"}
+                          </p>
+                          {v.type && (
+                            <Badge variant="accent" className="text-xs px-1.5 mt-1">
+                              {v.type}
+                            </Badge>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-xs text-ink-4 mt-0.5">{v.label}</p>
+                      );
+                    })()}
                   </div>
                 </div>
               </Card>
