@@ -20,7 +20,7 @@ import {
   tripVehicleLine,
 } from "../utils/helpers";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
-import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
 
 const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
@@ -104,13 +104,13 @@ const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
               routeLine = createDirectionalRoutePolyline(google, map, routePath, "#2969CD");
               const routeBounds = new google.maps.LatLngBounds();
               routePath.forEach((pt) => routeBounds.extend(pt));
-              map.fitBounds(routeBounds, { top: 25, bottom: 25, left: 25, right: 25 });
+              map.fitBounds(routeBounds, legendFitPadding(25));
               return;
             }
-            map.fitBounds(bounds, { top: 25, bottom: 25, left: 25, right: 25 });
+            map.fitBounds(bounds, legendFitPadding(25));
           });
         } else if (path.length > 0) {
-          map.fitBounds(bounds, { top: 25, bottom: 25, left: 25, right: 25 });
+          map.fitBounds(bounds, legendFitPadding(25));
         }
       })
       .catch((err) => console.warn("Sidebar Google Maps load error", err));

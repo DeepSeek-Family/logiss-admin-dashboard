@@ -155,6 +155,34 @@ const LEGEND_ORDER: LegendKind[] = [
 export const legendItems = (shown: Partial<Record<LegendKind, boolean>>): LegendItem[] =>
   LEGEND_ORDER.filter((kind) => shown[kind]).map((kind) => LEGEND[kind]);
 
+/**
+ * The legend box (MapLegend, top-left of the map): 8px from the top, one row
+ * of chips ~27px high, each further wrapped row ~21px.
+ */
+export const LEGEND_TOP = 8;
+export const LEGEND_ROW_HEIGHT = 27;
+export const LEGEND_EXTRA_ROW_HEIGHT = 21;
+
+/** Screen height of the tallest trip pin (its tip is the map point). */
+export const PIN_SCREEN_HEIGHT = Math.ceil(PIN_HEIGHT * 1.05) + 2;
+
+/**
+ * fitBounds padding for a map with the legend (QA round 3, R3-6: the legend
+ * covered the "D" pin). A pin is drawn above its point, so the top padding is
+ * the legend's bottom edge + one pin + a small gap: the northernmost pin then
+ * sits wholly below the legend wherever it is. Other sides keep `base`.
+ */
+export const legendFitPadding = (base = 40, legendRows = 1) => {
+  const rows = Math.max(1, Math.floor(legendRows));
+  const legendBottom = LEGEND_TOP + LEGEND_ROW_HEIGHT + (rows - 1) * LEGEND_EXTRA_ROW_HEIGHT;
+  return {
+    top: Math.max(base, legendBottom + PIN_SCREEN_HEIGHT + 4),
+    right: base,
+    bottom: base,
+    left: base,
+  };
+};
+
 /** Minimal slice of the Google Maps namespace the pins need. */
 interface GooglePointNs {
   maps: { Point: new (x: number, y: number) => unknown };

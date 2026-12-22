@@ -29,7 +29,7 @@ import {
 } from "@/utils/googleDrivingRoute";
 import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import { RouteLocationLabel } from "@/features/bookings/components/RouteLocationLabel";
-import { tripPinMarkerOptions } from "@/shared/map/tripMarkers";
+import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
 
 type LatLng = { lat: number; lng: number };
@@ -325,7 +325,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
             if (polyline) polylinesRef.current.push(polyline);
             const routeBounds = new google.maps.LatLngBounds();
             routePath.forEach((pt) => routeBounds.extend(pt));
-            map.fitBounds(routeBounds, { top: 40, bottom: 40, left: 40, right: 40 });
+            map.fitBounds(routeBounds, legendFitPadding(40));
           });
         } else if (isSel) {
           setRouteDetailsLoading(false);
@@ -395,7 +395,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
     });
 
     if (validCount > 0) {
-      map.fitBounds(bounds, { top: 40, bottom: 40, left: 40, right: 40 });
+      map.fitBounds(bounds, legendFitPadding(40));
       if (validCount === 1) {
         const listener = google.maps.event.addListenerOnce(map, "bounds_changed", () => {
           if (map.getZoom() > 15) map.setZoom(14);
@@ -436,7 +436,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
       mapInstanceRef.current.setCenter(plotted[0]);
       mapInstanceRef.current.setZoom(14);
     } else if (plotted.length > 1) {
-      mapInstanceRef.current.fitBounds(bounds, { top: 40, bottom: 40, left: 40, right: 40 });
+      mapInstanceRef.current.fitBounds(bounds, legendFitPadding(40));
     }
   };
 

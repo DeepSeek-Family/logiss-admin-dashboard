@@ -4,6 +4,7 @@ import { loadGoogleMapsScript } from "@/shared/components/ui";
 import { metersBetween } from "@/utils/googleDrivingRoute";
 import { reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import { MapLegend } from "@/shared/map/MapLegend";
+import { legendFitPadding } from "@/shared/map/tripMarkers";
 import type { IDriverTrackPoint } from "@/redux/api/driverTrackingApi";
 import {
   formatLatLng,
@@ -13,7 +14,8 @@ import {
 } from "../utils/trackHelpers";
 
 const DEFAULT_CENTER = { lat: 37.5407, lng: -77.436 };
-const FIT_PADDING = { top: 40, bottom: 40, left: 40, right: 40 };
+// Room at the top for the legend (QA round 3, R3-6).
+const FIT_PADDING = legendFitPadding(40);
 const COLOR_PRIMARY = "#2969CD";
 const COLOR_START = "#0F6E56";
 const COLOR_END = "#E5484D";

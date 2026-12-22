@@ -142,3 +142,101 @@ export const sharedPointRows = (rows: { address: string; location: unknown }[]):
   }
   return out;
 };
+
+/** Form pairs are [lat, lng]; metresBetween takes [lng, lat]. */
+const metresBetweenFormPairs = (a: FormPair, b: FormPair) =>
+  metresBetween([a[1], a[0]], [b[1], b[0]]);
+
+/**
+ * QA round 3 (R3-1): a saved recent point further than this from where its
+ * own address text is found is not used (same building / entrance stays).
+ */
+export const RECENT_POINT_TOLERANCE_METRES = 200;
+
+const COUNTRY_WORDS = new Set(["usa", "us", "united", "states"]);
+const addressTokens = (address: string) =>
+  normalizeAddress(address)
+    .split(" ")
+    .filter((token) => token && !COUNTRY_WORDS.has(token));
+
+const isSubsequence = (short: string[], long: string[]) => {
+  let i = 0;
+  for (const token of long) if (i < short.length && token === short[i]) i += 1;
+  return i === short.length;
+};
+
+/**
+ * Same street address, allowing one text to leave parts out: "6501 Iron
+ * Bridge Rd" / "6501 Iron Bridge Rd, North Chesterfield, VA, USA" /
+ * "... VA 23234, USA". The house number (first word) must be the same.
+ */
+export const sameStreetAddress = (a: string, b: string): boolean => {
+  const ta = addressTokens(a);
+  const tb = addressTokens(b);
+  if (!ta.length || !tb.length || ta[0] !== tb[0]) return false;
+  return ta.length <= tb.length ? isSubsequence(ta, tb) : isSubsequence(tb, ta);
+};
+
+/**
+ * The address-search suggestion that is this recent address, or null when
+ * none is, or when several could be (a short text found in two towns): a
+ * guess must never move a billed point.
+ */
+export const suggestionForAddress = <T extends { text: string }>(
+  address: string,
+  suggestions: T[],
+): T | null => {
+  const matches = suggestions.filter((s) => sameStreetAddress(address, s.text));
+  if (matches.length <= 1) return matches[0] ?? null;
+  // Several: only one the full address text spells out completely.
+  const own = addressTokens(address);
+  const exact = matches.filter((s) => isSubsequence(addressTokens(s.text), own));
+  return exact.length === 1 ? exact[0] : null;
+};
+
+export type RecentPointSource = "stored" | "lookup" | "none";
+
+/**
+ * Point to use for a recent-address chip (QA round 3, R3-1: the same chip gave
+ * 4.40 mi, then 7.02 mi with the pin in the wrong place).
+ *
+ * `sharedPointRows` alone can't be relied on: a row with a wrong saved point
+ * is only flagged while another row has the same point, so it reads as
+ * healthy again once that other row is saved correctly or leaves the list.
+ * The saved point is therefore compared with where the address text itself is
+ * found (`lookedUp`, [lat, lng]):
+ *  - close to it                     -> saved point (kept as picked);
+ *  - far from it, flagged or missing -> the looked-up point;
+ *  - nothing found                   -> saved point unless flagged / invalid,
+ *                                       else none (the form looks the text up).
+ */
+export const resolveRecentPoint = (input: {
+  stored: FormPair | null | undefined;
+  flagged: boolean;
+  lookedUp: FormPair | null | undefined;
+}): { coords: FormPair | null; source: RecentPointSource } => {
+  const stored = isFormPair(input.stored) && !input.flagged ? input.stored : null;
+  const lookedUp = isFormPair(input.lookedUp) ? input.lookedUp : null;
+  if (!lookedUp) {
+    return stored ? { coords: stored, source: "stored" } : { coords: null, source: "none" };
+  }
+  if (stored && metresBetweenFormPairs(stored, lookedUp) <= RECENT_POINT_TOLERANCE_METRES) {
+    return { coords: stored, source: "stored" };
+  }
+  return { coords: lookedUp, source: "lookup" };
+};
+
+/**
+ * Points found for typed text (Show Price looks them up) fill only what is
+ * still missing, and only while the field still shows the text that was
+ * looked up: a point for the previous text is never attached to new text.
+ */
+export const fillMissingPoints = (
+  gps: TripGps,
+  found: { pickup?: FormPair | null; dropoff?: FormPair | null },
+  stillCurrent: { pickup: boolean; dropoff: boolean },
+): TripGps => ({
+  pickup: gps.pickup || (stillCurrent.pickup && isFormPair(found.pickup) ? found.pickup : undefined),
+  dropoff:
+    gps.dropoff || (stillCurrent.dropoff && isFormPair(found.dropoff) ? found.dropoff : undefined),
+});

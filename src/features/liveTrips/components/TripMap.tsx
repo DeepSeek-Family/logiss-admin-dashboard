@@ -7,6 +7,7 @@ import { parseRouteCoordinate } from "@/utils/googleMaps";
 import { labelledCoordinates, reverseGeocodeLngLat } from "@/utils/geofenceEngine";
 import {
   MAP_COLORS,
+  legendFitPadding,
   tripPinMarkerOptions,
   tripPinSpec,
   type TripPinKind,
@@ -169,7 +170,7 @@ export const TripMap: React.FC<TripMapProps> = ({
     // First data: show every driver; later refreshes keep the dispatcher's view.
     if (!fittedRef.current && !bounds.isEmpty()) {
       fittedRef.current = true;
-      map.fitBounds(bounds, 40);
+      map.fitBounds(bounds, legendFitPadding(40));
     }
   }, [liveDrivers, setSelectedTripId]);
 
@@ -223,7 +224,7 @@ export const TripMap: React.FC<TripMapProps> = ({
       tripLayerRef.current.push(line);
       const bounds = new google.maps.LatLngBounds();
       path.forEach((p) => bounds.extend(p));
-      map.fitBounds(bounds, 40);
+      map.fitBounds(bounds, legendFitPadding(40));
     });
     return () => {
       active = false;
