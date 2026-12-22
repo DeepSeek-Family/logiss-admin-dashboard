@@ -468,7 +468,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                   {/* Mobility */}
                   <td className="px-4 py-3 whitespace-nowrap min-w-[150px]">
                     {(() => {
-                      const m = (trip.mobility || "Ambulatory").trim();
+                      const m = (trip.mobility || "Unknown").trim();
                       const lower = m.toLowerCase();
                       if (lower.includes("wheelchair")) {
                         return (
@@ -505,7 +505,7 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       return (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-bg text-ink-3 border border-line-2">
                           <User size={13} className="shrink-0 text-ink-4" />
-                          {m || "Ambulatory"}
+                          {m || "Unknown"}
                         </span>
                       );
                     })()}

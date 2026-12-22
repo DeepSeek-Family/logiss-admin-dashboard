@@ -4,6 +4,7 @@ import { Card, Avatar, Badge, Button, Pagination } from "@/shared/components/ui"
 import type { ActiveDriverDuty, PaginationMeta } from "@/redux/api/driversApi";
 import { driverFullName, driverInitials } from "@/features/drivers/utils/helpers";
 import {
+  activeDutyDurationMs,
   formatDutyDate,
   formatDutyTime,
   formatDurationMs,
@@ -122,7 +123,7 @@ export const ActiveTripsTable = ({
                         {sessionStart ? formatDutyTime(sessionStart) : "—"}
                       </td>
                       <td className="px-3 xl:px-6 py-3 xl:py-4 whitespace-nowrap text-sm font-bold tabular-nums text-primary">
-                        {formatDurationMs(duty.totalDurationMs)}
+                        {formatDurationMs(activeDutyDurationMs(duty))}
                       </td>
                     </tr>
                   );

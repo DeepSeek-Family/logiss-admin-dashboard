@@ -32,6 +32,8 @@ export const RandomAssignButton = ({
     page: 1,
     limit: 1,
     unassign: true,
+    // Same trips the server would assign: today and tomorrow only.
+    autoAssign: true,
     ...(countyId ? { countyId } : {}),
   });
   const unassignedCount = unassignedResponse?.pagination?.total ?? 0;

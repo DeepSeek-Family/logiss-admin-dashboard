@@ -31,6 +31,7 @@ import {
   defaultOrgSettings,
   mapApiCompanySupportToOrg,
   mapOrgSettingsToApiBody,
+  orgSettingsError,
   type OrgSettings,
 } from "@/features/cms/utils/supportHelpers";
 
@@ -135,13 +136,15 @@ const CMS = ({ role }: { role?: string | null }) => {
     }
   };
 
+  /** False when the form is incomplete (its error toast already shown). */
   const saveOrgSupport = async () => {
     const body = mapOrgSettingsToApiBody(orgSettings);
 
-    if (!body.organizationName || !body.supportEmail) {
-      toast.error("Organization name and support email are required.");
+    const invalid = orgSettingsError(body);
+    if (invalid) {
+      toast.error(invalid);
 
-      return;
+      return false;
     }
 
     const result = await saveCompanySupport(body).unwrap();
@@ -149,6 +152,7 @@ const CMS = ({ role }: { role?: string | null }) => {
       applySupportToOrgForm(result.data);
       hasHydratedOrgFromApi.current = true;
     }
+    return true;
   };
 
   const handleSave = async () => {
@@ -156,7 +160,8 @@ const CMS = ({ role }: { role?: string | null }) => {
       try {
         setIsSaving(true);
 
-        await saveOrgSupport();
+        // One toast per click: no "saved" after the "required" error.
+        if (!(await saveOrgSupport())) return;
 
         toast.success("Organization & support settings saved.");
 

@@ -606,6 +606,15 @@ export const parseStopsArray = (stopAddressVal: any): string[] => {
   return [String(stopAddressVal)];
 };
 
+/** Shown when a trip has no mobility on record (never assume Ambulatory). */
+export const MOBILITY_UNKNOWN = "Unknown";
+
+/** Mobility name for display: the booked one, or "Unknown" (QA 12/22 round 5 #3). */
+export const mobilityLabel = (value: unknown): string => {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text && !isMongoId(text) ? text : MOBILITY_UNKNOWN;
+};
+
 export const mapApiBooking = (b: IBooking) => {
   const userObj = typeof b.userId === "object" && b.userId ? (b.userId as IBookingUser) : null;
   const driverObj =
@@ -695,11 +704,12 @@ export const mapApiBooking = (b: IBooking) => {
     dropOffLocationRaw: b.dropOffLocation,
     stops: parseStopsArray(b.stopAddress),
     stopAddressRaw: b.stopAddress,
-    mobility:
+    // A bare id (list sent without populate) or nothing is "Unknown", never
+    // a guessed "Ambulatory" (QA 12/22 round 5 #3).
+    mobility: mobilityLabel(
       mobilityObj?.name ||
-      (typeof b.mobilityRequirements === "string" && !isMongoId(b.mobilityRequirements)
-        ? b.mobilityRequirements
-        : "Ambulatory"),
+        (typeof b.mobilityRequirements === "string" ? b.mobilityRequirements : ""),
+    ),
     mobilityId: rawMobilityId,
     mobilityRequirementsId: rawMobilityId,
     mobilityPrice: mobilityObj?.price || 0,

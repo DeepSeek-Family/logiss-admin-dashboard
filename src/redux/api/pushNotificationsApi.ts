@@ -1,4 +1,5 @@
 import { baseApi } from "../baseApi";
+import type { IBroadcastHistoryItem } from "@/features/notifications/utils/sentHistory";
 
 export interface IPushNotificationPayload {
   title: string;
@@ -34,6 +35,11 @@ export interface IPushNotificationResponse {
   data?: any;
 }
 
+export interface IBroadcastHistoryResponse {
+  data: IBroadcastHistoryItem[];
+  pagination?: { total: number; limit: number; page: number; totalPage: number };
+}
+
 export const pushNotificationsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     sendPushNotification: builder.mutation<IPushNotificationResponse, IPushNotificationPayload>({
@@ -43,6 +49,19 @@ export const pushNotificationsApi = baseApi.injectEndpoints({
         body,
       }),
       invalidatesTags: ["Notifications"],
+    }),
+    /** Sent History: the broadcasts sent from this page (not the viewer's own inbox). */
+    getBroadcastHistory: builder.query<IBroadcastHistoryResponse, { page?: number; limit?: number }>({
+      query: (params) => ({
+        url: "/notifications",
+        method: "GET",
+        params: { sort: "-createdAt", ...params },
+      }),
+      transformResponse: (r: { data?: IBroadcastHistoryItem[]; pagination?: IBroadcastHistoryResponse["pagination"] }) => ({
+        data: Array.isArray(r?.data) ? r.data : [],
+        pagination: r?.pagination,
+      }),
+      providesTags: [{ type: "Notifications", id: "BROADCASTS" }],
     }),
     /** Who would get it (count by role) and the sample text; sends nothing. */
     previewBroadcast: builder.mutation<IBroadcastPreview, IPushNotificationPayload>({
@@ -71,4 +90,5 @@ export const {
   useSendPushNotificationMutation,
   usePreviewBroadcastMutation,
   useGetBroadcastAudienceCountsQuery,
+  useGetBroadcastHistoryQuery,
 } = pushNotificationsApi;

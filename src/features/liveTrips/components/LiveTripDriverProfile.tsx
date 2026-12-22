@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Phone, Mail, AlertTriangle, MessageSquare, Truck } from "lucide-react";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
+import { orDash } from "../utils/liveTrips";
 import { tripVehicleDisplay, tripVehicleLine } from "@/features/bookings/utils/helpers";
 
 interface LiveTripDriverProfileProps {
@@ -37,9 +38,13 @@ export const LiveTripDriverProfile: React.FC<LiveTripDriverProfileProps> = ({
             <h4 className="text-xl font-semibold text-ink leading-tight">{profile.name}</h4>
             <div className="flex items-center gap-2 mt-2">
               <span className="text-xs text-ink-4">{profile.id}</span>
-              <Badge variant="accent" dot>
-                On Duty
-              </Badge>
+              {profile.onDuty ? (
+                <Badge variant="accent" dot>
+                  On Duty
+                </Badge>
+              ) : (
+                <Badge variant="neutral">Off Duty</Badge>
+              )}
             </div>
           </div>
 
@@ -70,13 +75,13 @@ export const LiveTripDriverProfile: React.FC<LiveTripDriverProfileProps> = ({
               <div className="flex items-center gap-3 p-3 bg-bg rounded-xl border border-line-2">
                 <Phone size={14} className="text-ink-4" />
                 <span className="text-sm font-medium text-ink">
-                  {profile.phone || "(804) 555-0199"}
+                  {orDash(profile.phone)}
                 </span>
               </div>
               <div className="flex items-center gap-3 p-3 bg-bg rounded-xl border border-line-2">
                 <Mail size={14} className="text-ink-4" />
                 <span className="text-sm font-medium text-ink truncate">
-                  {profile.email || "robert.w@example.com"}
+                  {orDash(profile.email)}
                 </span>
               </div>
             </div>
@@ -91,14 +96,14 @@ export const LiveTripDriverProfile: React.FC<LiveTripDriverProfileProps> = ({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-medium text-ink truncate">
-                    {profile.emergencyContact?.name || "Robert Wilson"}
+                    {orDash(profile.emergencyContact?.name)}
                   </p>
                   <span className="text-xs text-ink-4 uppercase">
-                    {profile.emergencyContact?.relation || "Brother"}
+                    {orDash(profile.emergencyContact?.relation)}
                   </span>
                 </div>
                 <p className="text-xs font-medium text-primary">
-                  {profile.emergencyContact?.phone || "(804) 555-0012"}
+                  {orDash(profile.emergencyContact?.phone)}
                 </p>
               </div>
             </div>

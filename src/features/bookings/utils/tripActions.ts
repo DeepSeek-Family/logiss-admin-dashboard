@@ -98,12 +98,15 @@ export const tripActionTitle = (input: {
   driver?: "assigned" | "unassigned";
   /** The action changed the status (dropdown), not only details. */
   statusChanged?: boolean;
+  /** Moved back to Pending Review and the server took the driver off (#8). */
+  driverCleared?: boolean;
 }): string => {
   const { ref } = input;
   const s = String(input.status ?? "").toLowerCase();
   if (isNoShowStatus(s)) return `${ref} marked as no-show`;
   if (s === "cancelled" || s === "rejected") return `${ref} ${input.declined || s === "rejected" ? "declined" : "cancelled"}`;
   if (s === "completed") return `${ref} completed. Prior status kept in audit.`;
+  if (input.driverCleared) return `${ref} moved to Pending Review — driver unassigned`;
   if (input.driver === "assigned") return `Driver assigned to ${ref}`;
   if (input.driver === "unassigned") return `Driver unassigned from ${ref}`;
   if (input.statusChanged && s) return `${ref} status changed to ${statusLabel(s)}`;
@@ -172,3 +175,64 @@ export const editDetailsErrors = (
 /** One sentence for the one error toast ("Pickup time is required."). */
 export const editDetailsErrorText = (errors: EditDetailsErrors): string =>
   Array.from(new Set(Object.values(errors).filter(Boolean))).join(" ");
+
+/**
+ * QA 12/22 round 5 #17: a closed trip (cancelled, declined, no-show,
+ * completed) is not waiting for a driver, so its details panel offers no
+ * "Assign Driver". Accepts the dashboard ("no_show") and server ("no-show",
+ * "trip-completed") status names; a decline is `isApproved: "rejected"`.
+ */
+export const canOfferAssignDriver = (
+  trip: { status?: unknown; rawStatus?: unknown; isApproved?: unknown } | null | undefined,
+): boolean => {
+  if (!trip) return false;
+  if (String(trip.isApproved ?? "") === "rejected") return false;
+  const closed = (s: unknown) => {
+    const v = String(s ?? "").trim().toLowerCase();
+    return (
+      isNoShowStatus(v) ||
+      ["cancelled", "canceled", "declined", "rejected", "completed", "trip-completed", "trip_completed"].includes(v)
+    );
+  };
+  return !closed(trip.status) && !closed(trip.rawStatus);
+};
+
+/**
+ * "Complete manually" (manual perform) is offered for a cancelled or no-show
+ * trip, but never for a declined one: it was never approved, so there is no
+ * trip to perform (QA 12/22 round 5, #17).
+ */
+export const canOfferManualComplete = (
+  trip: { status?: unknown; rawStatus?: unknown; isApproved?: unknown } | null | undefined,
+): boolean => {
+  if (!trip) return false;
+  if (String(trip.isApproved ?? "") === "rejected") return false;
+  const raw = String(trip.rawStatus ?? "").trim().toLowerCase();
+  if (raw === "declined" || raw === "rejected") return false;
+  return trip.status === "no_show" || trip.status === "cancelled";
+};
+
+const idText = (v: unknown): string =>
+  v && typeof v === "object"
+    ? String((v as { _id?: unknown; id?: unknown })._id ?? (v as { id?: unknown }).id ?? "")
+    : String(v ?? "");
+
+/**
+ * QA 12/22 round 5 #8 (product decision): the server unassigns the driver
+ * when staff move a trip back to Pending Review. True when this save did
+ * that: the trip had a driver, the request set status "pending" without
+ * naming a driver, and the saved trip (server response) has none.
+ */
+export const driverClearedByPendingReview = (input: {
+  hadDriver: boolean;
+  payload: Record<string, any> | null | undefined;
+  response: unknown;
+}): boolean => {
+  const { hadDriver, payload, response } = input;
+  if (!hadDriver || !payload) return false;
+  if (String(payload.bookingStatus ?? "").toLowerCase() !== "pending") return false;
+  if (payload.driverId !== undefined) return false;
+  const saved = (response as { data?: Record<string, unknown> } | null | undefined)?.data;
+  if (!saved || typeof saved !== "object") return false;
+  return !idText(saved.driverId).trim();
+};

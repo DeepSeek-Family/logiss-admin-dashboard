@@ -12,26 +12,10 @@ import {
   Users,
 } from "lucide-react";
 import { Badge, Button, Pagination } from "@/shared/components/ui";
-import { useGetNotificationsQuery } from "@/redux/api/notificationsApi";
+import { useGetBroadcastHistoryQuery } from "@/redux/api/pushNotificationsApi";
+import { SentLog, toSentLog } from "./utils/sentHistory";
 import { SendPushNotificationModal } from "./components/SendPushNotificationModal";
 import { useAccessScope } from "@/features/userAccess/useAccessScope";
-
-interface SentLog {
-  id: string;
-  audience: string;
-  audienceLabel: string;
-  title: string;
-  message: string;
-  sentAt: string;
-}
-
-const audienceLabelFromApi = (audience?: string) => {
-  const a = String(audience || "").toUpperCase();
-  if (a === "DRIVER") return "All Drivers";
-  if (a === "USER") return "All Riders";
-  if (a === "ALL") return "All (Riders & Drivers)";
-  return audience || "Broadcast";
-};
 
 const AudienceIcon = ({ label }: { label: string }) => {
   const Icon = label.includes("Driver")
@@ -76,7 +60,7 @@ const PushNotifications = ({ role }: { role?: string | null }) => {
     isFetching: logsFetching,
     isError: logsError,
     refetch: refetchLogs,
-  } = useGetNotificationsQuery({ page: logPage, limit: logsPerPage }, { skip: !isAllowed });
+  } = useGetBroadcastHistoryQuery({ page: logPage, limit: logsPerPage }, { skip: !isAllowed });
 
   const logsTotal = notificationsResponse?.pagination?.total ?? 0;
   const logsTotalPages = Math.max(
@@ -85,15 +69,7 @@ const PushNotifications = ({ role }: { role?: string | null }) => {
   );
 
   const logs: SentLog[] = useMemo(
-    () =>
-      (notificationsResponse?.data || []).map((n) => ({
-        id: n._id,
-        audience: String(n.audience || ""),
-        audienceLabel: audienceLabelFromApi(n.audience),
-        title: n.title || n.text || "Notification",
-        message: n.message || n.text || "",
-        sentAt: n.createdAt || n.updatedAt || new Date().toISOString(),
-      })),
+    () => (notificationsResponse?.data || []).map(toSentLog),
     [notificationsResponse],
   );
 

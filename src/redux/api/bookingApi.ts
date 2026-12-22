@@ -326,6 +326,8 @@ export interface IGetBookingsQueryParams {
   sort?: string;
   /** When true, only bookings without a driver (`/booking/approved?unassign=true`). */
   unassign?: boolean;
+  /** Only what Auto-Assign would pick up: today and tomorrow, no waiting Will Call return. */
+  autoAssign?: boolean;
   /** "pending": only Will Call returns dispatch has not scheduled yet. */
   willCall?: "pending";
   [key: string]: any;
