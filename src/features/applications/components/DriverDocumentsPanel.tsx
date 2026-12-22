@@ -21,6 +21,7 @@ import {
   type ReviewDecision,
 } from "@/redux/api/driverDocumentsApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
+import { formatUsDateTime } from "@/utils/helpers";
 
 /**
  * QA-13: every driver document on its own, by category, with its own
@@ -56,19 +57,9 @@ const ACTION_LABEL: Record<string, string> = {
 
 const NOTE_MAX = 1000;
 
-/** MM/DD/YYYY h:mm AM (the client's date format). */
-const usDateTime = (value?: string) => {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", {
-    month: "2-digit",
-    day: "2-digit",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-};
+/** MM/DD/YYYY h:mm AM EST (the client's date format, business time zone). */
+const usDateTime = (value?: string) =>
+  value && !Number.isNaN(Date.parse(value)) ? formatUsDateTime(value) : "";
 
 /** Files need the sign-in token, so they are fetched, not linked. */
 const fileUrl = (file: IDocumentFile) => `${env.apiBaseUrl}${file.url.replace(/^\/api\/v1/, "")}`;

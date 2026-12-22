@@ -737,6 +737,12 @@ export const mapApiBooking = (b: IBooking) => {
     driverId:
       driverObj?._id || driverObj?.id || (typeof b.driverId === "string" ? b.driverId : undefined),
     driverName,
+    // QA 12/22 round 6 #1: the trip's own driver, for when the drivers list
+    // is not loaded (trip opened from a notification).
+    driverPhone: String((driverObj as any)?.contact || (driverObj as any)?.phone || "").trim() || undefined,
+    driverRating:
+      Number((driverObj as any)?.driverRating) > 0 ? Number((driverObj as any).driverRating) : undefined,
+    driverProfile: driverObj?.profile,
     tripType,
     type: tripType,
     // Round trip = two linked trips (QA-09/10): which leg this is.

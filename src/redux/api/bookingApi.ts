@@ -4,6 +4,7 @@ import {
   requestFileExport,
   type FileExportType,
 } from "@/utils/fileExportDownload";
+import { buildQueryParams } from "./bookingQueryParams";
 
 export interface IBookingUser {
   _id: string;
@@ -351,36 +352,6 @@ export interface IExportTripHistoryArgs extends IGetBookingsQueryParams {
   fields: string[];
   bookingIds?: string[];
 }
-
-const buildQueryParams = (params?: IGetBookingsQueryParams | void) => {
-  const queryParams: Record<string, string | number> = {};
-  if (params && typeof params === "object") {
-    if (params.page != null) queryParams.page = params.page;
-    if (params.limit != null) queryParams.limit = params.limit;
-
-    const searchVal = params.searchTerm || params.search;
-    if (searchVal) {
-      queryParams.searchTerm = searchVal;
-    }
-
-    if (params.countyId && params.countyId !== "all") {
-      queryParams.countyId = params.countyId;
-    }
-
-    if (params.serviceDate) queryParams.serviceDate = params.serviceDate;
-    if (params.startDate) queryParams.startDate = params.startDate;
-    if (params.endDate) queryParams.endDate = params.endDate;
-    if (params.driverId && params.driverId !== "all") queryParams.driverId = params.driverId;
-    if (params.bookingStatus) queryParams.bookingStatus = params.bookingStatus;
-    if (params.status && !queryParams.bookingStatus) queryParams.bookingStatus = params.status;
-    if (params.sort) queryParams.sort = params.sort;
-    if (params.unassign === true) queryParams.unassign = "true";
-    else if (params.unassign === false) queryParams.unassign = "false";
-    // QA-10 "Will Call pending" filter (was dropped here, so the list showed every trip).
-    if (params.willCall) queryParams.willCall = params.willCall;
-  }
-  return queryParams;
-};
 
 const normalizeBookingsResponse = (response: any): IGetAllBookingsResponse => {
   const list = Array.isArray(response)
