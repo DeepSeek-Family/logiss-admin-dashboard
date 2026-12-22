@@ -35,3 +35,13 @@ export const addressTextForBooking = (text: string): string | undefined => {
   if (!value || isCoordinateText(value)) return undefined;
   return value.slice(0, 300);
 };
+
+/**
+ * Address shown in a booking-form pin's hover text ("Pickup: 9901 Lori Rd, …").
+ * Empty text and a typed "lat,lng" pair are not an address: the pin then says
+ * only "Pickup" / "Drop-off".
+ */
+export const pinAddress = (text?: string | null): string | undefined => {
+  const value = (text ?? "").replace(/\s+/g, " ").trim();
+  return value && !isCoordinateText(value) ? value : undefined;
+};

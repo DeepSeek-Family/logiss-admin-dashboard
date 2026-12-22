@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   MAP_COLORS,
+  LEGEND_ROW_HEIGHT,
+  LEGEND_TOP,
   PIN_PATH,
+  PIN_SCREEN_HEIGHT,
+  legendFitPadding,
   legendItems,
   tripPinMarkerOptions,
   tripPinSpec,
@@ -96,5 +100,26 @@ describe("tripPinMarkerOptions", () => {
     expect(opts.icon).toMatchObject({ path: PIN_PATH, fillColor: MAP_COLORS.dropoff });
     expect(opts.icon.anchor).toEqual(new Point(12, 34));
     expect(opts.zIndex).toBe(tripPinSpec("dropoff").zIndex);
+  });
+});
+
+describe("legendFitPadding (QA round 3, R3-6: the legend covered the D pin)", () => {
+  it("keeps the northernmost pin wholly below the legend", () => {
+    const padding = legendFitPadding(40);
+    // fitBounds puts the top point at least `top` px down; the pin is drawn above it.
+    const pinTop = padding.top - PIN_SCREEN_HEIGHT;
+    expect(pinTop).toBeGreaterThan(LEGEND_TOP + LEGEND_ROW_HEIGHT);
+    expect(padding).toMatchObject({ right: 40, bottom: 40, left: 40 });
+  });
+
+  it("holds for a small base padding (bookings side panel uses 25)", () => {
+    const padding = legendFitPadding(25);
+    expect(padding.top - PIN_SCREEN_HEIGHT).toBeGreaterThan(LEGEND_TOP + LEGEND_ROW_HEIGHT);
+    expect(padding.left).toBe(25);
+  });
+
+  it("reserves more for a legend that wraps to two rows, and never less than base", () => {
+    expect(legendFitPadding(40, 2).top).toBeGreaterThan(legendFitPadding(40, 1).top);
+    expect(legendFitPadding(200).top).toBe(200);
   });
 });

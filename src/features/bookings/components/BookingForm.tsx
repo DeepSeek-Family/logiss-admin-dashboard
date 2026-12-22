@@ -99,9 +99,12 @@ import { FarePaymentSection } from "./FarePaymentSection";
 import { RouteSelectMap, type RouteSelection } from "./RouteSelectMap";
 import { RecentAddressChips } from "./RecentAddressChips";
 import { addressTextForBooking } from "../utils/recentAddresses";
+import { lookupAddressPoint } from "../utils/recentPointLookup";
 import {
   chooseTripAddress,
+  fillMissingPoints,
   quoteInputsKey,
+  resolveRecentPoint,
   routeForPoints,
   routePointsKey,
 } from "../utils/addressChoice";
@@ -356,6 +359,33 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const { data: recentAddresses } = useGetRecentAddressesQuery(recentForUserId, {
     skip: !isMongoId(recentForUserId),
   });
+  // Text in the address fields right now (async lookups check it before they
+  // set a point, so a point never lands on text it was not found for).
+  const tripTextRef = useRef({ pickup: form.pickup, dropoff: form.dropoff });
+  tripTextRef.current = { pickup: form.pickup, dropoff: form.dropoff };
+  /**
+   * A recent-address chip (QA round 3, R3-1). The saved point (null when it is
+   * flagged) is used at once, then checked against where the address text
+   * itself is found; a point far from its own address is replaced. The route
+   * and the quote follow the point, so nothing is priced on the old one.
+   */
+  const pickRecentAddress = (
+    field: "pickup" | "dropoff",
+    address: string,
+    coords: [number, number] | null,
+  ) => {
+    setForm((prev) => ({ ...prev, [field]: address }));
+    setTripGps((prev) => chooseTripAddress(prev, field, coords));
+    // Before the next render too (a cached answer comes back at once).
+    tripTextRef.current = { ...tripTextRef.current, [field]: address };
+    void lookupAddressPoint(address).then((lookedUp) => {
+      if (tripTextRef.current[field] !== address) return;
+      const next = resolveRecentPoint({ stored: coords, flagged: coords == null, lookedUp });
+      if (next.source === "lookup") {
+        setTripGps((prev) => chooseTripAddress(prev, field, next.coords));
+      }
+    });
+  };
   const routePickupPair = tripGps.pickup || toLocationValue(form.pickup);
   const routeDropoffPair = tripGps.dropoff || toLocationValue(form.dropoff);
   const routeStopIdx = form.stops.findIndex((s) => s.trim());
@@ -1193,10 +1223,17 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       return;
     }
 
-    setTripGps((prev) => ({
-      pickup: prev.pickup || pickupRaw || undefined,
-      dropoff: prev.dropoff || dropoffRaw || undefined,
-    }));
+    // Only for the text that was looked up (it may have changed meanwhile).
+    setTripGps((prev) =>
+      fillMissingPoints(
+        prev,
+        { pickup: pickupRaw, dropoff: dropoffRaw },
+        {
+          pickup: tripTextRef.current.pickup === form.pickup,
+          dropoff: tripTextRef.current.dropoff === form.dropoff,
+        },
+      ),
+    );
 
     const payload = buildCalculatePricePayload(pickupRaw, dropoffRaw);
     if (!payload) {
@@ -1904,10 +1941,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                 <RecentAddressChips
                   rows={recentAddresses}
                   current={form.pickup}
-                  onPick={(address, coords) => {
-                    setForm((prev) => ({ ...prev, pickup: address }));
-                    setTripGps((prev) => chooseTripAddress(prev, "pickup", coords));
-                  }}
+                  onPick={(address, coords) => pickRecentAddress("pickup", address, coords)}
                 />
               </div>
               {form.stops.map((stop, idx) => (
@@ -1976,12 +2010,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                 <RecentAddressChips
                   rows={recentAddresses}
                   current={form.dropoff}
-                  onPick={(address, coords) => {
-                    setForm((prev) => ({ ...prev, dropoff: address }));
-                    // New point (or none, so the text is looked up); the route
-                    // and quote follow the point (Bug 2).
-                    setTripGps((prev) => chooseTripAddress(prev, "dropoff", coords));
-                  }}
+                  onPick={(address, coords) => pickRecentAddress("dropoff", address, coords)}
                 />
               </div>
               <button
@@ -2043,6 +2072,9 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                 pickup={routePickup}
                 dropoff={routeDropoff}
                 stop={routeStop}
+                pickupAddress={form.pickup}
+                dropoffAddress={form.dropoff}
+                stopAddress={routeStopIdx >= 0 ? form.stops[routeStopIdx] : undefined}
                 roundTrip={form.tripType === "round-trip"}
                 onChange={setRouteSelection}
               />
