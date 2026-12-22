@@ -240,3 +240,14 @@ export const fillMissingPoints = (
   dropoff:
     gps.dropoff || (stillCurrent.dropoff && isFormPair(found.dropoff) ? found.dropoff : undefined),
 });
+
+/**
+ * Rows whose saved point must not be used as is: the server marked it
+ * (`locationTrusted: false`) or two different addresses share it here.
+ */
+export const untrustedRecentRows = <T extends { address: string; location: unknown; locationTrusted?: boolean }>(
+  rows: T[],
+): Set<T> => {
+  const shared = sharedPointRows(rows);
+  return new Set(rows.filter((row, i) => shared.has(i) || row.locationTrusted === false));
+};

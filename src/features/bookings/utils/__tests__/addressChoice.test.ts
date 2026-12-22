@@ -250,3 +250,23 @@ describe("pinAddress (QA round 3, R3-6: form pins said only Pickup / Drop-off)",
     expect(pinAddress("37.42, -77.59")).toBeUndefined();
   });
 });
+
+describe("untrustedRecentRows (QA round 3, server flag)", () => {
+  it("distrusts a row the server marked, even when no other row shares its point", async () => {
+    const { untrustedRecentRows } = await import("../addressChoice");
+    const iron = { address: "6501 Iron Bridge Rd", location: [-77.47, 37.42], locationTrusted: false };
+    const hug = { address: "11400 Huguenot Rd", location: [-77.62, 37.51], locationTrusted: true };
+    const old = { address: "9901 Lori Rd", location: [-77.5, 37.38] };
+    const out = untrustedRecentRows([iron, hug, old]);
+    expect(out.has(iron)).toBe(true);
+    expect(out.has(hug)).toBe(false);
+    expect(out.has(old)).toBe(false);
+  });
+  it("still distrusts two different addresses at one point", async () => {
+    const { untrustedRecentRows } = await import("../addressChoice");
+    const a = { address: "6501 Iron Bridge Rd", location: [-77.47, 37.42] };
+    const b = { address: "11400 Huguenot Rd", location: [-77.47, 37.42] };
+    const out = untrustedRecentRows([a, b]);
+    expect(out.size).toBe(2);
+  });
+});
