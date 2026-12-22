@@ -351,7 +351,7 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
     if (path !== ROUTES.systemLogs && can(role, path, accessScope?.length ? accessScope : undefined))
       return;
 
-    toast.error("You do not have permission to view this page.", { id: "page-access-denied" });
+    toast.error("You do not have permission to view this page.", { id: "access-denied" });
     // "/bookings/fare-payment" is a form step, not a page — never redirect to it.
     const pages = (accessScope ?? []).filter((k) => k && k.replace(/^\//, "") !== "bookings/fare-payment");
     const fallback = pages[0]

@@ -8,12 +8,16 @@ import { getUserFacingApiError } from "@/utils/apiError";
 /**
  * Global RTK Query error middleware:
  * Catches unhandled network errors, 5xx server errors, rate limits, and timeouts.
+ *
+ * Queries only. A mutation is a user action, and its caller already shows the one toast
+ * (or an inline error) for it — toasting here too gave two toasts for one click.
  */
 const rtkQueryErrorLogger: Middleware = () => (next) => (action: any) => {
   if (isRejectedWithValue(action)) {
     const payload = action.payload;
     const status = payload?.status;
     const endpointName = action.meta?.arg?.endpointName;
+    if (action.meta?.arg?.type === "mutation") return next(action);
 
     // Skip auth endpoints so LoginPage / recovery forms can handle their own messages
     const authEndpointNames = [
