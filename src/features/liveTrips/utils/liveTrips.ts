@@ -73,8 +73,9 @@ export type LiveTripDay = {
 
 /**
  * QA round 6 #4: a trip from an earlier day still open on Live Trips shows
- * its date and an "Overdue" mark. (Whether old open trips leave the page is
- * an owner decision; they stay listed.)
+ * its date and an "Overdue" mark. Client 23 Dec: such trips stay on Live
+ * Trips (in the "Overdue" section) until dispatch closes them; closed trips
+ * never come back from GET /booking/live.
  */
 export const liveTripDay = (
   serviceDate: string | null | undefined,
@@ -88,4 +89,31 @@ export const liveTripDay = (
     showDate: day !== now.ymd,
     overdue: day < now.ymd,
   };
+};
+
+export type LiveTripSections<T> = {
+  /** Open trips whose service day is before today (Eastern), oldest first as the server sends them. */
+  overdue: T[];
+  /** Every other open trip: today's, plus an on-the-road trip dated later. */
+  current: T[];
+};
+
+/**
+ * Client 23 Dec 2026: Live Trips lists unresolved trips from earlier days in
+ * a separate "Overdue" section. Closed / driverless trips are dropped here too
+ * (same rule as isLiveTrip), so a trip dispatch completes, cancels or marks
+ * no-show leaves the page on the next refresh. Order is kept.
+ */
+export const splitLiveTrips = <
+  T extends { rawStatus?: string; status?: string; driverId?: string | null; serviceDate?: string | null },
+>(
+  trips: readonly T[] | null | undefined,
+  now: BusinessNow = businessNow(),
+): LiveTripSections<T> => {
+  const out: LiveTripSections<T> = { overdue: [], current: [] };
+  for (const trip of trips ?? []) {
+    if (!isLiveTrip(trip)) continue;
+    (liveTripDay(trip.serviceDate, now).overdue ? out.overdue : out.current).push(trip);
+  }
+  return out;
 };
