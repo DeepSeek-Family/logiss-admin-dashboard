@@ -1194,6 +1194,11 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     payload.note = patch.note.trim().slice(0, CANCEL_NOTE_MAX);
   }
 
+  // Closed trip: an admin's reason for the correction (audit trail).
+  if (typeof patch.correctionReason === "string" && patch.correctionReason.trim()) {
+    payload.correctionReason = patch.correctionReason.trim().slice(0, 1000);
+  }
+
   // Who chose the pickup time: "manual" survives a route / appointment change.
   if (patch.pickupTimeSource === "manual" || patch.pickupTimeSource === "suggested") {
     payload.pickupTimeSource = patch.pickupTimeSource;
