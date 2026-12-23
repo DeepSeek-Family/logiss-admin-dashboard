@@ -64,6 +64,14 @@ import {
   tripRef,
 } from "../../bookings/utils/helpers";
 import { changedOnlyPatch, editDetailsPatch, to12h, tripPanelDriver } from "../utils/tripPanel";
+import {
+  closedTripEditMode,
+  closedTripPatch,
+  correctionReasonMissing,
+  CORRECTION_REASON_MIN,
+  isClosedTrip,
+} from "../utils/closedTrip";
+import { useStaffRole } from "@/features/userAccess/useAccessScope";
 import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
@@ -219,7 +227,14 @@ export const TripDetailsModal = ({
   onCancelTrip,
 }: TripDetailsModalProps) => {
   const [editMode, setEditMode] = useState(!readOnly && startInEdit);
-  const isEditing = editMode && !readOnly;
+  /** The editor is open (Save / Discard, notes). */
+  const editing = editMode && !readOnly;
+  // Client decision 23 Dec 2026: on a closed trip a dispatcher edits the notes
+  // only; an admin edits everything, with a reason for any other change.
+  const closedMode = closedTripEditMode(trip, useStaffRole());
+  /** Trip details (everything but the notes) are editable. */
+  const isEditing = editing && closedMode !== "notes";
+  const [correctionReason, setCorrectionReason] = useState("");
   // QA 2026-12-22 (A): the main cancel dialog (reason, note, rules, fee).
   const [cancelMode, setCancelMode] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
@@ -364,6 +379,7 @@ export const TripDetailsModal = ({
     setForm(buildForm());
     setErrors({});
     placeEdits.current = {};
+    setCorrectionReason("");
     setEditMode(true);
   };
 
@@ -399,6 +415,20 @@ export const TripDetailsModal = ({
     trip?.legIndex;
   const legIndex = trip?.legIndex || 1;
   const legTotal = trip?.linkedLegId || isRoundTripLeg ? 2 : 1;
+
+  // Closed trip, admin: which fields the draft changes (the reason is needed
+  // as soon as one is not a note).
+  const draftKeys =
+    editing && closedMode === "correction"
+      ? [
+          ...Object.keys(
+            changedOnlyPatch(editDetailsPatch(form, trip), editDetailsPatch(savedForm, trip)),
+          ),
+          ...(String(form.driverId || "") !== String(initialDriverId || "") ? ["driverId"] : []),
+        ]
+      : [];
+  const needsReasonForDraft = correctionReasonMissing(closedMode, draftKeys, "");
+  const needsCorrectionReason = correctionReasonMissing(closedMode, draftKeys, correctionReason);
 
   const handleSave = async () => {
     // R3-5: required fields are checked before anything is sent. An empty
@@ -474,6 +504,20 @@ export const TripDetailsModal = ({
         patch.stopAddressText = form.stops[idx].trim();
       }
     }
+
+    // Closed trip: a dispatcher's patch keeps only the notes; an admin's
+    // correction carries its reason (the Save button waits for it).
+    const closed = closedTripPatch(patch, closedMode, correctionReason);
+    if (closed.reasonMissing) {
+      actionToast({
+        key: `update:${trip.id || trip._id}`,
+        ok: false,
+        title: `Enter a reason for correcting ${tripRef(trip)} (at least ${CORRECTION_REASON_MIN} characters)`,
+      });
+      return;
+    }
+    for (const k of Object.keys(patch)) if (!(k in closed.patch)) delete patch[k];
+    Object.assign(patch, closed.patch);
 
     if (!Object.keys(patch).length) {
       // Nothing changed: no request, one toast.
@@ -582,7 +626,7 @@ export const TripDetailsModal = ({
             </div>
           </div>
           <div className="flex items-center gap-3">
-            {!readOnly && !isEditing && !cancelMode && !performMode && (
+            {!readOnly && !editing && !cancelMode && !performMode && (
               <>
                 {onApprove && trip.status === "pending_review" && (
                   <Button variant="primary" size="sm" onClick={() => onApprove(trip.id)}>
@@ -597,7 +641,8 @@ export const TripDetailsModal = ({
                     Complete manually
                   </Button>
                 )}
-                {trip.status !== "cancelled" && trip.status !== "completed" && (
+                {/* A closed trip (completed, cancelled, no-show, declined) can't be cancelled. */}
+                {!isClosedTrip(trip) && (
                   <button
                     onClick={() =>
                       onCancelTrip ? onCancelTrip(String(trip.id || trip._id)) : setCancelMode(true)
@@ -609,12 +654,20 @@ export const TripDetailsModal = ({
                 )}
               </>
             )}
-            {isEditing && (
+            {editing && (
               <>
                 <Button variant="ghost" size="sm" onClick={() => setEditMode(false)}>
                   Discard
                 </Button>
-                <Button variant="primary" size="sm" onClick={handleSave}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleSave}
+                  disabled={needsCorrectionReason}
+                  title={
+                    needsCorrectionReason ? "Enter the reason for the correction first" : undefined
+                  }
+                >
                   Save Changes
                 </Button>
               </>
@@ -692,10 +745,42 @@ export const TripDetailsModal = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 bg-bg/40">
-          {isEditing && (
+          {editing && closedMode === "open" && (
             <div className="mb-5 flex items-center gap-2 text-xs font-medium text-primary bg-primary/5 border border-primary/15 rounded-xl px-4 py-2.5">
               <Pencil size={13} /> Editing mode — update any field except the rider's name, then
               Save Changes.
+            </div>
+          )}
+          {editing && closedMode === "notes" && (
+            <div className="mb-5 flex items-center gap-2 text-xs font-medium text-primary bg-primary/5 border border-primary/15 rounded-xl px-4 py-2.5">
+              <Lock size={13} /> This trip is closed. You can edit its notes only; ask an
+              administrator to correct other details.
+            </div>
+          )}
+          {editing && closedMode === "correction" && (
+            <div className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
+              <p className="flex items-center gap-2 text-xs font-semibold text-primary">
+                <Lock size={13} /> This trip is closed. Notes can be edited freely; any other
+                correction needs a reason and is kept on the audit trail.
+              </p>
+              <div>
+                <p className="text-xs text-ink-4 mb-1">
+                  Reason for correction{needsReasonForDraft ? " (required)" : ""}
+                </p>
+                <textarea
+                  value={correctionReason}
+                  onChange={(e) => setCorrectionReason(e.target.value)}
+                  rows={2}
+                  maxLength={1000}
+                  className={`${INPUT} resize-none`}
+                  placeholder="Why this closed trip is being corrected (billing, reporting…)"
+                />
+                {needsCorrectionReason && (
+                  <p className="mt-1 text-xs font-medium text-urgent">
+                    Enter at least {CORRECTION_REASON_MIN} characters to save this correction.
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -729,7 +814,7 @@ export const TripDetailsModal = ({
             </div>
           )}
 
-          {trip.cancelReason && !isEditing && (
+          {trip.cancelReason && !editing && (
             <div className="mb-6 bg-urgent-light/40 border border-urgent/20 p-4 rounded-xl flex items-start gap-3">
               <XCircle className="text-urgent shrink-0 mt-0.5" size={18} />
               <div>
@@ -1001,10 +1086,10 @@ export const TripDetailsModal = ({
                 {/* Notes */}
                 <div className="mt-5 space-y-3">
                   <div
-                    className={`p-4 rounded-xl border ${isEditing ? "border-line-2 bg-white" : "bg-bg border-line-2"}`}
+                    className={`p-4 rounded-xl border ${editing ? "border-line-2 bg-white" : "bg-bg border-line-2"}`}
                   >
                     <p className="text-xs text-ink-4 mb-1">Instructions for Driver</p>
-                    {isEditing ? (
+                    {editing ? (
                       <textarea
                         value={form.notes}
                         onChange={(e) => set("notes", e.target.value)}
@@ -1019,12 +1104,12 @@ export const TripDetailsModal = ({
                     )}
                   </div>
                   <div
-                    className={`p-4 rounded-xl border ${isEditing ? "border-urgent/20 bg-white" : "bg-urgent-light/40 border-urgent/20"}`}
+                    className={`p-4 rounded-xl border ${editing ? "border-urgent/20 bg-white" : "bg-urgent-light/40 border-urgent/20"}`}
                   >
                     <p className="text-xs font-bold text-urgent mb-1 flex items-center gap-1.5">
                       <Lock size={12} /> Internal Private Notes
                     </p>
-                    {isEditing ? (
+                    {editing ? (
                       <textarea
                         value={form.privateNotes}
                         onChange={(e) => set("privateNotes", e.target.value)}

@@ -64,6 +64,20 @@ export const useCanAction = () => {
   }, [profile?.role, profile?.permissions, reduxUser, scope]);
 };
 
+/** The signed-in user's role ("SUPER_ADMIN", "DISPATCHER"), upper case; "" when unknown. */
+export const useStaffRole = (): string => {
+  const reduxUser = useAppSelector((state) => (state as any).auth?.user) as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  const { data } = useGetCurrentUserProfileQuery();
+  const profileRole = (data?.data as Record<string, unknown> | undefined)?.role;
+  return useMemo(() => {
+    const stored = reduxUser || readStoredUser();
+    return String(profileRole ?? stored?.role ?? "").toUpperCase();
+  }, [profileRole, reduxUser]);
+};
+
 /**
  * QA-17: the signed-in user's own data scope from /user/profile, as a picker
  * value. null = all data (Super Admin, or staff without a scope).
