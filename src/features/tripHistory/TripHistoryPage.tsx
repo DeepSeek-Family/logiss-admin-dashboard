@@ -11,6 +11,7 @@ import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import { mergeAssignWarnings } from "../bookings/utils/assignWarnings";
 import {
   requiredFieldError,
+  pickupOrderError,
   statusChangeConfirm,
   tripActionTitle,
   tripErrorTitle,
@@ -334,6 +335,13 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     const missing = requiredFieldError(patch);
     if (missing) {
       actionToast({ key: `trip-update:${id}`, ok: false, title: missing });
+      return;
+    }
+    // QA round 8: pickup before the appointment, as on a new booking (inline
+    // table edits and closed-trip corrections too).
+    const orderError = pickupOrderError(patch, existingTrip);
+    if (orderError) {
+      actionToast({ key: `trip-update:${id}`, ok: false, title: tripErrorTitle(ref, orderError) });
       return;
     }
 

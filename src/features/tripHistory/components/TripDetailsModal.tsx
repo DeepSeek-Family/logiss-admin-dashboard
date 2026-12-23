@@ -10,6 +10,7 @@ import {
   type EditDetailsErrors,
   canOfferAssignDriver,
   canOfferManualComplete,
+  pickupOrderError,
 } from "@/features/bookings/utils/tripActions";
 import {
   X,
@@ -474,6 +475,19 @@ export const TripDetailsModal = ({
     // QA 12/22 round 6 #1: send only what staff changed, never a value the
     // panel merely showed (an unloaded rider, phone or mobility).
     const patch: Record<string, any> = changedOnlyPatch(patchFor(form), patchFor(savedForm));
+
+    // QA round 8: pickup before the appointment (new-booking rule). The panel
+    // stays open on the field; one toast with the trip number.
+    const orderError = pickupOrderError(patch, trip);
+    if (orderError) {
+      setErrors({ requestedPickup: orderError });
+      actionToast({
+        key: `update:${trip.id || trip._id}`,
+        ok: false,
+        title: `${tripRef(trip)}: ${orderError}`,
+      });
+      return;
+    }
 
     if (driverChanged) {
       // QA 2026-12-22 bug 3: same patch as the Bookings table (status "assigned").

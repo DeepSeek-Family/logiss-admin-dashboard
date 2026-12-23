@@ -135,6 +135,16 @@ const loadPlacesLibrary = (): Promise<PlacesLibrary | null> => {
   return placesLibraryPromise;
 };
 
+/**
+ * QA 23 Dec 2026 round 8 (P2): the suggestion list is portaled to <body>, so
+ * it must sit above every modal overlay that holds an address field (Trip
+ * details z-[100], side panels z-[300], focus mode z-[500]). PREVIOUS VALUE:
+ * z-[90], under the Trip details overlay: inside the panel the list was
+ * hidden, and the part below the panel showed through the backdrop, so a
+ * click on a suggestion landed on the backdrop and closed the edit panel.
+ */
+export const SUGGESTION_LIST_Z_CLASS = "z-[1000]";
+
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
 
@@ -394,7 +404,7 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
           <div
             role="listbox"
             style={{ top: box.top, left: box.left, width: box.width }}
-            className="fixed z-[90] border border-line-2 rounded-xl bg-white shadow-md max-h-64 overflow-y-auto p-1 custom-scrollbar"
+            className={`fixed ${SUGGESTION_LIST_Z_CLASS} border border-line-2 rounded-xl bg-white shadow-md max-h-64 overflow-y-auto p-1 custom-scrollbar`}
             // Keep focus in the input so blur doesn't close before the click.
             onMouseDown={(e) => e.preventDefault()}
           >

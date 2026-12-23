@@ -3,7 +3,7 @@
  * Trip History — the status confirm dialog, the no-show request, the one toast
  * title per action, and the required-field checks before a save.
  */
-import { cancelOrDeclinePayload, statusLabel, CANCEL_NOTE_MAX } from "./helpers";
+import { cancelOrDeclinePayload, statusLabel, CANCEL_NOTE_MAX, toApiTime } from "./helpers";
 
 /** Server max for `noShowReason` (booking.validation.ts). */
 export const NO_SHOW_REASON_MAX = 500;
@@ -149,6 +149,49 @@ export const requiredFieldError = (patch: Record<string, any> | null | undefined
     if (present.length && present.every((k) => blank(patch[k]))) return field.message;
   }
   return null;
+};
+
+/** "07:35 AM" / "7:35" / "19:05" -> minutes from midnight, else null. */
+const clockMinutes = (value: unknown): number | null => {
+  const t = toApiTime(String(value ?? "").trim());
+  const m = /^(\d{2}):(\d{2}) (AM|PM)$/.exec(t);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 1 || h > 12 || min > 59) return null;
+  return ((h % 12) + (m[3] === "PM" ? 12 : 0)) * 60 + min;
+};
+
+const clock12 = (minutes: number) =>
+  `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${minutes >= 720 ? "PM" : "AM"}`;
+
+/**
+ * QA 23 Dec 2026 round 8 (P2): an edit (panel or table, open trip or closed
+ * correction) keeps the new-booking rule: pickup before the appointment
+ * (BookingForm: validateServiceScheduleTimes; server: pickupAppointmentError).
+ * LOGISS-E4A056 was saved with pickup 7:35 AM, appointment 6:45 AM.
+ *
+ * Checked on the trip as it will be saved (patch over the trip), only when the
+ * patch changes a time. A return leg has no appointment and a Will Call /
+ * unreadable time is not compared (same as the server). Returns the sentence
+ * (the caller adds the trip number), or null.
+ */
+export const pickupOrderError = (
+  patch: Record<string, any> | null | undefined,
+  trip: Record<string, any> | null | undefined,
+): string | null => {
+  if (!patch || trip?.legRole === "return") return null;
+  const patchPickup = patch.pickupTime ?? patch.requestedPickup ?? patch.scheduledTimeOfDay;
+  const patchAppt = patch.appointmentTime;
+  if (blank(patchPickup) && blank(patchAppt)) return null;
+  const savedPickup = clockMinutes(trip?.pickupTime ?? trip?.requestedPickup);
+  const savedAppt = clockMinutes(trip?.appointmentTime);
+  const pickup = blank(patchPickup) ? savedPickup : clockMinutes(patchPickup);
+  const appt = blank(patchAppt) ? savedAppt : clockMinutes(patchAppt);
+  if (pickup == null || appt == null || pickup < appt) return null;
+  // Times re-sent as saved (an older trip's data) never block another edit.
+  if (pickup === savedPickup && appt === savedAppt) return null;
+  return `Pickup time ${clock12(pickup)} must be before the appointment time ${clock12(appt)}.`;
 };
 
 export type EditDetailsForm = {
