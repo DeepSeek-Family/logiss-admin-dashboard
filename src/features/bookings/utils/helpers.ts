@@ -810,7 +810,16 @@ export const mapApiBooking = (b: IBooking) => {
     // Submission time and origin come from the server (QA-07).
     submittedTime: (b as any).createdAt,
     bookingChannel: (b as any).bookingChannel,
-    auditTrail: mapAuditTrail((b as any).auditTrail),
+    paymentStatus: b.paymentStatus,
+    // Client 23 Dec 2026: "Nothing Owed" for a $0 trip (stored "paid").
+    paymentLabel: paymentLabelOf({
+      paymentStatus: b.paymentStatus,
+      paymentLabel: (b as any).paymentLabel,
+      passengerCopay,
+    }),
+    auditTrail: mapAuditTrail((b as any).auditTrail, {
+      nothingOwed: isNothingOwed({ paymentStatus: b.paymentStatus, passengerCopay }),
+    }),
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
   };
@@ -835,9 +844,52 @@ const ROLE_LABELS: Record<string, string> = {
   DRIVER: "Driver",
 };
 
+/**
+ * Client 23 Dec 2026: a $0 trip is stored "paid" but nothing was collected,
+ * so staff see "Nothing Owed", never "Paid". The server sends `paymentLabel`;
+ * older responses without it are derived the same way.
+ */
+export const isNothingOwed = (t: { paymentStatus?: unknown; passengerCopay?: unknown }) =>
+  t?.paymentStatus === "paid" && (Number(t.passengerCopay ?? 0) || 0) <= 0;
+
+export const paymentLabelOf = (t: {
+  paymentStatus?: unknown;
+  paymentLabel?: unknown;
+  passengerCopay?: unknown;
+}): string => {
+  if (typeof t?.paymentLabel === "string" && t.paymentLabel.trim()) return t.paymentLabel.trim();
+  if (isNothingOwed(t)) return "Nothing Owed";
+  const s = typeof t?.paymentStatus === "string" ? t.paymentStatus.trim() : "";
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+};
+
+/**
+ * Trail entries written before the server said "nothing owed" read
+ * "Payment: pending → paid" on a $0 trip; show them as "nothing owed".
+ */
+const nothingOwedAudit = (e: any) => {
+  const summary =
+    typeof e?.summary === "string" && /^Payment: /.test(e.summary)
+      ? e.summary.replace(/\bpaid\b/g, "nothing owed")
+      : e?.summary;
+  const changes = Array.isArray(e?.changes)
+    ? e.changes.map((c: any) =>
+        c?.field === "paymentStatus"
+          ? {
+              ...c,
+              from: c.from === "paid" ? "nothing owed" : c.from,
+              to: c.to === "paid" ? "nothing owed" : c.to,
+            }
+          : c,
+      )
+    : e?.changes;
+  return { ...e, summary, changes };
+};
+
 /** Server trail -> rows the trip popup shows ("Ann Lee (Rider) · Customer App"). */
-export const mapAuditTrail = (raw: unknown) => {
-  if (!Array.isArray(raw)) return undefined;
+export const mapAuditTrail = (input: unknown, opts: { nothingOwed?: boolean } = {}) => {
+  if (!Array.isArray(input)) return undefined;
+  const raw = opts.nothingOwed ? input.map(nothingOwedAudit) : input;
   return raw.map((e: any, i: number) => {
     const who = [e?.name, e?.role ? `(${ROLE_LABELS[e.role] ?? e.role})` : ""]
       .filter(Boolean)
@@ -1192,6 +1244,11 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
   // Cancel / no-show: optional staff note (saved on the audit entry).
   if (typeof patch.note === "string" && patch.note.trim()) {
     payload.note = patch.note.trim().slice(0, CANCEL_NOTE_MAX);
+  }
+
+  // Closed trip: an admin's reason for the correction (audit trail).
+  if (typeof patch.correctionReason === "string" && patch.correctionReason.trim()) {
+    payload.correctionReason = patch.correctionReason.trim().slice(0, 1000);
   }
 
   // Who chose the pickup time: "manual" survives a route / appointment change.

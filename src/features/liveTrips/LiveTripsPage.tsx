@@ -44,10 +44,10 @@ import { useGetTripActivitiesQuery } from "@/redux/api/tripActivityApi";
 import { LIVE_TRIPS_POLL_MS, useGetLiveTripsQuery } from "./api/liveTripsApi";
 import {
   driverLocationState,
-  isLiveTrip,
   liveActivityRows,
   liveTripDay,
   orDash,
+  splitLiveTrips,
 } from "./utils/liveTrips";
 import {
   EmergencyProtocolModal,
@@ -86,12 +86,17 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
   const trips = useMemo(() => (liveBookings ?? []).map(mapApiBooking), [liveBookings]);
   const loading = tripsLoading || driversLoading;
 
-  const activeTrips = trips.filter((t: any) => isLiveTrip(t));
+  // Client 23 Dec: open trips from earlier days are listed apart, under "Overdue",
+  // until dispatch closes them; closed trips leave the page on the next refresh.
+  const { overdue: overdueTrips, current: currentTrips } = splitLiveTrips<any>(trips);
+  const activeTrips = [...overdueTrips, ...currentTrips];
 
   // A trip that finished drops out of the list and out of the detail card.
   const selectedTrip =
     activeTrips.find((t: any) => t?.id === selectedTripId) ||
-    (activeTrips.length > 0 ? activeTrips[0] : null);
+    currentTrips[0] ||
+    overdueTrips[0] ||
+    null;
   const selectedDriver = selectedTrip
     ? (drivers || []).find((d: any) => d?.id === selectedTrip.driverId)
     : null;
@@ -133,6 +138,61 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
     });
     setDispatchModalTrip(null);
     setDriverSearch("");
+  };
+
+  const renderTripCard = (trip: any) => {
+    const day = liveTripDay(trip.serviceDate);
+    return (
+      <Card
+        key={trip.id}
+        hover
+        onClick={() => setSelectedTripId(trip.id)}
+        className={`p-4 cursor-pointer transition-colors ${selectedTripId === trip.id ? "border-primary ring-1 ring-primary/10 shadow-sm" : ""} ${trip.isUrgent ? "border-l-2 border-l-urgent" : ""}`}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-ink-4">{tripRef(trip)}</span>
+            {trip.isUrgent && (
+              <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">
+                Urgent
+              </span>
+            )}
+            {day.overdue && <OverdueMark />}
+          </div>
+          <TripStatusBadge status={trip.status} />
+        </div>
+
+        <div className="flex items-center gap-2 mb-3">
+          <Avatar initials={trip?.rider?.initials || "?"} size="xs" />
+          <span className="text-sm font-medium text-ink truncate">
+            {trip?.rider?.name || "Unknown"}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-ink-4">
+          <div className="flex items-center gap-1.5">
+            <Truck size={11} className="shrink-0" />
+            <span className="truncate">{driverNameOf(trip)}</span>
+            {driverLocationState(trip.driverId, liveDrivers).kind === "none" && (
+              <span className="shrink-0 rounded bg-bg px-1.5 py-0.5 text-ink-4 border border-line-2">
+                No location
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            {day.showDate && (
+              <span className={day.overdue ? "text-urgent font-medium" : ""}>
+                {day.dateLabel}
+              </span>
+            )}
+            <span>{orDash(trip.requestedPickup)}</span>
+            <span className="text-primary font-medium">
+              {orDash(trip.appointmentTime)}
+            </span>
+          </div>
+        </div>
+      </Card>
+    );
   };
 
   if (loading && trips.length === 0) {
@@ -180,73 +240,31 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
         <p className="text-sm text-ink-4 mt-0.5">
           {tripsError
             ? "Could not load live trips"
-            : `${activeTrips.length} active ${activeTrips.length === 1 ? "trip" : "trips"}`}
+            : `${activeTrips.length} active ${activeTrips.length === 1 ? "trip" : "trips"}${
+                overdueTrips.length > 0 ? ` · ${overdueTrips.length} overdue` : ""
+              }`}
         </p>
       </div>
 
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Trip List */}
         <div className="lg:col-span-4 flex flex-col gap-5 overflow-y-auto pr-1 h-[calc(100vh-200px)] scrollbar-hide">
+          {overdueTrips.length > 0 && (
+            <section className="space-y-2" aria-label="Overdue trips">
+              <p className="text-xs text-urgent font-medium px-1 mb-1">
+                Overdue ({overdueTrips.length})
+              </p>
+              {overdueTrips.map(renderTripCard)}
+            </section>
+          )}
+
           <section className="space-y-2">
-            <p className="text-xs text-ink-4 px-1 mb-1">Active Trips</p>
-            {activeTrips.length > 0 ? (
-              activeTrips.map((trip: any) => {
-                const day = liveTripDay(trip.serviceDate);
-                return (
-                  <Card
-                    key={trip.id}
-                    hover
-                    onClick={() => setSelectedTripId(trip.id)}
-                    className={`p-4 cursor-pointer transition-colors ${selectedTripId === trip.id ? "border-primary ring-1 ring-primary/10 shadow-sm" : ""} ${trip.isUrgent ? "border-l-2 border-l-urgent" : ""}`}
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-ink-4">{tripRef(trip)}</span>
-                        {trip.isUrgent && (
-                          <span className="bg-urgent text-white text-xs font-medium px-1.5 py-0.5 rounded">
-                            Urgent
-                          </span>
-                        )}
-                        {day.overdue && <OverdueMark />}
-                      </div>
-                      <TripStatusBadge status={trip.status} />
-                    </div>
-
-                    <div className="flex items-center gap-2 mb-3">
-                      <Avatar initials={trip?.rider?.initials || "?"} size="xs" />
-                      <span className="text-sm font-medium text-ink truncate">
-                        {trip?.rider?.name || "Unknown"}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-ink-4">
-                      <div className="flex items-center gap-1.5">
-                        <Truck size={11} className="shrink-0" />
-                        <span className="truncate">{driverNameOf(trip)}</span>
-                        {driverLocationState(trip.driverId, liveDrivers).kind === "none" && (
-                          <span className="shrink-0 rounded bg-bg px-1.5 py-0.5 text-ink-4 border border-line-2">
-                            No location
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        {day.showDate && (
-                          <span className={day.overdue ? "text-urgent font-medium" : ""}>
-                            {day.dateLabel}
-                          </span>
-                        )}
-                        <span>{orDash(trip.requestedPickup)}</span>
-                        <span className="text-primary font-medium">
-                          {orDash(trip.appointmentTime)}
-                        </span>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })
+            <p className="text-xs text-ink-4 px-1 mb-1">Today ({currentTrips.length})</p>
+            {currentTrips.length > 0 ? (
+              currentTrips.map(renderTripCard)
             ) : (
               <div className="p-8 text-center bg-bg rounded-xl border border-line-2">
-                <p className="text-xs text-ink-4">No active trips</p>
+                <p className="text-xs text-ink-4">No active trips today</p>
               </div>
             )}
           </section>
