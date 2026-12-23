@@ -69,6 +69,7 @@ import {
   closedTripPatch,
   correctionReasonMissing,
   CORRECTION_REASON_MIN,
+  fareNoteWhileEditing,
   isClosedTrip,
 } from "../utils/closedTrip";
 import { useStaffRole } from "@/features/userAccess/useAccessScope";
@@ -1260,7 +1261,8 @@ export const TripDetailsModal = ({
                   )}
                   {isEditing && (
                     <p className="text-xs text-ink-4">
-                      Fare is set by the funding source contract and recalculated on save.
+                      {/* QA round 7 P0: the server never re-prices a closed trip. */}
+                      {fareNoteWhileEditing(trip)}
                     </p>
                   )}
                 </div>

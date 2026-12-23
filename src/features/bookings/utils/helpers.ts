@@ -817,9 +817,9 @@ export const mapApiBooking = (b: IBooking) => {
       paymentLabel: (b as any).paymentLabel,
       passengerCopay,
     }),
-    auditTrail: mapAuditTrail((b as any).auditTrail, {
-      nothingOwed: isNothingOwed({ paymentStatus: b.paymentStatus, passengerCopay }),
-    }),
+    // QA round 7 P2b: each entry reads as written, never from the trip's
+    // current co-pay.
+    auditTrail: mapAuditTrail((b as any).auditTrail),
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
   };
@@ -864,32 +864,37 @@ export const paymentLabelOf = (t: {
 };
 
 /**
- * Trail entries written before the server said "nothing owed" read
- * "Payment: pending → paid" on a $0 trip; show them as "nothing owed".
+ * Trail entries written before the server said "nothing owed" (22 Dec 2026)
+ * may read "Payment: pending → paid" on a $0 trip.
+ * QA 23 Dec 2026 round 7 (P2b): an entry must keep its meaning, so it is
+ * never re-read from the trip's CURRENT co-pay (86819E: the cancel line went
+ * "nothing owed" -> "paid" once the fare changed). A "paid" side becomes
+ * "nothing owed" only when the same entry records that side's co-pay as $0;
+ * otherwise the entry is shown as stored. Newer entries already store
+ * "nothing owed" (server, at write time).
  */
-const nothingOwedAudit = (e: any) => {
-  const summary =
-    typeof e?.summary === "string" && /^Payment: /.test(e.summary)
-      ? e.summary.replace(/\bpaid\b/g, "nothing owed")
-      : e?.summary;
-  const changes = Array.isArray(e?.changes)
-    ? e.changes.map((c: any) =>
-        c?.field === "paymentStatus"
-          ? {
-              ...c,
-              from: c.from === "paid" ? "nothing owed" : c.from,
-              to: c.to === "paid" ? "nothing owed" : c.to,
-            }
-          : c,
-      )
-    : e?.changes;
+const nothingOwedFromEntry = (e: any) => {
+  if (!Array.isArray(e?.changes)) return e;
+  const copay = e.changes.find((c: any) => c?.field === "passengerCoPay");
+  if (!copay) return e;
+  const zero = (v: unknown) =>
+    v != null && v !== "" && Number.isFinite(Number(v)) && Number(v) <= 0;
+  const side = (value: unknown, copayAt: unknown) =>
+    value === "paid" && zero(copayAt) ? "nothing owed" : value;
+  const changes = e.changes.map((c: any) =>
+    c?.field === "paymentStatus"
+      ? { ...c, from: side(c.from, copay.from), to: side(c.to, copay.to) }
+      : c,
+  );
+  const m = typeof e?.summary === "string" ? /^Payment: (.+?) → (.+)$/.exec(e.summary) : null;
+  const summary = m ? `Payment: ${side(m[1], copay.from)} → ${side(m[2], copay.to)}` : e?.summary;
   return { ...e, summary, changes };
 };
 
 /** Server trail -> rows the trip popup shows ("Ann Lee (Rider) · Customer App"). */
-export const mapAuditTrail = (input: unknown, opts: { nothingOwed?: boolean } = {}) => {
+export const mapAuditTrail = (input: unknown) => {
   if (!Array.isArray(input)) return undefined;
-  const raw = opts.nothingOwed ? input.map(nothingOwedAudit) : input;
+  const raw = input.map(nothingOwedFromEntry);
   return raw.map((e: any, i: number) => {
     const who = [e?.name, e?.role ? `(${ROLE_LABELS[e.role] ?? e.role})` : ""]
       .filter(Boolean)
@@ -931,6 +936,10 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   internalPrivateNote: "Private note",
   noShowReason: "No-show reason",
   cancellationReason: "Cancellation reason",
+  // QA round 7 P2a: a correction's fare changes.
+  passengerCoPay: "Copay",
+  organizationContribution: "Payer charge",
+  totalPrice: "Total",
 };
 
 const auditValue = (v: unknown): string => {
@@ -942,6 +951,14 @@ const auditValue = (v: unknown): string => {
   return text.length > 60 ? `${text.slice(0, 57)}…` : text;
 };
 
+const MONEY_AUDIT_FIELDS = new Set(["passengerCoPay", "organizationContribution", "totalPrice"]);
+
+/** "$10.00" for a money field; anything else as auditValue. */
+const auditFieldValue = (field: string, v: unknown): string =>
+  MONEY_AUDIT_FIELDS.has(field) && v != null && v !== "" && Number.isFinite(Number(v))
+    ? `$${Number(v).toFixed(2)}`
+    : auditValue(v);
+
 /** "Pickup time: 09:00 AM → 08:45 AM" lines for one audit entry. */
 export const auditChangeLines = (changes: unknown): string[] =>
   Array.isArray(changes)
@@ -949,10 +966,10 @@ export const auditChangeLines = (changes: unknown): string[] =>
         .filter((c: any) => c && typeof c.field === "string")
         // QA 12/22 F: older entries stored "nothing → nothing"; a line whose two
         // sides read the same says nothing, so it is not shown.
-        .filter((c: any) => auditValue(c.from) !== auditValue(c.to))
+        .filter((c: any) => auditFieldValue(c.field, c.from) !== auditFieldValue(c.field, c.to))
         .map(
           (c: any) =>
-            `${AUDIT_FIELD_LABELS[c.field] ?? c.field}: ${auditValue(c.from)} → ${auditValue(c.to)}`,
+            `${AUDIT_FIELD_LABELS[c.field] ?? c.field}: ${auditFieldValue(c.field, c.from)} → ${auditFieldValue(c.field, c.to)}`,
         )
     : [];
 
