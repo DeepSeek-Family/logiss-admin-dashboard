@@ -6,10 +6,12 @@ import { parseExportErrorMessage, type FileExportType } from "@/utils/fileExport
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
+import { editOutcome } from "@/features/bookings/utils/unsavedFields";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import { mergeAssignWarnings } from "../bookings/utils/assignWarnings";
 import {
   requiredFieldError,
+  pickupOrderError,
   statusChangeConfirm,
   tripActionTitle,
   tripErrorTitle,
@@ -335,6 +337,13 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       actionToast({ key: `trip-update:${id}`, ok: false, title: missing });
       return;
     }
+    // QA round 8: pickup before the appointment, as on a new booking (inline
+    // table edits and closed-trip corrections too).
+    const orderError = pickupOrderError(patch, existingTrip);
+    if (orderError) {
+      actionToast({ key: `trip-update:${id}`, ok: false, title: tripErrorTitle(ref, orderError) });
+      return;
+    }
 
     // QA 12/22 round 6 #7: Cancelled from the status dropdown opens the same
     // cancel dialog as Bookings (reason, note, rules, fee); its confirm comes
@@ -368,12 +377,16 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           payload,
           response: res,
         });
-        actionToast({
-          key: `trip-update:${id}`,
-          ok: true,
+        // QA round 8 (P0): a requested change that was not saved is named.
+        const outcome = editOutcome({
+          ref,
           title: driverCleared ? tripActionTitle({ ref, driverCleared }) : title,
+          patch,
+          payload,
+          res,
           warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
+        actionToast({ key: `trip-update:${id}`, ok: true, ...outcome });
         refetchHistory();
       } catch (e: any) {
         actionToast({

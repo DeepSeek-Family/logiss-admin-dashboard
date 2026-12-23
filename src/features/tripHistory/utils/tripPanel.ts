@@ -116,6 +116,39 @@ export const to12h = (hhmm?: string): string => {
   return `${h}:${m[2]} ${ap}`;
 };
 
+/** A mobility type staff can pick (Mobility setup list). */
+export type MobilityOption = { id: string; name: string };
+
+/**
+ * QA round 8 (P0): the Mobility Need choices, by id, from the Mobility setup
+ * list (active ones). The trip's own mobility stays a choice even when it is
+ * inactive or the list is not loaded, so opening the editor changes nothing.
+ */
+export const mobilityOptions = (
+  list: { _id?: unknown; id?: unknown; name?: unknown; status?: unknown }[] | null | undefined,
+  current: { id?: string; name?: string },
+): MobilityOption[] => {
+  const out: MobilityOption[] = [];
+  for (const m of Array.isArray(list) ? list : []) {
+    const id = String(m?._id ?? m?.id ?? "");
+    if (!id || m?.status === false) continue;
+    out.push({ id, name: String(m?.name ?? "").trim() || "Unknown" });
+  }
+  if (current.id && !out.some((o) => o.id === current.id)) {
+    out.unshift({ id: current.id, name: current.name || "Unknown" });
+  }
+  return out;
+};
+
+/** Form values for a picked mobility id: the id (sent) and its name (shown). */
+export const pickMobility = (
+  id: string,
+  options: MobilityOption[],
+): { mobilityId: string; mobility: string } => ({
+  mobilityId: id,
+  mobility: options.find((o) => o.id === id)?.name ?? "",
+});
+
 /** Edit Details form fields the patch reads. */
 export type EditDetailsPatchForm = {
   scheduledDate: string;
@@ -170,22 +203,20 @@ export const editDetailsPatch = (f: EditDetailsPatchForm, trip: any): Record<str
     stopAddress: f.stops.map((s) => s.trim()).filter(Boolean),
     dropoff: f.dropoff,
     dropOffLocation: f.dropoff,
-    mobility: f.mobility,
+    // QA round 8 (P0): the API takes the mobility id. The form used to change
+    // only the name ("Wheelchair"), which the request builder drops, so the
+    // save said "updated" and kept Ambulatory. The id is what is compared/sent.
     mobilityId: f.mobilityId,
-    mobilityRequirements: f.mobilityId || f.mobility,
+    mobilityRequirements: f.mobilityId,
     passengers: Number(f.passengers) || 1,
     passengerSeats: Number(f.passengers) || 1,
-    escort: f.escort,
     notes: f.notes,
     tripNote: f.notes,
     privateNotes: f.privateNotes,
     internalPrivateNote: f.privateNotes,
-    phone: f.phone,
-    rider: {
-      ...(trip?.rider || {}),
-      phone: f.phone,
-      age: f.age === "" ? undefined : Number(f.age),
-    },
+    // QA round 8 (P0): phone, age and escort are not trip data (phone and
+    // date of birth are on the rider's profile; a trip has no escort field),
+    // so the panel shows them read-only and never sends them.
   };
   // Round-trip return leg: no appointment of its own; a Will Call keeps
   // "WILL CALL" until dispatch gives it a real time (that activates it).
