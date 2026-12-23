@@ -113,6 +113,20 @@ export const tripActionTitle = (input: {
   return `${ref} updated`;
 };
 
+/**
+ * Error line of a trip action's one toast, naming the trip (QA 23 Dec 2026:
+ * "This driver is off duty and the pickup is less than 2 hours away…" had no
+ * trip number). "#LOGISS-29BA43: <message>"; a message that already names the
+ * trip is kept as it is.
+ */
+export const tripErrorTitle = (ref: string, message: string): string => {
+  const text = String(message ?? "").trim();
+  const bare = String(ref ?? "").trim().replace(/^#/, "");
+  if (!bare) return text;
+  if (text.toUpperCase().includes(bare.toUpperCase())) return text;
+  return `#${bare}: ${text}`;
+};
+
 const blank = (v: unknown) => v == null || String(v).trim() === "";
 
 /** Patch keys of fields the server requires on a booking, with the sentence shown. */
@@ -200,7 +214,10 @@ export const canOfferAssignDriver = (
 /**
  * "Complete manually" (manual perform) is offered for a cancelled or no-show
  * trip, but never for a declined one: it was never approved, so there is no
- * trip to perform (QA 12/22 round 5, #17).
+ * trip to perform (QA 12/22 round 5, #17). Hidden on completed trips.
+ *
+ * QA 23 Dec retest: it was missing on every no-show trip. Trips keep the
+ * server's status word ("no-show"), and only "no_show" was accepted.
  */
 export const canOfferManualComplete = (
   trip: { status?: unknown; rawStatus?: unknown; isApproved?: unknown } | null | undefined,
@@ -209,7 +226,9 @@ export const canOfferManualComplete = (
   if (String(trip.isApproved ?? "") === "rejected") return false;
   const raw = String(trip.rawStatus ?? "").trim().toLowerCase();
   if (raw === "declined" || raw === "rejected") return false;
-  return trip.status === "no_show" || trip.status === "cancelled";
+  // The server's status first; the dashboard one can be a display word.
+  const s = String(raw || trip.status || "").trim().toLowerCase();
+  return isNoShowStatus(s) || s === "cancelled" || s === "canceled";
 };
 
 const idText = (v: unknown): string =>
@@ -236,3 +255,16 @@ export const driverClearedByPendingReview = (input: {
   if (!saved || typeof saved !== "object") return false;
   return !idText(saved.driverId).trim();
 };
+
+/**
+ * QA 23 Dec retest (P3): the Bookings drivers list was loaded only on the
+ * Ready to Assign tab (or for a trip opened from a notification), so Edit >
+ * Fleet & Driver on a Pending Review trip offered only "Unassigned". The
+ * panel does allow a driver there (it approves and assigns the trip, like
+ * Trip History), so the list is also loaded while a trip is being edited.
+ */
+export const bookingsNeedDriverList = (input: {
+  activeTab: string;
+  linkedBookingId?: string | null;
+  editTripId?: string | null;
+}): boolean => input.activeTab === "confirmed" || Boolean(input.linkedBookingId) || Boolean(input.editTripId);

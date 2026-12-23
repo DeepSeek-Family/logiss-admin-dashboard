@@ -1,3 +1,5 @@
+import { businessNow } from "@/features/bookings/utils/businessTime";
+
 interface TripDurationSource {
   duration?: unknown;
   miles?: unknown;
@@ -16,6 +18,18 @@ export const isSameCalendarDay = (firstDate: Date, secondDate: Date): boolean =>
   firstDate.getFullYear() === secondDate.getFullYear() &&
   firstDate.getMonth() === secondDate.getMonth() &&
   firstDate.getDate() === secondDate.getDate();
+
+/**
+ * Today in the business time zone, as a local-midnight Date for the date
+ * pickers (QA 23 Dec 2026: Scheduled showed "TODAY" on 12/23 at 10:18 PM
+ * Eastern because it used the browser's day, Asia/Dhaka).
+ */
+export const businessTodayDate = (now: Date = new Date()): Date =>
+  parseLocalDateKey(businessNow(now).ymd) as Date;
+
+/** The picked calendar day is today in the business time zone. */
+export const isBusinessToday = (date: Date, now: Date = new Date()): boolean =>
+  formatLocalDateKey(date) === businessNow(now).ymd;
 
 export const addMinutes = (date: Date, minutes: number): Date =>
   new Date(date.getTime() + minutes * 60_000);

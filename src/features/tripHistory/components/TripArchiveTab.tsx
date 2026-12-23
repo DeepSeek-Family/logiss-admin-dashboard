@@ -50,6 +50,11 @@ import {
   WILL_CALL_BEFORE_DRIVER_TOOLTIP,
 } from "@/features/bookings/components/DriverAssignSelect";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
+import { closedInlineLock } from "../utils/closedTrip";
+
+/** Closed trip: hover text of its read-only inline times, status and driver (else null). */
+const inlineLockOf = (trip: TripHistoryRecord): string | null =>
+  closedInlineLock(trip, formatTripId(trip.id || trip._id));
 
 // Values are the trip's status as mapped from the server (pending shows as
 // pending_review); mapPatchToApiPayload turns them back into bookingStatus.
@@ -414,6 +419,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                     <InlineTimeInput
                       value={trip?.pickupTime || trip?.requestedPickup}
                       ariaLabel={`Pickup time for ${formatTripId(trip.id)}`}
+                      disabled={inlineLockOf(trip) != null}
+                      title={inlineLockOf(trip) ?? undefined}
                       onCommit={(pickupTime) =>
                         updateTrip(trip.id, { requestedPickup: pickupTime })
                       }
@@ -424,6 +431,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                     <InlineTimeInput
                       value={trip?.appointmentTime}
                       ariaLabel={`Appointment time for ${formatTripId(trip.id)}`}
+                      disabled={inlineLockOf(trip) != null}
+                      title={inlineLockOf(trip) ?? undefined}
                       onCommit={(appointmentTime) => updateTrip(trip.id, { appointmentTime })}
                     />
                   </td>
@@ -432,6 +441,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                     <InlineDateTimeInput
                       value={trip?.driverArrivedAt}
                       ariaLabel={`Driver arrived time for ${formatTripId(trip.id)}`}
+                      disabled={inlineLockOf(trip) != null}
+                      title={inlineLockOf(trip) ?? undefined}
                       onCommit={(driverArrivedAt) => updateTrip(trip.id, { driverArrivedAt })}
                     />
                   </td>
@@ -440,6 +451,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                     <InlineDateTimeInput
                       value={trip?.driverPicupAt}
                       ariaLabel={`Driver pickup time for ${formatTripId(trip.id)}`}
+                      disabled={inlineLockOf(trip) != null}
+                      title={inlineLockOf(trip) ?? undefined}
                       onCommit={(driverPicupAt) => updateTrip(trip.id, { driverPicupAt })}
                     />
                   </td>
@@ -448,6 +461,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                     <InlineDateTimeInput
                       value={trip?.driverDropOffAt}
                       ariaLabel={`Driver drop-off time for ${formatTripId(trip.id)}`}
+                      disabled={inlineLockOf(trip) != null}
+                      title={inlineLockOf(trip) ?? undefined}
                       onCommit={(driverDropOffAt) => updateTrip(trip.id, { driverDropOffAt })}
                     />
                   </td>
@@ -521,6 +536,8 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                     <select
                       value={trip.status}
                       aria-label={`Status for ${formatTripId(trip.id)}`}
+                      disabled={inlineLockOf(trip) != null}
+                      title={inlineLockOf(trip) ?? undefined}
                       onClick={(event) => event.stopPropagation()}
                       onChange={(event) => updateTrip(trip.id, { status: event.target.value })}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold outline-none cursor-pointer transition-colors focus:ring-2 focus:ring-primary/15 ${TRIP_STATUS_STYLE[trip.status] || "text-ink-3 bg-bg"}`}
@@ -547,8 +564,11 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                       allTrips={trips}
                       allowUnassign
                       placeholder="Unassigned"
-                      disabled={Boolean((trip as { awaitingWillCall?: boolean }).awaitingWillCall)}
-                      disabledTitle={WILL_CALL_BEFORE_DRIVER_TOOLTIP}
+                      disabled={
+                        inlineLockOf(trip) != null ||
+                        Boolean((trip as { awaitingWillCall?: boolean }).awaitingWillCall)
+                      }
+                      disabledTitle={inlineLockOf(trip) ?? WILL_CALL_BEFORE_DRIVER_TOOLTIP}
                       onAssign={(driverId, clientWarnings) =>
                         updateTrip(
                           trip.id,

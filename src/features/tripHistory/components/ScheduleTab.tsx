@@ -27,16 +27,19 @@ import { DriverDayPanel } from "./DriverDayPanel";
 import ScheduleAgenda from "./ScheduleAgenda";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import {
+  businessTodayDate,
   estimateTripDurationMinutes,
   formatLocalDateKey,
-  isSameCalendarDay,
+  isBusinessToday,
   parseClockTimeToMinutes,
 } from "../utils/dateTime";
+import { businessNow } from "@/features/bookings/utils/businessTime";
 import {
   findScheduleConflicts,
   hasDriver,
   isUnassignedWork,
   routeStopText,
+  scheduleTotalTrips,
 } from "../utils/schedule";
 
 interface ScheduleTabProps {
@@ -53,6 +56,8 @@ interface ScheduleTabProps {
     todayCompletedStatusTrips: number;
     todayCancelledStatusTrips: number;
   };
+  /** Server total for the selected date's list (pagination.total). */
+  listTotal?: number;
   isLoading?: boolean;
   onFilterChange?: (params: {
     serviceDate?: string;
@@ -78,13 +83,9 @@ const getTripMinutes = (trip: any): number => {
     if (parsed != null) return Math.max(0, parsed - START_HOUR * 60);
   }
   if (trip.scheduledTime) {
-    const str = String(trip.scheduledTime);
-    const timeMatch = str.match(/T(\d{2}):(\d{2})/);
-    if (timeMatch) {
-      const h = parseInt(timeMatch[1], 10);
-      const m = parseInt(timeMatch[2], 10);
-      return Math.max(0, (h - START_HOUR) * 60 + m);
-    }
+    // scheduledTime is built from serviceDate + pickup on the browser's clock
+    // (combineServiceDateTime), so read it back on that clock. Its "T07:00Z"
+    // text is UTC and put trips at the wrong hour outside UTC.
     const d = new Date(trip.scheduledTime);
     if (!isNaN(d.getTime())) {
       return Math.max(0, (d.getHours() - START_HOUR) * 60 + d.getMinutes());
@@ -93,7 +94,8 @@ const getTripMinutes = (trip: any): number => {
   return (8 - START_HOUR) * 60;
 };
 
-const minutesFromDate = (d: Date) => (d.getHours() - START_HOUR) * 60 + d.getMinutes();
+/** "Now" on the timeline, on the business wall clock (not the browser's). */
+const businessMinutesNow = () => businessNow().minutes - START_HOUR * 60;
 
 const pctFromMinutes = (mins: number) => {
   const clamped = Math.max(0, Math.min(TOTAL_MIN, mins));
@@ -120,10 +122,11 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
   onTripClick,
   updateTrip,
   onboardingData,
+  listTotal,
   isLoading,
   onFilterChange,
 }) => {
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date>(() => businessTodayDate());
   const [statusFilter, setStatusFilter] = useState("all");
   const [assignFilter, setAssignFilter] = useState<DriverAssignmentFilter>("");
   const [dayDriverId, setDayDriverId] = useState<string | null>(null);
@@ -141,7 +144,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
     });
   }, [selectedDate, statusFilter, assignFilter, onFilterChange]);
 
-  const isToday = isSameCalendarDay(selectedDate, new Date());
+  const isToday = isBusinessToday(selectedDate);
 
   // Trips supplied directly from backend (backend handles serviceDate and bookingStatus filtering).
   const dayTrips = useMemo(() => trips || [], [trips]);
@@ -201,7 +204,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
 
     if (isToday && onboardingData) {
       return {
-        total: onboardingData.todayTotalTrips ?? dayTrips.length,
+        total: scheduleTotalTrips(true, onboardingData, listTotal, dayTrips.length),
         assigned: onboardingData.todayAssignedStatusTrips ?? assigned,
         unassigned,
         inProgress: onboardingData.todayInProgressStatusTrips ?? inProgress,
@@ -212,7 +215,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
     }
 
     return {
-      total: dayTrips.length,
+      total: scheduleTotalTrips(false, onboardingData, listTotal, dayTrips.length),
       assigned,
       unassigned,
       inProgress,
@@ -220,7 +223,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
       conflicts: conflictIds.size,
       onDuty,
     };
-  }, [dayTrips, conflictIds, drivers, isToday, onboardingData, unassignedTrips]);
+  }, [dayTrips, conflictIds, drivers, isToday, onboardingData, listTotal, unassignedTrips]);
 
   // Drivers shown on the board.
   const visibleDrivers = useMemo(() => {
@@ -262,7 +265,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
   }, [drivers, tripsByDriver, unassignedTrips]);
 
   const timelineHours = Array.from({ length: TOTAL_HOURS + 1 }, (_, i) => START_HOUR + i);
-  const nowPct = pctFromMinutes(minutesFromDate(new Date()));
+  const nowPct = pctFromMinutes(businessMinutesNow());
 
   const shiftDay = (delta: number) => {
     initialized.current = true;
@@ -315,7 +318,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
               <button
                 onClick={() => {
                   initialized.current = true;
-                  setSelectedDate(new Date());
+                  setSelectedDate(businessTodayDate());
                 }}
                 className="ml-1 px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary hover:text-white rounded-lg text-xs font-semibold transition-colors"
               >

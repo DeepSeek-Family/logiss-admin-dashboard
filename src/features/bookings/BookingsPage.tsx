@@ -38,8 +38,10 @@ import {
   requiredFieldError,
   statusChangeConfirm,
   tripActionTitle,
+  tripErrorTitle,
   driverClearedByPendingReview,
   withStatusReason,
+  bookingsNeedDriverList,
 } from "@/features/bookings/utils/tripActions";
 import { TripHistoryMap, TripDetailsModal } from "@/features/tripHistory";
 import { bookingFromByIdResponse } from "@/features/tripHistory/utils/tripPanel";
@@ -212,11 +214,17 @@ const Bookings = ({ role }: { role?: string | null }) => {
   }, [driverSearch]);
 
   // QA 12/22 round 6 #1: a trip opened from a notification needs the drivers
-  // list too (its driver and the Edit driver picker), on any tab.
+  // list too (its driver and the Edit driver picker), on any tab. QA 23 Dec
+  // retest (P3): so does a trip opened in Edit (Pending Review tab).
   const linkedBookingParam = searchParams.get("bookingId");
+  const needDriverList = bookingsNeedDriverList({
+    activeTab,
+    linkedBookingId: linkedBookingParam,
+    editTripId,
+  });
   const { data: apiDriversResponse, refetch: refetchDrivers } = useGetDriversQuery(
     { page: 1, limit: 200 },
-    { skip: activeTab !== "confirmed" && !linkedBookingParam },
+    { skip: !needDriverList },
   );
 
   const { data: searchedDriversResponse, isFetching: searchingDrivers } = useGetDriversQuery(
@@ -238,7 +246,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
     void refetchPendingBookings();
     void refetchAssignedBookings();
     // Drivers query is skipped on the pending tab — refetch throws if not started.
-    if (activeTab === "confirmed") {
+    if (needDriverList) {
       void refetchDrivers();
     }
   };
@@ -288,7 +296,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
       actionToast({
         key: `assign:${id}`,
         ok: false,
-        title: "Approve the booking before assigning a driver",
+        title: tripErrorTitle(ref, "Approve the booking before assigning a driver"),
       });
       return;
     }
@@ -359,7 +367,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
         });
         refresh();
       } catch (e: any) {
-        actionToast({ key: toastKey, ok: false, title: apiErrorMessage(e, failTitle) });
+        // One toast that names the trip (QA 23 Dec 2026: server errors had no trip number).
+        actionToast({ key: toastKey, ok: false, title: tripErrorTitle(ref, apiErrorMessage(e, failTitle)) });
       }
     };
 
@@ -695,7 +704,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           actionToast({
             key: `assign:${bookingId}`,
             ok: false,
-            title: apiErrorMessage(e, "Failed to assign driver"),
+            title: tripErrorTitle(ref, apiErrorMessage(e, "Failed to assign driver")),
           });
         }
       },
