@@ -54,6 +54,7 @@ import {
   extractBookingStopsCoords,
   fareTotal,
   auditChangeLines,
+  paymentLabelOf,
   to2NumArrayLoc,
   driverAssignPatch,
   panelDriverId,
@@ -1140,6 +1141,13 @@ export const TripDetailsModal = ({
                       {money(billingCopay)}
                     </span>
                   </div>
+                  {/* Client 23 Dec 2026: a $0 trip reads "Nothing Owed", never "Paid". */}
+                  {paymentLabelOf(trip ?? {}) && (
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-ink-3">Payment</span>
+                      <span className="font-semibold text-ink">{paymentLabelOf(trip ?? {})}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-ink-3">Payer charge</span>
                     <span className="font-semibold text-primary tabular-nums">
