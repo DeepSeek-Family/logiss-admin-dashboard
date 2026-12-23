@@ -87,3 +87,13 @@ export const closedTripPatch = (
     reasonMissing: clean.length < CORRECTION_REASON_MIN,
   };
 };
+
+/**
+ * QA 23 Dec 2026 round 7 (P0): the note under Billing while editing. A closed
+ * trip's fare is final on the server (a correction never re-prices it), so
+ * the form must not say "recalculated on save" there.
+ */
+export const fareNoteWhileEditing = (trip: TripLike | null | undefined): string =>
+  isClosedTrip(trip)
+    ? "This trip is closed: its fare and payment stay as they are when you save a correction."
+    : "Fare is set by the funding source contract and recalculated on save.";
