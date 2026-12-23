@@ -716,7 +716,7 @@ export const TripDetailsModal = ({
                     setPerformMode(false);
                   }}
                 >
-                  Complete & bill
+                  Mark completed
                 </Button>
               </div>
             )}
@@ -787,8 +787,9 @@ export const TripDetailsModal = ({
           {!readOnly && performMode && (
             <div className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
               <p className="text-xs font-semibold text-primary">
-                Manual perform — re-quote and mark completed. The previous {trip.status} stays on
-                the audit trail.
+                {/* QA 23 Dec retest: the server completes it without re-pricing or charging. */}
+                Manual perform — mark completed. The fare and payment stay as they are. The
+                previous {trip.status} stays on the audit trail.
               </p>
               <div className="grid grid-cols-2 gap-3 max-w-md">
                 <div>

@@ -98,21 +98,57 @@ export type LiveTripSections<T> = {
   current: T[];
 };
 
+/** Open statuses an earlier day's trip is overdue in, with or without a driver. */
+const OVERDUE_WITHOUT_DRIVER = ["assigned", "confirmed", "in-progress"];
+
+/**
+ * QA 23 Dec retest: an approved trip from an earlier day that still has no
+ * driver (assigned / confirmed / in-progress) is overdue too; it showed up
+ * only once a driver was assigned. Pending Review and declined trips are not
+ * (same rule as GET /booking/live).
+ */
+export const isOverdueWithoutDriver = (
+  trip:
+    | {
+        rawStatus?: string;
+        status?: string;
+        driverId?: string | null;
+        serviceDate?: string | null;
+        isApproved?: string | null;
+      }
+    | null
+    | undefined,
+  now: BusinessNow = businessNow(),
+): boolean => {
+  if (!trip || trip.driverId) return false;
+  if (trip.isApproved === "pending" || trip.isApproved === "rejected") return false;
+  if (trip.status === "pending_review") return false;
+  const s = String(trip.rawStatus ?? trip.status ?? "").toLowerCase();
+  return OVERDUE_WITHOUT_DRIVER.includes(s) && liveTripDay(trip.serviceDate, now).overdue;
+};
+
 /**
  * Client 23 Dec 2026: Live Trips lists unresolved trips from earlier days in
- * a separate "Overdue" section. Closed / driverless trips are dropped here too
- * (same rule as isLiveTrip), so a trip dispatch completes, cancels or marks
- * no-show leaves the page on the next refresh. Order is kept.
+ * a separate "Overdue" section. Closed trips are dropped here too (same rule
+ * as isLiveTrip), so a trip dispatch completes, cancels or marks no-show
+ * leaves the page on the next refresh. A driverless trip is kept only when
+ * it is overdue (isOverdueWithoutDriver). Order is kept.
  */
 export const splitLiveTrips = <
-  T extends { rawStatus?: string; status?: string; driverId?: string | null; serviceDate?: string | null },
+  T extends {
+    rawStatus?: string;
+    status?: string;
+    driverId?: string | null;
+    serviceDate?: string | null;
+    isApproved?: string | null;
+  },
 >(
   trips: readonly T[] | null | undefined,
   now: BusinessNow = businessNow(),
 ): LiveTripSections<T> => {
   const out: LiveTripSections<T> = { overdue: [], current: [] };
   for (const trip of trips ?? []) {
-    if (!isLiveTrip(trip)) continue;
+    if (!isLiveTrip(trip) && !isOverdueWithoutDriver(trip, now)) continue;
     (liveTripDay(trip.serviceDate, now).overdue ? out.overdue : out.current).push(trip);
   }
   return out;

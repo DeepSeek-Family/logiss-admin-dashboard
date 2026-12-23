@@ -87,3 +87,19 @@ export const closedTripPatch = (
     reasonMissing: clean.length < CORRECTION_REASON_MIN,
   };
 };
+
+/**
+ * QA 23 Dec retest (VERIFY): the Trip History table's inline times, status
+ * and driver are read-only on a closed trip, for every role. A dispatcher may
+ * only edit the notes (the inline note cells stay editable); an admin
+ * corrects the trip in its panel, which asks for the reason. The server
+ * refuses the same requests anyway (403 / 400 with the trip number).
+ * Returns the hover text, or null when the inline editors are open.
+ */
+export const closedInlineLock = (
+  trip: (TripLike & { id?: unknown; _id?: unknown }) | null | undefined,
+  ref: string,
+): string | null =>
+  isClosedTrip(trip)
+    ? `${ref} is closed. Open the trip to correct it (administrators, with a reason). Notes stay editable here.`
+    : null;

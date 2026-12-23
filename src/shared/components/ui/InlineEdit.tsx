@@ -32,21 +32,30 @@ interface InlineTimeInputProps {
   onCommit: (value: string) => void;
   className?: string;
   ariaLabel?: string;
+  /** Read-only (e.g. a closed trip); `title` says why. */
+  disabled?: boolean;
+  title?: string;
 }
+
+const DISABLED_INLINE_CLASS = " cursor-not-allowed opacity-60";
 
 export const InlineTimeInput = ({
   value,
   onCommit,
   className = "",
   ariaLabel,
+  disabled = false,
+  title,
 }: InlineTimeInputProps) => (
   <input
     type="time"
     value={to24HourTime(value)}
     aria-label={ariaLabel}
+    disabled={disabled}
+    title={title}
     onClick={(event) => event.stopPropagation()}
     onChange={(event) => onCommit(event.target.value ? to12HourTime(event.target.value) : "")}
-    className={`${INLINE_EDIT_INPUT_CLASS} w-[118px] ${className}`}
+    className={`${INLINE_EDIT_INPUT_CLASS} w-[118px] ${className}${disabled ? DISABLED_INLINE_CLASS : ""}`}
   />
 );
 
@@ -108,6 +117,9 @@ interface InlineDateTimeInputProps {
   onCommit: (value: string) => void;
   className?: string;
   ariaLabel?: string;
+  /** Read-only (e.g. a closed trip); `title` says why. */
+  disabled?: boolean;
+  title?: string;
 }
 
 /**
@@ -119,6 +131,8 @@ export const InlineDateTimeInput = ({
   onCommit,
   className = "",
   ariaLabel,
+  disabled = false,
+  title,
 }: InlineDateTimeInputProps) => {
   const initial = toDateTimeLocal(value);
   const [draftValue, setDraftValue] = useState(initial);
@@ -151,7 +165,8 @@ export const InlineDateTimeInput = ({
 
   return (
     <div
-      className={`w-[230px] ${className}`}
+      className={`w-[230px] ${className}${disabled ? DISABLED_INLINE_CLASS : ""}`}
+      title={title}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       onBlur={handleBlur}
@@ -165,12 +180,15 @@ export const InlineDateTimeInput = ({
         }
       }}
     >
-      <UsDateTimeInput
-        value={draftValue}
-        aria-label={ariaLabel}
-        onChange={setDraftValue}
-        className={`${INLINE_EDIT_INPUT_CLASS} w-full`}
-      />
+      {/* A disabled fieldset disables the date and the time field. */}
+      <fieldset disabled={disabled} className="contents">
+        <UsDateTimeInput
+          value={draftValue}
+          aria-label={ariaLabel}
+          onChange={setDraftValue}
+          className={`${INLINE_EDIT_INPUT_CLASS} w-full`}
+        />
+      </fieldset>
     </div>
   );
 };

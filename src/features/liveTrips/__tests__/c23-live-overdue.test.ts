@@ -42,12 +42,14 @@ describe("splitLiveTrips", () => {
     }
   });
 
-  it("closed or driverless trips are in neither section, whatever the day", () => {
+  // QA 23 Dec retest: a driverless trip from an earlier day is now Overdue
+  // (q7-live-overdue-no-driver.test.ts); today's driverless trip still is not live.
+  it("closed trips are in neither section, whatever the day; today's driverless trip neither", () => {
     const closed = ["trip-completed", "completed", "cancelled", "no-show", "pending"].flatMap((s) => [
       trip(`${s}-old`, s, "2026-12-20"),
       trip(`${s}-today`, s, "2026-12-23"),
     ]);
-    const out = splitLiveTrips([...closed, trip("nodriver", "assigned", "2026-12-20", { driverId: null })], NOW);
+    const out = splitLiveTrips([...closed, trip("nodriver", "assigned", "2026-12-23", { driverId: null })], NOW);
     expect(out).toEqual({ overdue: [], current: [] });
   });
 
