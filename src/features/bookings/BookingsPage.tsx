@@ -36,6 +36,7 @@ import {
   cancelDialogPayload,
   isNoShowStatus,
   requiredFieldError,
+  pickupOrderError,
   statusChangeConfirm,
   tripActionTitle,
   tripErrorTitle,
@@ -331,6 +332,12 @@ const Bookings = ({ role }: { role?: string | null }) => {
     const missing = requiredFieldError(patch);
     if (missing) {
       actionToast({ key: toastKey, ok: false, title: missing });
+      return;
+    }
+    // QA round 8: pickup before the appointment, as on a new booking.
+    const orderError = pickupOrderError(patch, existingTrip);
+    if (orderError) {
+      actionToast({ key: toastKey, ok: false, title: tripErrorTitle(ref, orderError) });
       return;
     }
     const failTitle = isDriverAssign
