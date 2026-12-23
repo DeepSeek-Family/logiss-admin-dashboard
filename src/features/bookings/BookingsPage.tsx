@@ -13,6 +13,7 @@ import {
 import { ManualTripModal } from "@/components/ManualTripModal";
 import {  quotePenalty, findFundingPolicy } from "@/hooks/usePricing";
 import { CancelTripModal } from "@/features/reports";
+import { editOutcome } from "./utils/unsavedFields";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import {
   BookingDetailsSidebar,
@@ -359,12 +360,16 @@ const Bookings = ({ role }: { role?: string | null }) => {
           payload,
           response: res,
         });
-        actionToast({
-          key: toastKey,
-          ok: true,
+        // QA round 8 (P0): a requested change that was not saved is named.
+        const outcome = editOutcome({
+          ref,
           title: driverCleared ? tripActionTitle({ ref, driverCleared }) : okTitle,
+          patch,
+          payload,
+          res,
           warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
+        actionToast({ key: toastKey, ok: true, ...outcome });
         refresh();
       } catch (e: any) {
         // One toast that names the trip (QA 23 Dec 2026: server errors had no trip number).

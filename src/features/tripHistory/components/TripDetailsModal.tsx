@@ -63,7 +63,15 @@ import {
   tripVehicleLine,
   tripRef,
 } from "../../bookings/utils/helpers";
-import { changedOnlyPatch, editDetailsPatch, to12h, tripPanelDriver } from "../utils/tripPanel";
+import {
+  changedOnlyPatch,
+  editDetailsPatch,
+  mobilityOptions,
+  pickMobility,
+  to12h,
+  tripPanelDriver,
+} from "../utils/tripPanel";
+import { useGetMobilitiesQuery } from "@/redux/api/mobilityApi";
 import {
   closedTripEditMode,
   closedTripPatch,
@@ -321,6 +329,12 @@ export const TripDetailsModal = ({
   // R3-5: outside the editor the panel shows the saved trip, never values
   // typed here — after a save it shows what the server returned.
   const savedForm = buildForm();
+  // QA round 8 (P0): Mobility Need choices by id (the trip's own one included).
+  const { data: mobilitiesResponse } = useGetMobilitiesQuery();
+  const mobilityChoices = mobilityOptions(mobilitiesResponse?.data, {
+    id: savedForm.mobilityId,
+    name: savedForm.mobility,
+  });
   const shown = isEditing ? form : savedForm;
   const [errors, setErrors] = useState<EditDetailsErrors>({});
 
@@ -1046,33 +1060,41 @@ export const TripDetailsModal = ({
                       <h4 className="text-base font-semibold text-ink">
                         {trip?.rider?.name || "Unknown Rider"}
                       </h4>
-                      {isEditing ? (
-                        <input
-                          value={form.phone}
-                          onChange={(e) => set("phone", e.target.value)}
-                          className={`${INPUT} mt-1`}
-                          placeholder="Phone"
-                        />
-                      ) : (
-                        <p className="text-xs text-ink-4 mt-0.5 font-medium">
-                          {trip?.rider?.phone || "No phone provided"}
-                        </p>
+                      {/* QA round 8 (P0): phone, age and escort are not saved on a
+                          trip (rider profile / no field), so they are not editable here. */}
+                      <p className="text-xs text-ink-4 mt-0.5 font-medium">
+                        {trip?.rider?.phone || "No phone provided"}
+                      </p>
+                      {isEditing && (
+                        <p className="text-[11px] text-ink-4 mt-0.5">Phone and age: edit in the rider profile</p>
                       )}
                     </div>
                   </div>
                   <div className="flex-1 grid grid-cols-2 gap-4">
-                    {Field({ label: "Age", k: "age", type: "number" })}
+                    <div>
+                      <p className="text-xs text-ink-4 mb-1">Age</p>
+                      <p className="text-sm font-medium text-ink truncate">
+                        {String(savedForm.age ?? "") || "—"}
+                      </p>
+                    </div>
                     <div>
                       <p className="text-xs text-ink-4 mb-1">Mobility Need</p>
                       {isEditing ? (
+                        // QA round 8 (P0): choices by id (the API takes the id);
+                        // the name-only list changed nothing on save.
                         <select
-                          value={form.mobility}
-                          onChange={(e) => set("mobility", e.target.value)}
+                          value={form.mobilityId}
+                          onChange={(e) => {
+                            const picked = pickMobility(e.target.value, mobilityChoices);
+                            set("mobilityId", picked.mobilityId);
+                            set("mobility", picked.mobility);
+                          }}
                           className={`${INPUT} cursor-pointer`}
                         >
-                          {["Ambulatory", "Cane", "Walker", "Wheelchair", "Stretcher"].map((m) => (
-                            <option key={m} value={m}>
-                              {m}
+                          {!form.mobilityId && <option value="">Unknown</option>}
+                          {mobilityChoices.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
                             </option>
                           ))}
                         </select>
@@ -1081,7 +1103,12 @@ export const TripDetailsModal = ({
                       )}
                     </div>
                     {Field({ label: "Passengers", k: "passengers", type: "number" })}
-                    {Field({ label: "Escort/Attendant", k: "escort" })}
+                    <div>
+                      <p className="text-xs text-ink-4 mb-1">Escort/Attendant</p>
+                      <p className="text-sm font-medium text-ink truncate">
+                        {savedForm.escort || "—"}
+                      </p>
+                    </div>
                   </div>
                 </div>
 

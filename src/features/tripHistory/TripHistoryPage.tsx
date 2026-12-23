@@ -6,6 +6,7 @@ import { parseExportErrorMessage, type FileExportType } from "@/utils/fileExport
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
+import { editOutcome } from "@/features/bookings/utils/unsavedFields";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import { mergeAssignWarnings } from "../bookings/utils/assignWarnings";
 import {
@@ -368,12 +369,16 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           payload,
           response: res,
         });
-        actionToast({
-          key: `trip-update:${id}`,
-          ok: true,
+        // QA round 8 (P0): a requested change that was not saved is named.
+        const outcome = editOutcome({
+          ref,
           title: driverCleared ? tripActionTitle({ ref, driverCleared }) : title,
+          patch,
+          payload,
+          res,
           warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
         });
+        actionToast({ key: `trip-update:${id}`, ok: true, ...outcome });
         refetchHistory();
       } catch (e: any) {
         actionToast({
