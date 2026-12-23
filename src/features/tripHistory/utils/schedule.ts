@@ -98,3 +98,26 @@ export const routeStopText = (trip: ScheduleTrip, stop: "pickup" | "dropoff"): s
 /** "1 booking", "2 bookings". */
 export const countLabel = (count: number, singular: string, plural = `${singular}s`): string =>
   `${count} ${count === 1 ? singular : plural}`;
+
+export interface ScheduleDayCounts {
+  todayTotalTrips?: number;
+  todayAssignedStatusTrips?: number;
+  todayInProgressStatusTrips?: number;
+  todayCompletedStatusTrips?: number;
+}
+
+/**
+ * Number for the "Total Trips" card (QA 23 Dec 2026 P2b). The onboarding
+ * counts are for the business "today" only, so they are used only when the
+ * selected day is that day. Any other day counts the selected date: the
+ * list's total from the server, else the trips loaded.
+ */
+export const scheduleTotalTrips = (
+  isToday: boolean,
+  onboarding: ScheduleDayCounts | undefined,
+  listTotal: number | undefined,
+  loadedTrips: number,
+): number => {
+  if (isToday && onboarding?.todayTotalTrips != null) return onboarding.todayTotalTrips;
+  return typeof listTotal === "number" && listTotal >= loadedTrips ? listTotal : loadedTrips;
+};

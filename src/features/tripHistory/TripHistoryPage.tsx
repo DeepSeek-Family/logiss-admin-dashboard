@@ -12,6 +12,7 @@ import {
   requiredFieldError,
   statusChangeConfirm,
   tripActionTitle,
+  tripErrorTitle,
   driverClearedByPendingReview,
   withStatusReason,
 } from "../bookings/utils/tripActions";
@@ -50,14 +51,15 @@ import {
   TripHistoryExportModal,
 } from "@/features/tripHistory";
 import { env } from "@/config/env";
-import { formatLocalDateKey, isInvalidDateRange } from "./utils/dateTime";
+import { businessTodayDate, formatLocalDateKey, isInvalidDateRange } from "./utils/dateTime";
 
 const DATE_RANGE_ERROR = "End date must be on or after start date";
 
 const TripHistory = ({ role }: { role?: string | null }) => {
   const [searchParams] = useSearchParams();
   const [scheduleQueryParams, setScheduleQueryParams] = useState<IGetBookingsQueryParams>({
-    serviceDate: formatLocalDateKey(new Date()),
+    // Business day, not the browser's (QA 23 Dec 2026 P2a).
+    serviceDate: formatLocalDateKey(businessTodayDate()),
   });
 
   const handleScheduleFilterChange = useCallback((params: IGetBookingsQueryParams) => {
@@ -138,8 +140,9 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     skip: Boolean(dateRangeError),
     refetchOnMountOrArgChange: true,
   });
+  // The API pages 10 by default; the day board needs the whole day (server max 200).
   const { data: scheduleResponse, isLoading: scheduleLoading } = useScheduleBookingQuery(
-    scheduleQueryParams,
+    { ...scheduleQueryParams, limit: 200 },
     {
       refetchOnMountOrArgChange: true,
     },
@@ -318,7 +321,13 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       patchStatus !== undefined && String(patchStatus) !== String(existingStatus);
 
     // Same trip number as everywhere else ("#LOGISS-8680F6"), R3-8.
-    const ref = tripRef(existingTrip ?? { id });
+    // Scheduled trips are not in the history page: look there too for the number.
+    const ref = tripRef(
+      existingTrip ??
+        (scheduleTrips || []).find(
+          (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
+        ) ?? { id },
+    );
 
     // R3-5: a required field can't be emptied — nothing is sent, one error toast.
     const missing = requiredFieldError(patch);
@@ -370,7 +379,8 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         actionToast({
           key: `trip-update:${id}`,
           ok: false,
-          title: apiErrorMessage(e, "Failed to update trip"),
+          // Names the trip (QA 23 Dec 2026: assign errors had no trip number).
+          title: tripErrorTitle(ref, apiErrorMessage(e, "Failed to update trip")),
         });
       }
     };
@@ -601,6 +611,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           onTripClick={setSelectedTripId}
           updateTrip={handleUpdateTrip}
           onboardingData={onboardingResponse?.data}
+          listTotal={scheduleResponse?.pagination?.total}
           isLoading={scheduleLoading}
           onFilterChange={handleScheduleFilterChange}
         />

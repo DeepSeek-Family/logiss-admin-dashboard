@@ -38,6 +38,7 @@ import {
   requiredFieldError,
   statusChangeConfirm,
   tripActionTitle,
+  tripErrorTitle,
   driverClearedByPendingReview,
   withStatusReason,
 } from "@/features/bookings/utils/tripActions";
@@ -288,7 +289,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
       actionToast({
         key: `assign:${id}`,
         ok: false,
-        title: "Approve the booking before assigning a driver",
+        title: tripErrorTitle(ref, "Approve the booking before assigning a driver"),
       });
       return;
     }
@@ -359,7 +360,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
         });
         refresh();
       } catch (e: any) {
-        actionToast({ key: toastKey, ok: false, title: apiErrorMessage(e, failTitle) });
+        // One toast that names the trip (QA 23 Dec 2026: server errors had no trip number).
+        actionToast({ key: toastKey, ok: false, title: tripErrorTitle(ref, apiErrorMessage(e, failTitle)) });
       }
     };
 
@@ -695,7 +697,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           actionToast({
             key: `assign:${bookingId}`,
             ok: false,
-            title: apiErrorMessage(e, "Failed to assign driver"),
+            title: tripErrorTitle(ref, apiErrorMessage(e, "Failed to assign driver")),
           });
         }
       },

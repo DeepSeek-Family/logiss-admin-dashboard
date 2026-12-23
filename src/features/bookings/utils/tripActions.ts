@@ -113,6 +113,20 @@ export const tripActionTitle = (input: {
   return `${ref} updated`;
 };
 
+/**
+ * Error line of a trip action's one toast, naming the trip (QA 23 Dec 2026:
+ * "This driver is off duty and the pickup is less than 2 hours away…" had no
+ * trip number). "#LOGISS-29BA43: <message>"; a message that already names the
+ * trip is kept as it is.
+ */
+export const tripErrorTitle = (ref: string, message: string): string => {
+  const text = String(message ?? "").trim();
+  const bare = String(ref ?? "").trim().replace(/^#/, "");
+  if (!bare) return text;
+  if (text.toUpperCase().includes(bare.toUpperCase())) return text;
+  return `#${bare}: ${text}`;
+};
+
 const blank = (v: unknown) => v == null || String(v).trim() === "";
 
 /** Patch keys of fields the server requires on a booking, with the sentence shown. */
