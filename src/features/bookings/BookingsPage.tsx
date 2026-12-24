@@ -1,17 +1,9 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-
-  Plus,
-  Loader2,
-  Map as MapIcon,
-} from "lucide-react";
-import {
-  Button,
-  ConfirmationModal,
-} from "@/shared/components/ui";
+import { Plus, Loader2, Map as MapIcon } from "lucide-react";
+import { Button, ConfirmationModal } from "@/shared/components/ui";
 import { ManualTripModal } from "@/components/ManualTripModal";
-import {  quotePenalty, findFundingPolicy } from "@/hooks/usePricing";
+import { quotePenalty, findFundingPolicy } from "@/hooks/usePricing";
 import { CancelTripModal } from "@/features/reports";
 import { editOutcome } from "./utils/unsavedFields";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
@@ -32,7 +24,15 @@ import {
   driverAssignPatch,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
-import { mergeAssignWarnings } from "@/features/bookings/utils/assignWarnings";
+import {
+  ASSIGN_REASON_LABEL,
+  assignReasonConfirm,
+  bulkAssignCheck,
+  isAssignReasonRefusal,
+  mergeAssignWarnings,
+  withAssignReason,
+  type AssignCheck,
+} from "@/features/bookings/utils/assignWarnings";
 import {
   cancelDialogPayload,
   isNoShowStatus,
@@ -268,9 +268,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
     clientWarnings: string[] = [],
   ) => {
     const existingTrip =
-      bookingsList.find(
-        (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
-      ) ?? (linkedTrip && String(linkedTrip.id) === String(id) ? linkedTrip : undefined);
+      bookingsList.find((t: any) => String(t.id) === String(id) || String(t._id) === String(id)) ??
+      (linkedTrip && String(linkedTrip.id) === String(id) ? linkedTrip : undefined);
     // QA 2026-12-22 (D): a pickup time typed by staff is "manual", so a later
     // route / appointment change keeps it (the server warns if it is too late).
     const patchPickup = rawPatch.pickupTime ?? rawPatch.requestedPickup;
@@ -326,11 +325,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
     const statusKey = String(patch.status ?? patch.bookingStatus ?? "").toLowerCase();
     const isNoShow = isNoShowStatus(statusKey);
-    const toastKey = isDriverAssign
-      ? `assign:${id}`
-      : isNoShow
-        ? `cancel:${id}`
-        : `update:${id}`;
+    const toastKey = isDriverAssign ? `assign:${id}` : isNoShow ? `cancel:${id}` : `update:${id}`;
 
     // R3-5: a required field can't be emptied — nothing is sent, one error toast.
     const missing = requiredFieldError(patch);
@@ -354,7 +349,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
     const executeUpdate = async (reason?: string) => {
       // A no-show needs its reason (typed in the confirm dialog) as noShowReason.
-      const payload = withStatusReason(mapPatchToApiPayload(patch), isNoShow ? reason : undefined);
+      const payload = isDriverAssign
+        ? withAssignReason(mapPatchToApiPayload(patch), reason)
+        : withStatusReason(mapPatchToApiPayload(patch), isNoShow ? reason : undefined);
       const okTitle = tripActionTitle({
         ref,
         status: payload.bookingStatus ?? (isStatusUpdate ? statusKey : ""),
@@ -374,7 +371,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
         const outcome = editOutcome({
           ref,
           title: driverCleared
-            ? tripActionTitle({ ref, driverCleared, status: payload.bookingStatus }) : okTitle,
+            ? tripActionTitle({ ref, driverCleared, status: payload.bookingStatus })
+            : okTitle,
           patch,
           payload,
           res,
@@ -383,8 +381,22 @@ const Bookings = ({ role }: { role?: string | null }) => {
         actionToast({ key: toastKey, ok: true, ...outcome });
         refresh();
       } catch (e: any) {
+        // A conflict the check did not show (it changed, or could not load).
+        if (isDriverAssign && !reason && isAssignReasonRefusal(e)) {
+          setTimeout(() =>
+            openConfirm({
+              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`),
+              onConfirm: (why) => executeUpdate(why),
+            }),
+          );
+          return;
+        }
         // One toast that names the trip (QA 23 Dec 2026: server errors had no trip number).
-        actionToast({ key: toastKey, ok: false, title: tripErrorTitle(ref, apiErrorMessage(e, failTitle)) });
+        actionToast({
+          key: toastKey,
+          ok: false,
+          title: tripErrorTitle(ref, apiErrorMessage(e, failTitle)),
+        });
       }
     };
 
@@ -398,12 +410,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
         mergedDrivers.find((d) => String(d.id) === String(driverId))?.name;
       // The server sees every trip of the driver, this page only its own rows.
       // If the check can't be loaded the assign still works as before.
-      const serverWarnings = patch.driverId
+      const check: AssignCheck = patch.driverId
         ? await assignCheck({ id, driverId: String(patch.driverId) })
             .unwrap()
-            .then((r) => r.warnings)
-            .catch(() => [] as string[])
-        : [];
+            .catch(() => ({ warnings: [] }))
+        : { warnings: [] };
       openConfirm({
         ...driverAssignConfirm({
           ref,
@@ -412,9 +423,10 @@ const Bookings = ({ role }: { role?: string | null }) => {
           previousDriverName: existingDriverId
             ? nameOf(existingDriverId) || existingTrip?.driverName
             : undefined,
-          warnings: mergeAssignWarnings(clientWarnings, serverWarnings),
+          warnings: mergeAssignWarnings(clientWarnings, check.warnings),
+          needsReason: check.needsReason,
         }),
-        onConfirm: () => executeUpdate(),
+        onConfirm: (reason) => executeUpdate(reason),
       });
       return;
     }
@@ -482,10 +494,10 @@ const Bookings = ({ role }: { role?: string | null }) => {
   // ?bookingId=… (from a notification): open that trip even when it is not
   // on the current tab / page.
   const linkedBookingId = searchParams.get("bookingId");
-  const {
-    data: linkedBookingResponse,
-    isError: linkedBookingError,
-  } = useGetBookingByIdQuery(linkedBookingId ?? "", { skip: !linkedBookingId });
+  const { data: linkedBookingResponse, isError: linkedBookingError } = useGetBookingByIdQuery(
+    linkedBookingId ?? "",
+    { skip: !linkedBookingId },
+  );
   const linkedTrip = useMemo(
     () =>
       // `[]` = not found / out of scope: nothing to open (not an empty "Rider").
@@ -635,7 +647,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
    * Bulk "Assign" (list toolbar): one confirm, one request per trip, ONE toast
    * for the whole action. Will Call returns waiting for dispatch are skipped.
    */
-  const handleBulkAssign = (driverId: string, ids: string[], clientWarnings: string[] = []) => {
+  const handleBulkAssign = async (
+    driverId: string,
+    ids: string[],
+    clientWarnings: string[] = [],
+  ) => {
     if (!driverId || ids.length === 0) return;
     if (!allowed("assign")) return;
     const targets = ids.filter(
@@ -652,24 +668,36 @@ const Bookings = ({ role }: { role?: string | null }) => {
     }
     const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
     const driverName = driver?.name || "the selected driver";
+    const { warnings, needsReason } = await bulkAssignCheck({
+      trips: targets.map((id) => {
+        const t = bookingsList.find((b: any) => String(b.id) === String(id));
+        return { id, label: tripRef(t ?? { id }), scheduledTime: t?.scheduledTime };
+      }),
+      clientWarnings,
+      check: (id) => assignCheck({ id, driverId }).unwrap(),
+    });
+    const question = `Assign ${driverName} to ${targets.length} selected ${targets.length === 1 ? "trip" : "trips"}?`;
     openConfirm({
       title: "Assign Driver",
-      message: `Assign ${driverName} to ${targets.length} selected ${targets.length === 1 ? "trip" : "trips"}?`,
-      confirmText: "Assign Driver",
-      variant: "primary",
-      onConfirm: async () => {
+      message: warnings.length ? `${question} Check first: ${warnings.join(" ")}` : question,
+      confirmText: warnings.length ? "Assign Anyway" : "Assign Driver",
+      variant: warnings.length ? "warning" : "primary",
+      ...(needsReason ? { reasonLabel: ASSIGN_REASON_LABEL, reasonRequired: true } : {}),
+      onConfirm: async (reason) => {
         const results = await Promise.allSettled(
           targets.map((id) =>
             updateBookingMutation({
               id,
-              payload: mapPatchToApiPayload(driverAssignPatch(driverId)),
+              payload: withAssignReason(mapPatchToApiPayload(driverAssignPatch(driverId)), reason),
             }).unwrap(),
           ),
         );
         const done = results.filter((r) => r.status === "fulfilled");
         const failed = results.flatMap((r, i) =>
           r.status === "rejected"
-            ? [`${tripRef(bookingsList.find((t: any) => String(t.id) === String(targets[i])) ?? { id: targets[i] })}: ${apiErrorMessage(r.reason, "not assigned")}`]
+            ? [
+                `${tripRef(bookingsList.find((t: any) => String(t.id) === String(targets[i])) ?? { id: targets[i] })}: ${apiErrorMessage(r.reason, "not assigned")}`,
+              ]
             : [],
         );
         actionToast({
@@ -714,34 +742,53 @@ const Bookings = ({ role }: { role?: string | null }) => {
     const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
     const driverName = driver?.name || "Selected Driver";
     const ref = tripRef(selectedBooking ?? { id: bookingId });
+    const check: AssignCheck = await assignCheck({ id: bookingId, driverId })
+      .unwrap()
+      .catch(() => ({ warnings: [] }));
     openConfirm({
-      title: "Assign Driver",
-      message: `Are you sure you want to assign ${driverName} to Booking ${ref}?`,
-      confirmText: "Assign Driver",
-      variant: "primary",
-      onConfirm: async () => {
-        try {
-          const res = await updateBookingMutation({
-            id: bookingId,
-            payload: { driverId, bookingStatus: "assigned", isApproved: "approved" },
-          }).unwrap();
-          actionToast({
-            key: `assign:${bookingId}`,
-            ok: true,
-            title: `Driver assigned to ${ref} — ready to dispatch`,
-            warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
-          });
-          setIsAssigning(false);
-          refresh();
-        } catch (e: any) {
-          actionToast({
-            key: `assign:${bookingId}`,
-            ok: false,
-            title: tripErrorTitle(ref, apiErrorMessage(e, "Failed to assign driver")),
-          });
-        }
-      },
+      ...driverAssignConfirm({
+        ref,
+        noun: "Booking",
+        driverName,
+        warnings: mergeAssignWarnings(clientWarnings, check.warnings),
+        needsReason: check.needsReason,
+      }),
+      onConfirm: (reason) => assign(reason),
     });
+    async function assign(reason?: string): Promise<void> {
+      try {
+        const res = await updateBookingMutation({
+          id: bookingId,
+          payload: withAssignReason(
+            { driverId, bookingStatus: "assigned", isApproved: "approved" },
+            reason,
+          ),
+        }).unwrap();
+        actionToast({
+          key: `assign:${bookingId}`,
+          ok: true,
+          title: `Driver assigned to ${ref} — ready to dispatch`,
+          warnings: mergeAssignWarnings(clientWarnings, responseWarnings(res)),
+        });
+        setIsAssigning(false);
+        refresh();
+      } catch (e: any) {
+        if (!reason && isAssignReasonRefusal(e)) {
+          setTimeout(() =>
+            openConfirm({
+              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`),
+              onConfirm: (why) => assign(why),
+            }),
+          );
+          return;
+        }
+        actionToast({
+          key: `assign:${bookingId}`,
+          ok: false,
+          title: tripErrorTitle(ref, apiErrorMessage(e, "Failed to assign driver")),
+        });
+      }
+    }
   };
 
   const openBooking = (id: string) => {
@@ -977,13 +1024,15 @@ const Bookings = ({ role }: { role?: string | null }) => {
               // Per trip: still waiting for approval = declined (rejected);
               // anything else = cancelled, approval left as it is.
               const noShow = isNoShowStatus(cancelDialogPayload(null, reason).bookingStatus);
-              const declinedCount = noShow ? 0 : selectedTrips.filter((id) =>
-                isAwaitingApproval(
-                  bookingsList.find(
-                    (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
-                  ),
-                ),
-              ).length;
+              const declinedCount = noShow
+                ? 0
+                : selectedTrips.filter((id) =>
+                    isAwaitingApproval(
+                      bookingsList.find(
+                        (t: any) => String(t?.id) === String(id) || String(t?._id) === String(id),
+                      ),
+                    ),
+                  ).length;
               const results = await Promise.all(
                 selectedTrips.map((id) =>
                   updateBookingMutation({
@@ -1058,7 +1107,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
                 actionToast({
                   key: `cancel:${cancelId}`,
                   ok: true,
-                  title: tripActionTitle({ ref, status: payload.bookingStatus, declined: pendingTrip }),
+                  title: tripActionTitle({
+                    ref,
+                    status: payload.bookingStatus,
+                    declined: pendingTrip,
+                  }),
                   warnings: responseWarnings(res),
                 });
                 if (cancelId === selectedBookingId) closeBooking();
@@ -1088,9 +1141,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="type-page-title">Bookings</h1>
-          <p className="text-sm text-ink-4 mt-0.5">
-            Review, approve and dispatch ride bookings
-          </p>
+          <p className="text-sm text-ink-4 mt-0.5">Review, approve and dispatch ride bookings</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button

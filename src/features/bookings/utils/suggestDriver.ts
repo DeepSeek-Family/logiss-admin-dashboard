@@ -1,11 +1,31 @@
 import { isVehicleMatch } from "./helpers";
 import { estimateTripDurationMinutes as estDur } from "@/features/tripHistory/utils/dateTime";
 
-// ── Geo/time proxies (no GPS coords in the data, so we approximate) ───────────
+// ── Geo/time proxies (used when a trip has no coordinates) ───────────
 // City/area = segment after the first comma ("5400 Midlothian Tpke, Richmond" → "richmond").
 const area = (addr?: string): string => {
   const p = String(addr || "").split(",");
   return (p.length >= 2 ? p[1] : p[0] || "").trim().toLowerCase();
+};
+type LngLat = [number, number];
+const point = (raw: unknown): LngLat | null => {
+  if (!Array.isArray(raw) || raw.length < 2) return null;
+  const [lng, lat] = raw.map(Number);
+  return Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    Math.abs(lat) <= 90 &&
+    (lng !== 0 || lat !== 0)
+    ? [lng, lat]
+    : null;
+};
+/** Straight line scaled to roads, like the server's ranking (booking.driverRank). */
+const roadMiles = (a: LngLat | null, b: LngLat | null): number | null => {
+  if (!a || !b) return null;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b[1] - a[1]) / 2) ** 2 +
+    Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(rad(b[0] - a[0]) / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h))) * 1.3;
 };
 const sameDay = (a: string, b: string) => {
   if (!a || !b) return false;
@@ -29,6 +49,8 @@ export interface DriverSuggestion {
   gapMin: number; // slack to nearest same-day trip (Infinity = none)
   loadMiles: number; // miles already on the driver's day
   hasDay: boolean;
+  /** Empty miles to this pickup (previous drop-off, else the depot); null = unknown. */
+  toPickupMiles: number | null;
   recommended: boolean;
   tags: string[]; // compact reasons for the UI
 }
@@ -58,6 +80,7 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
       let conflict = false;
       let gapMin = Infinity;
       let loadMiles = 0;
+      let origin = point(d.vehicle?.depotLocation);
       let prevDropArea = "";
       let nextPickArea = "";
       let prevEndDelta = Infinity;
@@ -73,6 +96,7 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
         if (oEnd <= myStart && myStart - oEnd < prevEndDelta) {
           prevEndDelta = myStart - oEnd;
           prevDropArea = area(o.dropoff);
+          origin = point(o.dropOffLocationRaw);
         }
         if (os >= myEnd && os - myEnd < nextStartDelta) {
           nextStartDelta = os - myEnd;
@@ -86,18 +110,21 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
         (!!prevDropArea && !!myPickupArea && prevDropArea === myPickupArea) ||
         (!!nextPickArea && !!myDropArea && nextPickArea === myDropArea);
 
+      const toPickupMiles = roadMiles(origin, point(trip.pickupLocationRaw));
+
       let score = 0;
       if (!d.onDuty) score += 100;
       if (conflict) score += 50;
       if (!fit) score += 40;
       if (hasDay) {
-        if (sameArea) score -= 12;
-        else score += 8;
+        if (toPickupMiles == null) score += sameArea ? -12 : 8;
         if (!conflict && gapMin < 20) score += 8;
         score += Math.min(loadMiles * 0.05, 6);
       } else {
         score += 2;
       }
+
+      if (toPickupMiles != null) score += Math.min(toPickupMiles, 30) - 12;
 
       return {
         driver: d,
@@ -108,6 +135,7 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
         gapMin,
         loadMiles,
         hasDay,
+        toPickupMiles,
         recommended: false,
         tags: [],
       };
@@ -124,7 +152,8 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
     if (s.conflict) tags.push("⚠ busy");
     if (!s.fit) tags.push("⚠ vehicle");
     if (s.driver.onDuty && !s.conflict) {
-      if (s.sameArea) tags.push("same area");
+      if (s.toPickupMiles != null) tags.push(`${s.toPickupMiles.toFixed(1)} mi to pickup`);
+      else if (s.sameArea) tags.push("same area");
       else if (s.hasDay) tags.push("cross-town");
       if (!s.hasDay) tags.push("open");
       else if (isFinite(s.gapMin) && s.gapMin >= 20 && s.gapMin < 600)

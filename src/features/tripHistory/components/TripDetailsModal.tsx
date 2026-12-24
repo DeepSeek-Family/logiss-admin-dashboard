@@ -834,8 +834,8 @@ export const TripDetailsModal = ({
             <div className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
               <p className="text-xs font-semibold text-primary">
                 {/* QA 23 Dec retest: the server completes it without re-pricing or charging. */}
-                Manual perform — mark completed. The fare and payment stay as they are. The
-                previous {trip.status} stays on the audit trail.
+                Manual perform — mark completed. The fare and payment stay as they are. The previous{" "}
+                {trip.status} stays on the audit trail.
               </p>
               <div className="grid grid-cols-2 gap-3 max-w-md">
                 <div>
@@ -1097,7 +1097,9 @@ export const TripDetailsModal = ({
                         {trip?.rider?.phone || "No phone provided"}
                       </p>
                       {isEditing && (
-                        <p className="text-[11px] text-ink-4 mt-0.5">Phone and age: edit in the rider profile</p>
+                        <p className="text-[11px] text-ink-4 mt-0.5">
+                          Phone and age: edit in the rider profile
+                        </p>
                       )}
                     </div>
                   </div>
@@ -1298,6 +1300,27 @@ export const TripDetailsModal = ({
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-ink-3">Payment</span>
                       <span className="font-semibold text-ink">{paymentLabelOf(trip ?? {})}</span>
+                    </div>
+                  )}
+                  {trip?.copayHold?.status === "held" && (
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-ink-3">Co-pay held on card</span>
+                      <span className="font-semibold text-ink tabular-nums">
+                        {money(trip.copayHold.amount)}
+                      </span>
+                    </div>
+                  )}
+                  {["no_card", "failed"].includes(trip?.copayHold?.status) && (
+                    <p className="text-xs text-ink-4">No co-pay hold: {trip.copayHold.reason}.</p>
+                  )}
+                  {(trip?.gpsMiles != null || trip?.gpsMilesNote) && (
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-ink-3">GPS miles</span>
+                      <span className="text-right font-semibold text-ink tabular-nums">
+                        {trip.gpsMiles != null
+                          ? `${trip.gpsMiles.toFixed(2)} mi`
+                          : trip.gpsMilesNote}
+                      </span>
                     </div>
                   )}
                   <div className="flex items-center justify-between text-sm">

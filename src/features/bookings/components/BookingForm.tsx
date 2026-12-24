@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { createPickupTimeTracker, pickupAfterSuggestion } from "../utils/pickupTime";
+import { bookByFor, createPickupTimeTracker, pickupAfterSuggestion } from "../utils/pickupTime";
 import {
   ArrowLeft,
   User as UserIcon,
@@ -41,7 +41,13 @@ import {
   UsDateInput,
   GoogleAddressInput,
   EntitySearchSelect,
+  ConfirmationModal,
 } from "@/shared/components/ui";
+import {
+  assignReasonConfirm,
+  isAssignReasonRefusal,
+  withAssignReason,
+} from "../utils/assignWarnings";
 import { driverToSelectItem } from "@/features/fleet/utils/entitySelectMappers";
 import { money, formatUsDate } from "@/utils/helpers";
 import toast from "react-hot-toast";
@@ -110,7 +116,12 @@ import {
   routePointsKey,
 } from "../utils/addressChoice";
 import { businessTodayDate } from "@/features/tripHistory/utils/dateTime";
-import { BUSINESS_TIME_ZONE, businessNow, minutesUntil, timeZoneLabel } from "../utils/businessTime";
+import {
+  BUSINESS_TIME_ZONE,
+  businessNow,
+  minutesUntil,
+  timeZoneLabel,
+} from "../utils/businessTime";
 import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
 const inputClass =
@@ -134,7 +145,9 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const navigate = useNavigate();
   const reduxRole = useAppSelector((state) => state.auth.role);
   const accessScope = useAccessScope();
-  const isDispatcher = String(role ?? reduxRole ?? "").toLowerCase().includes("dispatch");
+  const isDispatcher = String(role ?? reduxRole ?? "")
+    .toLowerCase()
+    .includes("dispatch");
   // Admin decides whether a dispatcher may see / calculate the fare. Without it
   // the dispatcher can still book; the server prices the trip on create.
   const canSeePrice = !isDispatcher || accessScope.includes(BOOKING_PRICE_PERMISSION);
@@ -299,13 +312,19 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const [showCreateRider, setShowCreateRider] = useState(false);
   const riderDropdownRef = useRef<HTMLDivElement>(null);
   const [selectedDriver, setSelectedDriver] = useState<any>(null);
+  /** The chosen driver has a conflict: the save waits for a reason. */
+  const [assignAsk, setAssignAsk] = useState<{
+    message: string;
+    retry: (reason?: string) => Promise<void>;
+  } | null>(null);
   const [selectedUserId, setSelectedUserId] = useState("");
   // QA-02: the Funding Sources this passenger is approved under (referral list).
   const { data: approvedSourcesResponse } = useGetRiderApprovedFundingSourcesQuery(selectedUserId, {
     skip: !isMongoId(selectedUserId),
   });
   const approvedCountyIds = useMemo(
-    () => (isMongoId(selectedUserId) ? (approvedSourcesResponse?.data || []).map((a) => a.countyId) : []),
+    () =>
+      isMongoId(selectedUserId) ? (approvedSourcesResponse?.data || []).map((a) => a.countyId) : [],
     [approvedSourcesResponse, selectedUserId],
   );
   // Approved passenger: only their approved Funding Sources can be picked
@@ -1074,7 +1093,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     rulesCheckUserId,
     quoteServiceDate,
     form.appointmentTime,
-    route.status === "ready" ? route.outboundMinutes ?? null : null,
+    route.status === "ready" ? (route.outboundMinutes ?? null) : null,
   ]);
   useEffect(() => {
     setPickupSuggestionError("");
@@ -1322,6 +1341,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   }, [form.requestedPickup, selectedDates, bizNow]);
 
   const noticeHours = freshPickupSuggestion?.minimumNoticeHours ?? 0;
+  const bookBy = bookByFor(freshPickupSuggestion, form.requestedPickup, tripTimeZone, nowTick);
   const pickupTimeError =
     minutesToPickup != null && minutesToPickup < 0
       ? `This pickup time has already passed (${tripTimeLabel} now ${bizNow.label}). Choose a later time or date.`
@@ -1332,10 +1352,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     noticeHours > 0 &&
     minutesToPickup < noticeHours * 60
       ? `Less than ${noticeHours} h before pickup: this funding source needs ${noticeHours} h notice${
-          freshPickupSuggestion?.latestBookingLabel &&
-          form.requestedPickup === freshPickupSuggestion.pickupTime24
-            ? ` (book by ${freshPickupSuggestion.latestBookingLabel})`
-            : ""
+          bookBy ? ` (book by ${bookBy.label})` : ""
         }, so saving will be refused unless an admin override is used.`
       : null;
 
@@ -1654,36 +1671,59 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         }
       }
 
-      try {
-        const created: { _id?: string; tripNumber?: string }[] = [];
-        const warnings: string[] = [];
-        for (const date of datesToSend) {
-          const res: any = await manualCreateBooking(buildPayload(toYmd(date))).unwrap();
-          const row = Array.isArray(res?.data) ? res.data[0] : res?.data;
-          if (row?._id) created.push(row);
-          warnings.push(...responseWarnings(res));
+      const created: { _id?: string; tripNumber?: string }[] = [];
+      const warnings: string[] = [];
+      let left = datesToSend;
+      const createLeft = async (reason?: string) => {
+        setSubmitting(true);
+        try {
+          while (left.length) {
+            const res: any = await manualCreateBooking(
+              withAssignReason({ ...buildPayload(toYmd(left[0])) }, reason),
+            ).unwrap();
+            left = left.slice(1);
+            const row = Array.isArray(res?.data) ? res.data[0] : res?.data;
+            if (row?._id) created.push(row);
+            warnings.push(...responseWarnings(res));
+          }
+          // QA 2026-12-19 / 22: say which trip was made (server trip number when sent).
+          const tripNos = created
+            .map((b) => tripRef({ id: b._id, tripNumber: b.tripNumber }))
+            .join(", ");
+          actionToast({
+            key: "create-booking",
+            ok: true,
+            title: isRecurring
+              ? `Recurring booking created${tripNos ? ` (${tripNos})` : ""}`
+              : datesToSend.length > 1
+                ? `${datesToSend.length} bookings created${tripNos ? `: ${tripNos}` : ""}`
+                : `Booking created${tripNos ? `: ${tripNos}` : ""}`,
+            warnings,
+          });
+          resetManualDispatchForm();
+          navigate("/bookings?tab=confirmed");
+        } catch (err: any) {
+          const saved = created.length
+            ? ` ${created.length} of ${datesToSend.length} dates are already booked.`
+            : "";
+          // The driver has a conflict: ask why, then go on with the dates left.
+          if (!reason && isAssignReasonRefusal(err)) {
+            setAssignAsk({
+              message: `${formatUsDate(toYmd(left[0]))}: ${apiErrorMessage(err)}${saved}`,
+              retry: createLeft,
+            });
+            return;
+          }
+          actionToast({
+            key: "create-booking",
+            ok: false,
+            title: `${apiErrorMessage(err, "Failed to create booking")}${saved}`,
+          });
+        } finally {
+          setSubmitting(false);
         }
-        // QA 2026-12-19 / 22: say which trip was made (server trip number when sent).
-        const tripNos = created.map((b) => tripRef({ id: b._id, tripNumber: b.tripNumber })).join(", ");
-        actionToast({
-          key: "create-booking",
-          ok: true,
-          title: isRecurring
-            ? `Recurring booking created${tripNos ? ` (${tripNos})` : ""}`
-            : datesToSend.length > 1
-              ? `${datesToSend.length} bookings created${tripNos ? `: ${tripNos}` : ""}`
-              : `Booking created${tripNos ? `: ${tripNos}` : ""}`,
-          warnings,
-        });
-        resetManualDispatchForm();
-        navigate("/bookings?tab=confirmed");
-      } catch (err: any) {
-        actionToast({
-          key: "create-booking",
-          ok: false,
-          title: apiErrorMessage(err, "Failed to create booking"),
-        });
-      }
+      };
+      await createLeft();
     } finally {
       setSubmitting(false);
     }
@@ -2400,8 +2440,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     );
                     setForm({
                       ...form,
-                      requestedPickup:
-                        e.target.value || freshPickupSuggestion?.pickupTime24 || "",
+                      requestedPickup: e.target.value || freshPickupSuggestion?.pickupTime24 || "",
                     });
                   }}
                 />
@@ -2414,36 +2453,34 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                     Suggested {freshPickupSuggestion.pickupTime}
                     {freshPickupSuggestion.pickupInPast ? " (already passed)" : ""} ·{" "}
                     {freshPickupSuggestion.driveMinutes} min drive
-                    {freshPickupSuggestion.durationSource === "estimate" ? " (traffic estimate)" : ""} +{" "}
-                    {freshPickupSuggestion.arrivalBufferMinutes} min buffer
-                    {freshPickupSuggestion.minimumNoticeHours > 0 &&
-                      freshPickupSuggestion.latestBookingLabel && (
-                        <>
-                          {" "}·{" "}
-                          <span
-                            className={
-                              freshPickupSuggestion.meetsMinimumNotice === false
-                                ? "text-urgent font-medium"
-                                : undefined
-                            }
-                          >
-                            Book by {freshPickupSuggestion.latestBookingLabel}
-                            {freshPickupSuggestion.meetsMinimumNotice === false
-                              ? " (missed)"
-                              : ""}
-                          </span>
-                        </>
-                      )}
+                    {freshPickupSuggestion.durationSource === "estimate"
+                      ? " (traffic estimate)"
+                      : ""}{" "}
+                    + {freshPickupSuggestion.arrivalBufferMinutes} min buffer
+                    {bookBy && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        <span className={bookBy.missed ? "text-urgent font-medium" : undefined}>
+                          Book by {bookBy.label}
+                          {bookBy.missed ? " (missed)" : ""}
+                        </span>
+                      </>
+                    )}
                     {form.requestedPickup !== freshPickupSuggestion.pickupTime24 && (
                       <>
-                        {" "}·{" "}
+                        {" "}
+                        ·{" "}
                         <button
                           type="button"
                           className="text-primary font-medium hover:underline"
                           onClick={() => {
                             pickupTracker.followSuggestion();
                             setPickupEditedManually(false);
-                            setForm({ ...form, requestedPickup: freshPickupSuggestion.pickupTime24 });
+                            setForm({
+                              ...form,
+                              requestedPickup: freshPickupSuggestion.pickupTime24,
+                            });
                           }}
                         >
                           Use suggested
@@ -2749,6 +2786,17 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
           </Button>
         </div>
       </form>
+      <ConfirmationModal
+        {...assignReasonConfirm(assignAsk?.message ?? "")}
+        isOpen={Boolean(assignAsk)}
+        cancelText="Go back"
+        isLoading={submitting}
+        onConfirm={async (reason) => {
+          await assignAsk?.retry(reason);
+          setAssignAsk(null);
+        }}
+        onClose={() => setAssignAsk(null)}
+      />
       {showCreateRider && (
         <CreateRiderModal
           initialName={existingSearch}
