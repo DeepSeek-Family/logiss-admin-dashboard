@@ -205,7 +205,7 @@ export default function DriverTrackingPage() {
 
       {/* Filters */}
       <Card className="p-4 !overflow-visible">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 items-end">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 items-end">
           <EntitySearchSelect
             label="Driver"
             items={driverItems}

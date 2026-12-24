@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { Avatar, Badge, Button } from "@/shared/components/ui";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { NewVersionBar } from "./NewVersionBar";
 import { useGetUnreadNotificationCountQuery } from "@/redux/api/notificationsApi";
 import { useAdminSocket } from "@/hooks/useAdminSocket";
 import { AUTH_TOKEN_KEY, LEGACY_AUTH_TOKEN_KEY } from "@/constants/auth-storage";
@@ -545,6 +546,7 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
             </div>
           </div>
         </header>
+        <NewVersionBar />
 
         {/* Content Wrapper */}
         <div className="p-4 sm:p-6 lg:p-8 flex-1">
