@@ -388,7 +388,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       return;
     }
 
-    const executeUpdate = async (reason?: string) => {
+    const executeUpdate = async (reason?: string, conflictReason?: string) => {
       const mapped = mapPatchToApiPayload(patch);
       // Closing a trip still waiting for approval is a decline; any other
       // cancel leaves the approval alone (never "rejected").
@@ -396,9 +396,10 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         mapped.isApproved = "rejected";
       }
       // The reason typed in the confirm dialog (required for a no-show).
-      const payload = isDriverAssign
-        ? withAssignReason(mapped, reason)
-        : withStatusReason(mapped, reason);
+      const payload = withAssignReason(
+        isDriverAssign ? mapped : withStatusReason(mapped, reason),
+        isDriverAssign ? reason || conflictReason : conflictReason,
+      );
       const title = tripActionTitle({
         ref,
         status: payload.bookingStatus ?? (isStatusUpdate ? patch.status : ""),
@@ -429,11 +430,11 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         refetchHistory();
       } catch (e: any) {
         // A conflict the check did not show (it changed, or could not load).
-        if (isDriverAssign && !reason && isAssignReasonRefusal(e)) {
+        if (!(isDriverAssign && reason) && !conflictReason && isAssignReasonRefusal(e)) {
           setTimeout(() =>
             openConfirm({
-              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`),
-              onConfirm: (why) => executeUpdate(why),
+              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`, !isDriverAssign),
+              onConfirm: (why) => executeUpdate(reason, why),
             }),
           );
           return;

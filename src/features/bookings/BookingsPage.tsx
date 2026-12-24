@@ -349,11 +349,14 @@ const Bookings = ({ role }: { role?: string | null }) => {
         ? "Failed to mark no-show"
         : "Failed to update booking";
 
-    const executeUpdate = async (reason?: string) => {
+    const executeUpdate = async (reason?: string, conflictReason?: string) => {
       // A no-show needs its reason (typed in the confirm dialog) as noShowReason.
-      const payload = isDriverAssign
-        ? withAssignReason(mapPatchToApiPayload(patch), reason)
-        : withStatusReason(mapPatchToApiPayload(patch), isNoShow ? reason : undefined);
+      const payload = withAssignReason(
+        isDriverAssign
+          ? mapPatchToApiPayload(patch)
+          : withStatusReason(mapPatchToApiPayload(patch), isNoShow ? reason : undefined),
+        isDriverAssign ? reason || conflictReason : conflictReason,
+      );
       const okTitle = tripActionTitle({
         ref,
         status: payload.bookingStatus ?? (isStatusUpdate ? statusKey : ""),
@@ -384,11 +387,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
         refresh();
       } catch (e: any) {
         // A conflict the check did not show (it changed, or could not load).
-        if (isDriverAssign && !reason && isAssignReasonRefusal(e)) {
+        if (!(isDriverAssign && reason) && !conflictReason && isAssignReasonRefusal(e)) {
           setTimeout(() =>
             openConfirm({
-              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`),
-              onConfirm: (why) => executeUpdate(why),
+              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`, !isDriverAssign),
+              onConfirm: (why) => executeUpdate(reason, why),
             }),
           );
           return;

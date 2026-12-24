@@ -51,16 +51,16 @@ export const withAssignReason = <T extends Record<string, unknown>>(
 /** The server refused an assign only because no reason was given. */
 export const isAssignReasonRefusal = (err: unknown): boolean => {
   const e = err as { status?: number; data?: { message?: string } } | null;
-  return e?.status === 409 && /enter a reason to assign anyway/i.test(e.data?.message ?? "");
+  return e?.status === 409 && /enter a reason to (assign|save) anyway/i.test(e.data?.message ?? "");
 };
 
 /** Asks for that reason, then the same request is sent again with it. */
-export const assignReasonConfirm = (message: string) => ({
-  title: "Assign Driver",
+export const assignReasonConfirm = (message: string, timeChange = false) => ({
+  title: timeChange ? "Change Time" : "Assign Driver",
   message,
-  confirmText: "Assign Anyway",
+  confirmText: timeChange ? "Save Anyway" : "Assign Anyway",
   variant: "warning" as const,
-  reasonLabel: ASSIGN_REASON_LABEL,
+  reasonLabel: timeChange ? "Reason for saving anyway" : ASSIGN_REASON_LABEL,
   reasonRequired: true,
 });
 

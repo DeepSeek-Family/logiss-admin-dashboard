@@ -18,4 +18,9 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // Service worker: importScripts and the firebase global it loads.
+    files: ["public/firebase-messaging-sw.js"],
+    languageOptions: { globals: { ...globals.serviceworker, firebase: "readonly" } },
+  },
 ]);

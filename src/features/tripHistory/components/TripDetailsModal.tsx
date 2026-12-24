@@ -92,7 +92,7 @@ import { geocodeAddress } from "@/utils/geofenceEngine";
 import { createDirectionalRoutePolyline, getDrivingRoutePath } from "@/utils/googleDrivingRoute";
 import { legendFitPadding, tripPinMarkerOptions } from "@/shared/map/tripMarkers";
 import { MapLegend } from "@/shared/map/MapLegend";
-import { PRICING_METHOD_LABELS, quoteFares, type PricingMethod } from "@/hooks/usePricing";
+import { PRICING_METHOD_LABELS, type PricingMethod } from "@/hooks/usePricing";
 
 const TripRouteGoogleMap: React.FC<{
   pickupLoc: any;
@@ -259,9 +259,6 @@ export const TripDetailsModal = ({
   const [seriesOpen, setSeriesOpen] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
   const [performMode, setPerformMode] = useState(false);
-  const [performMiles, setPerformMiles] = useState(
-    trip?.miles != null ? String(trip.miles) : numFrom(trip?.distance),
-  );
   const [performNote, setPerformNote] = useState("");
 
   const formatLocField = (loc: any): string => {
@@ -718,20 +715,6 @@ export const TripDetailsModal = ({
                   variant="primary"
                   size="sm"
                   onClick={() => {
-                    const calc = parseFloat(performMiles) || 0;
-                    const quoted = quoteFares({
-                      insideCounty: trip.insideCounty,
-                      tripType: trip.type,
-                      miles: calc,
-                      calculatedMiles: calc,
-                      mobility: trip.mobility,
-                      stops: trip.stops,
-                      fundingSourceId: trip.fundingSourceId,
-                      fundingSource: trip.fundingSource,
-                      tripDate: trip.scheduledTime,
-                      pickup: form.pickup || trip.pickup,
-                      dropoff: form.dropoff || trip.dropoff,
-                    });
                     const priorStatus = trip.status;
                     onUpdate?.(trip.id, {
                       status: "completed",
@@ -739,16 +722,7 @@ export const TripDetailsModal = ({
                       pickup: form.pickup || trip.pickup,
                       dropoff: form.dropoff || trip.dropoff,
                       driverId: form.driverId || trip.driverId,
-                      miles: quoted.billedMiles,
-                      calculatedMiles: calc,
-                      billingClassId: quoted.billingClassId,
-                      billingClassName: quoted.billingClassName,
-                      passengerCopay: quoted.passengerCopay,
-                      copay: quoted.passengerCopay,
-                      fundingSourceCharge: quoted.fundingSourceCharge,
-                      costToCounty: quoted.fundingSourceCharge,
-                      cost: quoted.fundingSourceCharge,
-                      pricingSnapshot: quoted.snapshot,
+                      ...(performNote.trim() ? { note: performNote.trim() } : {}),
                     });
                     setPerformMode(false);
                   }}
@@ -838,22 +812,13 @@ export const TripDetailsModal = ({
                 is shown as owed; no card is charged. The trip needs a driver and can&apos;t be in the
                 future. The previous {trip.status} stays on the audit trail.
               </p>
-              <div className="grid grid-cols-2 gap-3 max-w-md">
-                <div>
-                  <p className="text-xs text-ink-4 mb-1">Miles</p>
-                  <input
-                    className={INPUT}
-                    type="number"
-                    step="0.1"
-                    value={performMiles}
-                    onChange={(e) => setPerformMiles(e.target.value)}
-                  />
-                </div>
+              <div className="max-w-md">
                 <div>
                   <p className="text-xs text-ink-4 mb-1">Note</p>
                   <input
                     className={INPUT}
                     value={performNote}
+                    maxLength={500}
                     onChange={(e) => setPerformNote(e.target.value)}
                     placeholder="Why this was completed"
                   />
@@ -1098,7 +1063,7 @@ export const TripDetailsModal = ({
                         {trip?.rider?.phone || "No phone provided"}
                       </p>
                       {isEditing && (
-                        <p className="text-[11px] text-ink-4 mt-0.5">
+                        <p className="text-xs text-ink-4 mt-0.5">
                           Phone and age: edit in the rider profile
                         </p>
                       )}
