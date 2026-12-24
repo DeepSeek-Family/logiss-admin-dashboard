@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, Clock, MapPin, MapPinned, UserRound } from "lucide-react";
 import { Avatar, Badge, Card, TripStatusBadge } from "@/shared/components/ui";
-import { formatTime, formatTripId, formatUsDate } from "@/utils/helpers";
+import { formatWallClock, formatTripId, formatUsDate } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import { parseClockTimeToMinutes } from "../utils/dateTime";
 import { canAssignInSchedule, countLabel, isClosedTrip, routeStopText } from "../utils/schedule";
@@ -18,6 +18,8 @@ interface ScheduleAgendaProps {
   onToggleSelect?: (id: string) => void;
   /** Trip shown on the map beside the list. */
   mapTripId?: string | null;
+  /** One column per trip: used when the map takes part of the width. */
+  stacked?: boolean;
   onShowOnMap?: (id: string) => void;
 }
 
@@ -45,6 +47,7 @@ const ScheduleAgenda = ({
   onToggleSelect,
   mapTripId,
   onShowOnMap,
+  stacked = false,
 }: ScheduleAgendaProps) => {
   const driverById = new Map((drivers || []).map((driver) => [String(driver.id), driver]));
   const dayOf = (trip: TripHistoryRecord) => String((trip as any).serviceDate || "");
@@ -62,7 +65,7 @@ const ScheduleAgenda = ({
 
   return (
     <Card className="overflow-hidden p-0">
-      <div className="grid grid-cols-[minmax(0,1fr)_190px_150px] gap-3 border-b border-line-2 bg-bg/70 px-4 py-2.5 max-lg:hidden">
+      <div className={`grid grid-cols-[minmax(0,1fr)_190px_150px] gap-3 border-b border-line-2 bg-bg/70 px-4 py-2.5 ${stacked ? "hidden" : "max-xl:hidden"}`}>
         <span className="type-th">Pickup, rider and route</span>
         <span className="type-th">Driver</span>
         <span className="type-th text-right">Status</span>
@@ -96,12 +99,12 @@ const ScheduleAgenda = ({
                   const pickupTime =
                     (trip as any).requestedPickup ||
                     (trip as any).pickupTime ||
-                    formatTime((trip as any).scheduledTime);
+                    formatWallClock((trip as any).scheduledTime);
 
                   return (
                     <div
                       key={trip.id}
-                      className={`grid w-full grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_190px_150px] lg:items-center ${mapTripId === trip.id ? "bg-primary-tint/40" : conflict ? "bg-urgent-light/20" : "bg-white"}`}
+                      className={`grid w-full grid-cols-1 gap-3 px-4 py-3 ${stacked ? "" : "xl:grid-cols-[minmax(0,1fr)_190px_150px] xl:items-center"} ${mapTripId === trip.id ? "bg-primary-tint/40" : conflict ? "bg-urgent-light/20" : "bg-white"}`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         {onToggleSelect && (
@@ -117,13 +120,13 @@ const ScheduleAgenda = ({
                         <button
                           type="button"
                           onClick={() => onTripClick?.(trip.id)}
-                          className="grid min-w-0 flex-1 grid-cols-1 gap-2 rounded-lg text-left transition-colors hover:bg-primary-tint/30 lg:grid-cols-[84px_minmax(110px,0.8fr)_minmax(0,1.4fr)] lg:items-center"
+                          className={`grid min-w-0 flex-1 grid-cols-1 gap-2 rounded-lg text-left transition-colors hover:bg-primary-tint/30 ${stacked ? "" : "xl:grid-cols-[84px_minmax(110px,0.8fr)_minmax(0,1.4fr)] xl:items-center"}`}
                         >
-                          <div className="flex items-center justify-between lg:block">
+                          <div className={`flex items-center justify-between ${stacked ? "" : "xl:block"}`}>
                             <span className="text-sm font-semibold tabular-nums text-ink">
                               {pickupTime}
                             </span>
-                            <span className="font-mono text-xs text-ink-4 lg:mt-1 lg:block">
+                            <span className={`font-mono text-xs text-ink-4 ${stacked ? "" : "xl:mt-1 xl:block"}`}>
                               {formatTripId(trip.id)}
                             </span>
                           </div>
@@ -141,12 +144,12 @@ const ScheduleAgenda = ({
                           </div>
 
                           <div className="flex min-w-0 items-center gap-2 text-xs text-ink-3">
-                            <span className="truncate">
+                            <span className="line-clamp-2 min-w-0 break-words">
                               {routeStopText(trip, "pickup") || "Pickup unavailable"}
                             </span>
                             <ArrowRight size={12} className="shrink-0 text-ink-4" />
                             <MapPin size={12} className="shrink-0 text-urgent" />
-                            <span className="truncate">
+                            <span className="line-clamp-2 min-w-0 break-words">
                               {routeStopText(trip, "dropoff") || "Drop-off unavailable"}
                             </span>
                           </div>
@@ -174,7 +177,7 @@ const ScheduleAgenda = ({
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 lg:justify-end">
+                      <div className="flex items-center justify-between gap-2 xl:justify-end">
                         {conflict ? (
                           <AlertTriangle size={14} className="shrink-0 text-urgent" />
                         ) : null}

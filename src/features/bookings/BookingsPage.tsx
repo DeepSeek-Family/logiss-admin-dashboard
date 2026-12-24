@@ -1198,6 +1198,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           key={`linked-${linkedTrip.id}`}
           trip={linkedTrip}
           drivers={mergedDrivers}
+          allTrips={bookingsList}
           onClose={closeLinkedTrip}
           onUpdate={handleUpdateBooking}
           onCancelTrip={openCancelFor}
@@ -1210,6 +1211,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
           key={editTrip.id}
           trip={editTrip}
           drivers={mergedDrivers}
+          allTrips={bookingsList}
           onClose={() => setEditTripId(null)}
           onUpdate={handleUpdateBooking}
           onCancelTrip={openCancelFor}

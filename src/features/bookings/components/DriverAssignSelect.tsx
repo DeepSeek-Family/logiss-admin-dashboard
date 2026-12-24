@@ -43,6 +43,13 @@ const matchesDriverSearch = (driver: any, query: string): boolean => {
   return hay.includes(query);
 };
 
+/** Why this driver may be a bad pick, shown in the list before it is chosen. */
+const pickProblems = (s: { driver: any; conflict: boolean; fit: boolean }): string[] =>
+  [
+    s.conflict && "Overlapping trip",
+    !s.driver?.vehicle ? "No vehicle" : !s.fit && "Vehicle may not fit",
+  ].filter((p): p is string => Boolean(p));
+
 /**
  * Searchable driver picker with route-aware ranking + force-assign.
  * Options show driver name and duty status (`isOnDuty` → Ready for duty / Off duty).
@@ -254,7 +261,7 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
               width: coords.width,
               maxHeight: coords.maxHeight,
             }}
-            className="fixed z-[80] bg-white border border-line-2 rounded-xl shadow-md overflow-hidden flex flex-col"
+            className="fixed z-[130] bg-white border border-line-2 rounded-xl shadow-md overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-2 border-b border-line-2 bg-bg/20 shrink-0">
@@ -339,6 +346,11 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
                           >
                             {driverDutyStatusLabel(s.driver)}
                           </p>
+                          {pickProblems(s).length > 0 && (
+                            <p className="text-xs font-medium text-urgent">
+                              {pickProblems(s).join(" · ")}
+                            </p>
+                          )}
                         </div>
                       </div>
                       {isSelected ? (

@@ -13,7 +13,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Card, Avatar, TripStatusBadge, loadGoogleMapsScript } from "@/shared/components/ui";
-import { formatTime, formatShortDate, money, formatTripId } from "@/utils/helpers";
+import { formatWallClock, formatShortDate, money, formatTripId } from "@/utils/helpers";
 import {
   parseLatLng,
   extractBookingStopsCoords,
@@ -255,7 +255,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
             ...tripPinMarkerOptions(google, "pickup", {
               position: pCoord,
               address: t.pickupAddressText,
-              time: formatTime(t.scheduledTime),
+              time: formatWallClock(t.scheduledTime),
             }),
             map,
           });
@@ -340,7 +340,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           const marker = new google.maps.Marker({
             position: mainCoord,
             map,
-            title: `${t.rider?.name || "Trip"} · ${formatTime(t.scheduledTime)}`,
+            title: `${t.rider?.name || "Trip"} · ${formatWallClock(t.scheduledTime)}`,
             icon: {
               path: google.maps.SymbolPath.CIRCLE,
               scale: 6,
@@ -366,7 +366,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
             const render = (pickupText: string, dropoffText: string) => `
                 <div style="font-family: sans-serif; padding: 4px; max-width: 240px;">
                   <div style="font-weight: 600; font-size: 13px; color: #111;">${escapeHtml(t.rider?.name || "Rider")}</div>
-                  <div style="font-size: 12px; color: #666; margin-top: 2px;">#${escapeHtml(String(t.id))} · ${escapeHtml(formatTime(t.scheduledTime))}</div>
+                  <div style="font-size: 12px; color: #666; margin-top: 2px;">#${escapeHtml(String(t.id))} · ${escapeHtml(formatWallClock(t.scheduledTime))}</div>
                   <div style="font-size: 12px; margin-top: 6px;"><b>Pickup:</b> ${escapeHtml(pickupText)}</div>
                   ${stopsText}
                   <div style="font-size: 12px; margin-top: 2px;"><b>Drop-off:</b> ${escapeHtml(dropoffText)}</div>
@@ -534,7 +534,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                   </p>
                   <p className="text-xs text-ink-4">
                     {formatTripId(selected.id)} · {formatShortDate(selected.scheduledTime)} ·{" "}
-                    {formatTime(selected.scheduledTime)}
+                    {formatWallClock(selected.scheduledTime)}
                   </p>
                 </div>
               </div>
@@ -682,7 +682,7 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
                 <p className="text-xs text-ink-4">Pickup time</p>
                 <p className="text-xs font-semibold text-ink flex items-center gap-1">
                   <Clock size={10} className="text-ink-4" />
-                  {selected.requestedPickup || formatTime(selected.scheduledTime)}
+                  {selected.requestedPickup || formatWallClock(selected.scheduledTime)}
                 </p>
               </div>
               <div className="bg-bg rounded-lg px-2.5 py-2 border border-line-2">

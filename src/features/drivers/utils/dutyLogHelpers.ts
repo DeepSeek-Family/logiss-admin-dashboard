@@ -1,12 +1,13 @@
 import type { ActiveDutySession, IDriverDutyLog } from "@/redux/api/driversApi";
+import { businessTodayDate, formatLocalDateKey } from "@/features/tripHistory/utils/dateTime";
 import { formatTime, formatUsDate } from "@/utils/helpers";
 
 export const defaultDutyLogRange = (): { from: string; to: string } => {
-  const to = new Date();
-  const from = new Date();
+  // The business day, not the browser's or UTC's.
+  const to = businessTodayDate();
+  const from = businessTodayDate();
   from.setDate(from.getDate() - 30);
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  return { from: fmt(from), to: fmt(to) };
+  return { from: formatLocalDateKey(from), to: formatLocalDateKey(to) };
 };
 
 export const formatDutyDate = (isoDate?: string): string => {

@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
 import { CancelTripModal } from "@/features/reports";
+import {
+  DriverAssignSelect,
+  WILL_CALL_BEFORE_DRIVER_TOOLTIP,
+} from "@/features/bookings/components/DriverAssignSelect";
 import { RecurringSeriesModal } from "@/features/bookings/components/RecurringSeriesModal";
 import { toast } from "react-hot-toast";
 import { actionToast } from "@/shared/feedback/actionToast";
@@ -59,6 +63,7 @@ import {
   paymentLabelOf,
   to2NumArrayLoc,
   driverAssignPatch,
+  isAwaitingApproval,
   panelDriverId,
   cancelDialogPatch,
   tripVehicleDisplay,
@@ -187,6 +192,8 @@ const TripRouteGoogleMap: React.FC<{
 interface TripDetailsModalProps {
   trip: any;
   drivers: any[];
+  /** Trips on screen, for the workload shown in the driver picker. */
+  allTrips?: any[];
   onClose: () => void;
   /**
    * Persist edits (id, patch, skipConfirm). `skipConfirm` = the user already
@@ -230,6 +237,7 @@ const numFrom = (v?: string): string => {
 export const TripDetailsModal = ({
   trip,
   drivers,
+  allTrips = [],
   onClose,
   onUpdate,
   startInEdit = false,
@@ -494,13 +502,6 @@ export const TripDetailsModal = ({
     if (driverChanged) {
       // QA 2026-12-22 bug 3: same patch as the Bookings table (status "assigned").
       Object.assign(patch, driverAssignPatch(form.driverId, trip.status));
-      if (
-        form.driverId &&
-        (trip.status === "pending_review" || !trip.status || trip.status === "pending")
-      ) {
-        patch.bookingStatus = "assigned";
-        patch.isApproved = "approved";
-      }
     }
 
     // Places: only the ones that were changed, as real points + their text.
@@ -1197,18 +1198,18 @@ export const TripDetailsModal = ({
                   {isEditing && <Badge variant="warning">Editing</Badge>}
                 </div>
                 {isEditing ? (
-                  <select
-                    value={form.driverId}
-                    onChange={(e) => set("driverId", e.target.value)}
-                    className={`${INPUT} cursor-pointer`}
-                  >
-                    <option value="">Unassigned</option>
-                    {driverOptions.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                  // Approve first: a driver pick used to approve the trip silently.
+                  <DriverAssignSelect
+                    trip={{ ...trip, driverId: form.driverId }}
+                    drivers={driverOptions}
+                    allTrips={allTrips}
+                    disabled={isAwaitingApproval(trip) || Boolean(trip.awaitingWillCall)}
+                    {...(trip.awaitingWillCall
+                      ? { disabledTitle: WILL_CALL_BEFORE_DRIVER_TOOLTIP }
+                      : {})}
+                    onAssign={(id) => set("driverId", id)}
+                    className={INPUT}
+                  />
                 ) : driver ? (
                   <div className="space-y-5">
                     <div className="flex items-center gap-3">
@@ -1257,7 +1258,14 @@ export const TripDetailsModal = ({
                 ) : (
                   <div className="py-8 flex flex-col items-center justify-center text-center bg-bg/50 border border-dashed border-line-2 rounded-xl">
                     <Car size={32} className="text-ink-4 mb-3 opacity-50" />
-                    {canOfferAssignDriver(trip) ? (
+                    {canOfferAssignDriver(trip) && isAwaitingApproval(trip) ? (
+                      <>
+                        <p className="text-sm font-medium text-ink mb-1">Waiting for approval</p>
+                        <p className="text-xs text-ink-4">
+                          Approve this trip first, then assign a driver.
+                        </p>
+                      </>
+                    ) : canOfferAssignDriver(trip) ? (
                       <>
                         <p className="text-sm font-medium text-ink mb-1">Unassigned Request</p>
                         <p className="text-xs text-ink-4 mb-4">No driver has been assigned yet.</p>

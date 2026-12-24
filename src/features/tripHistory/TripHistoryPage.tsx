@@ -605,6 +605,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           key={selectedTrip.id}
           trip={selectedTrip}
           drivers={drivers}
+          allTrips={[...scheduleTrips, ...trips]}
           onClose={() => setSelectedTripId(null)}
           readOnly={false}
           onUpdate={handleUpdateTrip}

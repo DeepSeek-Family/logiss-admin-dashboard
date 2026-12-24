@@ -74,11 +74,12 @@ export const buildRunSheet = <T extends RunSheetTrip>(
     }
     segments.push({ kind: "trip", trip, start: startOf(trip), end: endOf(trip) });
   });
+  const lastEnd = new Date(Math.max(...sorted.map((t) => endOf(t).getTime())));
   segments.push({
     kind: "pullin",
     trip: last,
     leg: routes.pullIn,
-    time: routes.pullIn?.minutes != null ? addMinutes(endOf(last), routes.pullIn.minutes) : null,
+    time: routes.pullIn?.minutes != null ? addMinutes(lastEnd, routes.pullIn.minutes) : null,
   });
   return segments;
 };
@@ -104,12 +105,17 @@ export const actualRideMinutes = (t: {
   return Number.isFinite(mins) && mins >= 0 ? Math.round(mins) : null;
 };
 
-/**
- * "8:00 AM" for a run sheet time. These are built from the booked pickup on
- * the browser's own clock, so they are read back on it: converting them to
- * the business zone showed 8:00 AM as 9:00 PM in a Dhaka browser.
- */
-export const wallClock = (date: Date): string =>
-  Number.isNaN(date.getTime())
-    ? "—"
-    : `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")} ${date.getHours() >= 12 ? "PM" : "AM"}`;
+/** On duty from pull-out to pull-in; without a depot, first pickup to the end of the last trip. */
+export const dutyHours = (segments: RunSheetSegment<unknown>[]): { start: Date; end: Date } | null => {
+  const trips = segments.flatMap((s) => (s.kind === "trip" ? [s] : []));
+  if (!trips.length) return null;
+  const first = segments[0];
+  const last = segments[segments.length - 1];
+  return {
+    start: (first.kind === "pullout" && first.time) || trips[0].start,
+    // Overlapping trips: the one that starts last may not end last.
+    end:
+      (last.kind === "pullin" && last.time) ||
+      new Date(Math.max(...trips.map((t) => t.end.getTime()))),
+  };
+};

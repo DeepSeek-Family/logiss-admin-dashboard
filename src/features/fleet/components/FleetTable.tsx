@@ -1,7 +1,16 @@
+import { useState } from "react";
 import { ChevronRight, Truck, ShieldAlert, ClipboardCheck } from "lucide-react";
 import { Card, Badge, Pagination, SearchInput, Avatar } from "@/shared/components/ui";
 
-const VEHICLE_PLACEHOLDER = "/vehicle-placeholder.svg";
+/** The vehicle's photo; an icon when there is none or it does not load. */
+const VehiclePhoto = ({ src, alt }: { src?: string; alt: string }) => {
+  const [failed, setFailed] = useState(false);
+  return src && !failed ? (
+    <img src={src} alt={alt} onError={() => setFailed(true)} className="w-full h-full object-cover" />
+  ) : (
+    <Truck size={20} className="text-ink-4" aria-label="No photo" />
+  );
+};
 
 function toSentenceCase(value?: string | null) {
   const text = (value || "").trim();
@@ -91,14 +100,10 @@ export const FleetTable = ({
                   <td className="px-6 py-5">
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center flex-shrink-0 ring-1 ring-line overflow-hidden relative">
-                        <img
-                          src={v.image || VEHICLE_PLACEHOLDER}
-                          alt={v.plate}
-                          className="w-full h-full object-cover"
-                        />
+                        <VehiclePhoto key={v.image} src={v.image} alt={v.plate} />
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-ink truncate">
+                      <div className="min-w-[150px]">
+                        <p className="text-sm font-medium text-ink">
                           {v.year} {v.make} {v.model}
                         </p>
                         <div className="flex items-center gap-2 mt-1">
