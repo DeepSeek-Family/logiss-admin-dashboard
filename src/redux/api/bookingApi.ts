@@ -108,6 +108,11 @@ export interface IBooking {
   paymentStatus?: string;
   billingMileageSource?: string;
   pricingLegs?: IBookingPricingLeg[];
+  /** Miles measured from the driver's GPS; for comparison, never priced. */
+  actualGpsMileage?: number | null;
+  gpsMileageNote?: string | null;
+  /** Co-pay held on the rider's card for an approved trip. */
+  copayHold?: { status: string; amount: number; reason?: string | null } | null;
   cancellationOutcome?: string;
   noShowOutcome?: string;
   /** Why the trip was cancelled / declined (staff). */
@@ -602,13 +607,17 @@ export const bookingApi = baseApi.injectEndpoints({
       keepUnusedDataFor: 0,
     }),
     /** Conflicts / off duty / no vehicle, asked before an assign is saved (reads only). */
-    getAssignCheck: builder.query<{ warnings: string[] }, { id: string; driverId: string }>({
+    getAssignCheck: builder.query<
+      { warnings: string[]; needsReason?: boolean },
+      { id: string; driverId: string }
+    >({
       query: ({ id, driverId }) => ({
         url: `/booking/${id}/assign-check`,
         method: "GET",
         params: { driverId },
       }),
-      transformResponse: (r: { data?: { warnings?: string[] } }) => ({
+      transformResponse: (r: { data?: { warnings?: string[]; needsReason?: boolean } }) => ({
+        needsReason: r?.data?.needsReason === true,
         warnings: Array.isArray(r?.data?.warnings) ? r.data.warnings : [],
       }),
       keepUnusedDataFor: 0,
@@ -674,7 +683,14 @@ export const bookingApi = baseApi.injectEndpoints({
       ],
     }),
 
-    /** Randomly spreads unassigned bookings across on-duty drivers (runs on a server worker). */
+    /** What Auto-Assign would do, with the reason for each driver. Saves nothing. */
+    previewBulkAssign: builder.mutation<
+      { success: boolean; data: IBulkAssignPreview },
+      IBulkAssignBody
+    >({
+      query: (body) => ({ url: "/booking/bulk-assign-preview", method: "POST", body }),
+    }),
+    /** Assigns the previewed drivers (runs on a server worker). */
     bulkAssignDrivers: builder.mutation<
       { success: boolean; message: string; data: IBulkAssignResult; warnings?: string[] },
       IBulkAssignBody | void
@@ -830,6 +846,24 @@ export interface IBulkAssignBody {
   bookingIds?: string[];
   driverIds?: string[];
   countyId?: string;
+  /** The preview staff confirmed; the server assigns nothing else. */
+  shown?: { bookingId: string; driverId: string }[];
+}
+
+export interface IBulkAssignPreview {
+  totalBookings: number;
+  totalDrivers: number;
+  assignments: {
+    bookingId: string;
+    tripNumber: string;
+    serviceDate: string;
+    pickupTime: string;
+    driverId: string;
+    driverName: string;
+    emptyMiles: number | null;
+    reason: string;
+  }[];
+  skipped: { bookingId: string; tripNumber: string; reason: string }[];
 }
 
 export interface IBulkAssignResult {
@@ -844,6 +878,7 @@ export const {
   useGetBookingByIdQuery,
   useGetRecentAddressesQuery,
   useBulkAssignDriversMutation,
+  usePreviewBulkAssignMutation,
   useGetAllBookingsQuery,
   useGetAllPayersQuery,
   useCalculateBookingPriceMutation,

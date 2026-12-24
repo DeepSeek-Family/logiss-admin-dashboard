@@ -34,3 +34,40 @@ export const pickupAfterSuggestion = (
   suggested24: string,
   editedManually: boolean,
 ): string => (editedManually && current ? current : suggested24);
+
+const minutesOf = (hhmm: string): number | null => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm ?? "").trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/**
+ * Latest moment to book for the pickup time in the form (QA-04, D71-72). The
+ * server sends it for the suggested pickup; a typed time moves it along.
+ */
+export const bookByFor = (
+  suggestion: {
+    pickupTime24: string;
+    latestBookingAt: string | null;
+    minimumNoticeHours: number;
+  } | null,
+  pickup24: string,
+  timeZone: string,
+  now = Date.now(),
+): { label: string; missed: boolean } | null => {
+  if (!suggestion || suggestion.minimumNoticeHours <= 0) return null;
+  const base = Date.parse(suggestion.latestBookingAt ?? "");
+  const suggested = minutesOf(suggestion.pickupTime24);
+  const chosen = minutesOf(pickup24) ?? suggested;
+  if (!Number.isFinite(base) || suggested == null || chosen == null) return null;
+  const at = base + (chosen - suggested) * 60_000;
+  return {
+    label: new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date(at)),
+    missed: now > at,
+  };
+};

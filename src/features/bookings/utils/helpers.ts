@@ -817,6 +817,10 @@ export const mapApiBooking = (b: IBooking) => {
     // was 45 minutes long.
     miles: tripMiles(b, billingMileage),
     billingMileageSource: b.billingMileageSource,
+    /** Driven miles from the driver's GPS; the note says why there are none. */
+    gpsMiles: typeof b.actualGpsMileage === "number" ? b.actualGpsMileage : undefined,
+    gpsMilesNote: b.gpsMileageNote || undefined,
+    copayHold: b.copayHold ?? undefined,
     insideCounty: primaryZone === "inside" ? true : primaryZone === "outside" ? false : undefined,
     recurringBatchId: b.recurringBatchId,
     // Submission time and origin come from the server (QA-07).

@@ -8,7 +8,15 @@ import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
 import { editOutcome } from "@/features/bookings/utils/unsavedFields";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
-import { mergeAssignWarnings } from "../bookings/utils/assignWarnings";
+import {
+  ASSIGN_REASON_LABEL,
+  assignReasonConfirm,
+  bulkAssignCheck,
+  isAssignReasonRefusal,
+  mergeAssignWarnings,
+  withAssignReason,
+  type AssignCheck,
+} from "../bookings/utils/assignWarnings";
 import {
   requiredFieldError,
   pickupOrderError,
@@ -378,7 +386,9 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         mapped.isApproved = "rejected";
       }
       // The reason typed in the confirm dialog (required for a no-show).
-      const payload = withStatusReason(mapped, reason);
+      const payload = isDriverAssign
+        ? withAssignReason(mapped, reason)
+        : withStatusReason(mapped, reason);
       const title = tripActionTitle({
         ref,
         status: payload.bookingStatus ?? (isStatusUpdate ? patch.status : ""),
@@ -398,7 +408,8 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         const outcome = editOutcome({
           ref,
           title: driverCleared
-            ? tripActionTitle({ ref, driverCleared, status: payload.bookingStatus }) : title,
+            ? tripActionTitle({ ref, driverCleared, status: payload.bookingStatus })
+            : title,
           patch,
           payload,
           res,
@@ -407,6 +418,16 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         actionToast({ key: `trip-update:${id}`, ok: true, ...outcome });
         refetchHistory();
       } catch (e: any) {
+        // A conflict the check did not show (it changed, or could not load).
+        if (isDriverAssign && !reason && isAssignReasonRefusal(e)) {
+          setTimeout(() =>
+            openConfirm({
+              ...assignReasonConfirm(`${ref}: ${apiErrorMessage(e)}`),
+              onConfirm: (why) => executeUpdate(why),
+            }),
+          );
+          return;
+        }
         actionToast({
           key: `trip-update:${id}`,
           ok: false,
@@ -426,12 +447,11 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         (drivers || []).find((d) => String(d.id) === String(driverId))?.name;
       // The server sees every trip of the driver, this page only its own rows.
       // If the check can't be loaded the assign still works as before.
-      const serverWarnings = patch.driverId
+      const check: AssignCheck = patch.driverId
         ? await assignCheck({ id, driverId: String(patch.driverId) })
             .unwrap()
-            .then((r) => r.warnings)
-            .catch(() => [] as string[])
-        : [];
+            .catch(() => ({ warnings: [] }))
+        : { warnings: [] };
       openConfirm({
         ...driverAssignConfirm({
           ref,
@@ -440,9 +460,10 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           previousDriverName: existingDriverId
             ? nameOf(existingDriverId) || existingTrip?.driverName
             : undefined,
-          warnings: mergeAssignWarnings(clientWarnings, serverWarnings),
+          warnings: mergeAssignWarnings(clientWarnings, check.warnings),
+          needsReason: check.needsReason,
         }),
-        onConfirm: () => executeUpdate(),
+        onConfirm: (reason) => executeUpdate(reason),
       });
       return;
     }
@@ -474,39 +495,28 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       drivers.find((d) => String(d.id) === String(driverId))?.name || "the selected driver";
     const label = (id: string) => tripRef(findTrip(id) ?? { id });
     // Clashes with the driver's saved trips (server) and among the ticked ones.
-    const checks = await Promise.all(
-      ids.map((id) =>
-        assignCheck({ id, driverId })
-          .unwrap()
-          .then((r) => r.warnings.map((w) => `${label(id)}: ${w}`))
-          .catch(() => [] as string[]),
-      ),
-    );
-    const together = findScheduleConflicts(
-      ids.flatMap((id) => {
-        const t = findTrip(id);
-        return t ? [{ ...t, driverId }] : [];
-      }) as any[],
-      estimateTripDurationMinutes,
-    );
-    const warnings = [
-      ...mergeAssignWarnings(clientWarnings, checks.flat()),
-      ...(together.size
-        ? [`Selected trips overlap each other: ${[...together].map(label).join(", ")}.`]
-        : []),
-    ];
+    const { warnings, needsReason } = await bulkAssignCheck({
+      trips: ids.map((id) => ({
+        id,
+        label: label(id),
+        scheduledTime: findTrip(id)?.scheduledTime,
+      })),
+      clientWarnings,
+      check: (id) => assignCheck({ id, driverId }).unwrap(),
+    });
     const question = `Assign ${driverName} to ${ids.length} selected ${ids.length === 1 ? "trip" : "trips"}?`;
     openConfirm({
       title: "Assign Driver",
       message: warnings.length ? `${question} Check first: ${warnings.join(" ")}` : question,
       confirmText: warnings.length ? "Assign Anyway" : "Assign Driver",
       variant: warnings.length ? "warning" : "primary",
-      onConfirm: async () => {
+      ...(needsReason ? { reasonLabel: ASSIGN_REASON_LABEL, reasonRequired: true } : {}),
+      onConfirm: async (reason) => {
         const results = await Promise.allSettled(
           ids.map((id) =>
             updateBookingMutation({
               id,
-              payload: mapPatchToApiPayload(driverAssignPatch(driverId)),
+              payload: withAssignReason(mapPatchToApiPayload(driverAssignPatch(driverId)), reason),
             }).unwrap(),
           ),
         );
@@ -584,9 +594,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       {cancelTargetId && (
         <CancelTripModal
           bookingId={cancelTargetId}
-          tripLabel={tripRef(
-            findTrip(cancelTargetId) ?? { id: cancelTargetId },
-          )}
+          tripLabel={tripRef(findTrip(cancelTargetId) ?? { id: cancelTargetId })}
           onClose={() => setCancelTargetId(null)}
           onSeriesCancelled={() => {
             setSelectedTripId(null);
@@ -617,9 +625,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         {activeTab === "trips" ? (
           <div>
             <h1 className="type-page-title">Trip History</h1>
-            <p className="text-sm text-ink-4 mt-0.5">
-              Completed, cancelled and past trip records
-            </p>
+            <p className="text-sm text-ink-4 mt-0.5">Completed, cancelled and past trip records</p>
           </div>
         ) : (
           <div>

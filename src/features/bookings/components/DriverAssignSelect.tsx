@@ -346,6 +346,11 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
                           >
                             {driverDutyStatusLabel(s.driver)}
                           </p>
+                          {pickProblems(s).length === 0 && s.tags.length > 0 && (
+                            <p className="text-xs text-ink-4 truncate">
+                              {s.tags.filter((t) => t !== "off-duty").join(" · ")}
+                            </p>
+                          )}
                           {pickProblems(s).length > 0 && (
                             <p className="text-xs font-medium text-urgent">
                               {pickProblems(s).join(" · ")}

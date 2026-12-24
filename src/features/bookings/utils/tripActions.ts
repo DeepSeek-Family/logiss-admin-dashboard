@@ -3,6 +3,7 @@
  * Trip History — the status confirm dialog, the no-show request, the one toast
  * title per action, and the required-field checks before a save.
  */
+import { ASSIGN_REASON_LABEL, warningsNeedReason } from "./assignWarnings";
 import { cancelOrDeclinePayload, statusLabel, CANCEL_NOTE_MAX, toApiTime } from "./helpers";
 
 /** Server max for `noShowReason` (booking.validation.ts). */
@@ -60,6 +61,8 @@ export const driverAssignConfirm = (input: {
   driverName?: string;
   previousDriverName?: string;
   warnings: readonly string[];
+  /** The server's own answer; without it the warnings decide. */
+  needsReason?: boolean;
 }): Omit<StatusConfirm, "variant"> & { variant: "primary" | "warning" } => {
   const { ref, noun, driverName, previousDriverName, warnings } = input;
   const base = { title: "Confirm Driver Assignment", reasonRequired: false } as const;
@@ -79,6 +82,9 @@ export const driverAssignConfirm = (input: {
     message: warnings.length ? `${question} Check first: ${warnings.join(" ")}` : question,
     confirmText: warnings.length ? "Assign Anyway" : "Assign Driver",
     variant: warnings.length ? "warning" : "primary",
+    ...(input.needsReason || warningsNeedReason(warnings)
+      ? { reasonLabel: ASSIGN_REASON_LABEL, reasonRequired: true }
+      : {}),
   };
 };
 

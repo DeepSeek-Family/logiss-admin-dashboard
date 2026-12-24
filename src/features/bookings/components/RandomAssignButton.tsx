@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Loader2, Shuffle } from "lucide-react";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
-import { ConfirmationModal } from "@/shared/components/ui";
 import {
   useBulkAssignDriversMutation,
   useGetAllAssignedBookingsQuery,
+  type IBulkAssignBody,
 } from "@/redux/api/bookingApi";
 import { apiErrorMessage } from "../utils/helpers";
+import { AutoAssignPreview } from "./AutoAssignPreview";
 
 type Props = {
   /** Same county filter the list uses ("all" = no filter). */
@@ -18,8 +19,8 @@ type Props = {
 };
 
 /**
- * "Ready to Assign" toolbar button: the server worker shuffles the on-duty
- * drivers and hands them unassigned bookings one at a time; each driver gets a push.
+ * "Ready to Assign" toolbar button: shows which driver the server suggests for
+ * each unassigned booking and why, then assigns exactly those.
  */
 export const RandomAssignButton = ({
   countyFilter,
@@ -44,14 +45,15 @@ export const RandomAssignButton = ({
   const useSelection = selectedTrips.length > 0;
   const targetCount = useSelection ? selectedTrips.length : unassignedCount;
 
-  const run = async () => {
+  const request: IBulkAssignBody = useSelection
+    ? { bookingIds: selectedTrips }
+    : countyId
+      ? { countyId }
+      : {};
+
+  const run = async (shown: NonNullable<IBulkAssignBody["shown"]>) => {
     try {
-      const body = useSelection
-        ? { bookingIds: selectedTrips }
-        : countyId
-          ? { countyId }
-          : {};
-      const res = await bulkAssign(body).unwrap();
+      const res = await bulkAssign({ ...request, shown }).unwrap();
       const r = res.data;
       const skipped = Array.isArray(r?.skipped) ? r.skipped.length : 0;
       actionToast({
@@ -60,14 +62,18 @@ export const RandomAssignButton = ({
         title: `${r?.assigned ?? 0} booking(s) assigned to ${r?.totalDrivers ?? 0} active driver(s)`,
         warnings: [
           skipped
-            ? `${skipped} booking(s) skipped: already taken, or no free driver with a fitting vehicle`
+            ? `${skipped} booking(s) skipped: already taken, changed since the preview, or no free driver with a fitting vehicle`
             : null,
           ...responseWarnings(res),
         ],
       });
       onAssigned?.();
     } catch (e: any) {
-      actionToast({ key: "random-assign", ok: false, title: apiErrorMessage(e, "Random assign failed") });
+      actionToast({
+        key: "random-assign",
+        ok: false,
+        title: apiErrorMessage(e, "Auto-Assign failed"),
+      });
     } finally {
       setOpen(false);
     }
@@ -79,7 +85,7 @@ export const RandomAssignButton = ({
         type="button"
         disabled={isLoading || targetCount === 0}
         onClick={() => setOpen(true)}
-        title="Spread unassigned bookings across on-duty drivers who have a vehicle and no trip within an hour"
+        title="Suggest the closest suitable on-duty driver for each unassigned booking"
         className={`inline-flex items-center gap-2 px-3 h-9 rounded-xl text-xs font-semibold bg-primary text-white shadow-sm hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:pointer-events-none ${className}`}
       >
         {isLoading ? <Loader2 size={14} className="animate-spin" /> : <Shuffle size={14} />}
@@ -90,20 +96,14 @@ export const RandomAssignButton = ({
             : `Auto-Assign ${unassignedCount} Unassigned to Active Drivers`}
       </button>
 
-      <ConfirmationModal
-        isOpen={open}
-        title="Auto-Assign Bookings to Active Drivers"
-        message={
-          useSelection
-            ? `Assign the ${selectedTrips.length} selected booking(s) to on-duty drivers, in random order? Only drivers with an active vehicle and no trip within an hour are used; bookings that already have a driver, or that nobody can take, are skipped. Wheelchair and stretcher riders only go to a matching vehicle. Each driver gets a push notification.`
-            : `Assign all ${unassignedCount} unassigned booking(s) to on-duty drivers, in random order? Only drivers with an active vehicle and no trip within an hour are used; bookings nobody can take are skipped. Wheelchair and stretcher riders only go to a matching vehicle. Each driver gets a push notification.`
-        }
-        confirmText="Assign"
-        variant="primary"
-        isLoading={isLoading}
-        onConfirm={run}
-        onClose={() => !isLoading && setOpen(false)}
-      />
+      {open && (
+        <AutoAssignPreview
+          request={request}
+          isSaving={isLoading}
+          onConfirm={run}
+          onClose={() => !isLoading && setOpen(false)}
+        />
+      )}
     </>
   );
 };
