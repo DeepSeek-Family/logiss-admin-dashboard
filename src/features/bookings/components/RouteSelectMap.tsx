@@ -277,7 +277,7 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
                 key={l}
                 type="button"
                 onClick={() => setActiveLeg(l)}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded ${
+                className={`px-2.5 py-1 text-xs font-medium rounded ${
                   activeLeg === l ? "bg-primary text-white" : "text-ink-4"
                 }`}
               >
@@ -338,7 +338,7 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
                   />
                   <span className="truncate text-ink">via {option.description}</span>
                   {index === 0 && (
-                    <span className="shrink-0 px-1.5 py-0.5 rounded bg-accent-light text-accent text-[10px] font-semibold">
+                    <span className="shrink-0 px-1.5 py-0.5 rounded bg-accent-light text-accent text-xs font-semibold">
                       Shortest
                     </span>
                   )}
@@ -351,7 +351,7 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
             );
           })}
         {!loading && options.length > 0 && (
-          <p className="px-3 pt-1 text-[11px] text-ink-4">
+          <p className="px-3 pt-1 text-xs text-ink-4">
             The selected route's miles are used for the price and saved on the booking.
           </p>
         )}
