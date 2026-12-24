@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/shared/components/ui";
 import {
+  useGetCountyReportFieldsQuery,
   useGetTripHistoryExportFieldsQuery,
   type ITripHistoryExportField,
 } from "@/redux/api/bookingApi";
@@ -30,14 +31,23 @@ interface TripHistoryExportModalProps {
   isOpen: boolean;
   isExporting: boolean;
   selectedBookingCount: number;
+  /** Trips the current filters match, on all pages. */
+  totalCount: number;
+  /** The filters in words; empty = none. */
+  filters: string[];
   onClose: () => void;
-  onExport: (type: FileExportType, fields: string[]) => Promise<boolean>;
+  /** The one funding source filtered; "" = none, so no report of its own. */
+  countyId: string;
+  onExport: (type: FileExportType, fields: string[], countyReport: boolean) => Promise<boolean>;
 }
 
 export const TripHistoryExportModal = ({
   isOpen,
   isExporting,
   selectedBookingCount,
+  totalCount,
+  filters,
+  countyId,
   onClose,
   onExport,
 }: TripHistoryExportModalProps) => {
@@ -51,12 +61,22 @@ export const TripHistoryExportModal = ({
     { skip: !isOpen },
   );
   const fields = data?.data || [];
+  // QA 23 Dec 2026: the file a funding source asks for, in its own columns.
+  const [wantsReport, setWantsReport] = useState(false);
+  const oneSource = Boolean(countyId) && !countyId.includes(",");
+  const countyReport = wantsReport && oneSource;
+  const {
+    currentData: report,
+    isFetching: reportLoading,
+    isError: reportFailed,
+  } = useGetCountyReportFieldsQuery(countyId, { skip: !isOpen || !countyReport });
 
   useEffect(() => {
     if (!isOpen) {
       initializedRef.current = false;
       setSelectedKeys([]);
       setSearch("");
+      setWantsReport(false);
       return;
     }
     dialogRef.current?.focus();
@@ -64,7 +84,10 @@ export const TripHistoryExportModal = ({
 
   useEffect(() => {
     if (isOpen && fields.length > 0 && !initializedRef.current) {
-      setSelectedKeys(fields.map((field) => field.key));
+      // Internal notes are staff-only: added on purpose, never by default.
+      setSelectedKeys(
+        fields.map((field) => field.key).filter((key) => key !== "internalPrivateNote"),
+      );
       initializedRef.current = true;
     }
   }, [fields, isOpen]);
@@ -104,8 +127,8 @@ export const TripHistoryExportModal = ({
   };
 
   const submit = async () => {
-    if (selectedKeys.length === 0 || isExporting) return;
-    const succeeded = await onExport(format, selectedKeys);
+    if ((countyReport ? !report : selectedKeys.length === 0) || isExporting) return;
+    const succeeded = await onExport(format, countyReport ? [] : selectedKeys, countyReport);
     if (succeeded) onClose();
   };
 
@@ -148,6 +171,12 @@ export const TripHistoryExportModal = ({
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+          {selectedBookingCount === 0 && (
+            <div className="rounded-xl border border-line-2 bg-bg px-3.5 py-2.5 text-xs text-ink-3">
+              This export will include {totalCount} {totalCount === 1 ? "trip" : "trips"} from all
+              pages. {filters.length ? `Filters: ${filters.join(" · ")}.` : "No filters applied."}
+            </div>
+          )}
           {selectedBookingCount > 0 && (
             <div className="rounded-xl border border-primary/20 bg-primary-tint/40 px-3.5 py-2.5 text-xs text-primary-dark">
               This export will include only the {selectedBookingCount} selected booking
@@ -185,7 +214,63 @@ export const TripHistoryExportModal = ({
             </div>
           </fieldset>
 
-          <section aria-labelledby="trip-export-columns-title">
+          <fieldset>
+            <legend className="mb-2 text-xs font-semibold text-ink">Layout</legend>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { report: false, label: "Columns I choose" },
+                { report: true, label: "Funding source report" },
+              ].map((o) => (
+                <label
+                  key={o.label}
+                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${countyReport === o.report ? "border-primary bg-primary-tint/40 text-primary-dark" : "border-line-2 text-ink-3"} ${o.report && !oneSource ? "opacity-50" : "cursor-pointer"}`}
+                >
+                  <input
+                    type="radio"
+                    name="trip-export-layout"
+                    checked={countyReport === o.report}
+                    disabled={isExporting || (o.report && !oneSource)}
+                    onChange={() => setWantsReport(o.report)}
+                  />
+                  {o.label}
+                </label>
+              ))}
+            </div>
+            {!oneSource && (
+              <p className="mt-2 text-xs text-ink-4">
+                For the funding source report, first filter the list to one funding source.
+              </p>
+            )}
+          </fieldset>
+
+          {countyReport && (
+            <section aria-label="Report columns" className="space-y-2">
+              {reportFailed ? (
+                <p className="text-xs text-urgent">Could not load the columns of this report.</p>
+              ) : reportLoading || !report ? (
+                <p className="text-xs text-ink-4">Loading the report columns...</p>
+              ) : (
+                <>
+                  <p className="text-xs text-ink-3">
+                    {report.templateName}: only completed, cancelled and no-show trips are included.
+                    {report.configured
+                      ? ""
+                      : " No columns are set in Funding Source Setup, so the standard ones are used."}
+                  </p>
+                  <ol className="grid max-h-64 list-inside list-decimal grid-cols-1 gap-1 overflow-y-auto rounded-xl border border-line-2 p-3 text-xs text-ink sm:grid-cols-2">
+                    {report.columns.map((c, i) => (
+                      <li key={`${i}-${c.name}`} className={c.known ? "" : "text-urgent"}>
+                        {c.name}
+                        {c.known ? "" : " (not recognized, will be empty)"}
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+            </section>
+          )}
+
+          <section aria-labelledby="trip-export-columns-title" hidden={countyReport}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 id="trip-export-columns-title" className="text-xs font-semibold text-ink">
@@ -294,7 +379,10 @@ export const TripHistoryExportModal = ({
             type="button"
             size="sm"
             icon={isExporting ? Loader2 : Download}
-            disabled={isExporting || isLoading || isError || selectedKeys.length === 0}
+            disabled={
+              isExporting ||
+              (countyReport ? !report : isLoading || isError || selectedKeys.length === 0)
+            }
             onClick={submit}
             className={isExporting ? "[&_svg]:animate-spin" : ""}
           >

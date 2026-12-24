@@ -5,11 +5,12 @@ import { SearchInput } from "@/shared/components/ui/SearchInput";
 import { formatShortDate, formatTime, money, formatTripId } from "@/utils/helpers";
 import type { MappedPayment } from "../utils/helpers";
 
-const STATUS_FILTERS = ["all", "paid", "pending"];
+const STATUS_FILTERS = ["all", "paid", "pending", "failed"];
 
 const STATUS_VARIANT: Record<string, string> = {
   paid: "accent",
   pending: "warning",
+  failed: "urgent",
   refunded: "urgent",
 };
 
@@ -205,6 +206,11 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                     >
                       {txn.status}
                     </Badge>
+                    {txn.failureReason && (
+                      <p className="mx-auto mt-1 max-w-[200px] whitespace-normal text-xs text-ink-4">
+                        {txn.failureReason}
+                      </p>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -115,7 +115,17 @@ export const mapApiDriver = (driver: IDriverUser) => {
 
   const assignedVehicle = vehicleFromDriverAssign(driver);
   const vehicle = assignedVehicle
-    ? { make: assignedVehicle.make, plate: assignedVehicle.plate, type: assignedVehicle.type }
+    ? {
+        make: assignedVehicle.make,
+        plate: assignedVehicle.plate,
+        type: assignedVehicle.type,
+        maxPassengers: assignedVehicle.maxPassengers,
+        wheelchairCapacity: assignedVehicle.wheelchairCapacity,
+        rampOrLift: assignedVehicle.rampOrLift,
+        hasSecurement: assignedVehicle.hasSecurement,
+        depotAddress: assignedVehicle.depotAddress,
+        depotLocation: assignedVehicle.depotLocation,
+      }
     : undefined;
 
   return {

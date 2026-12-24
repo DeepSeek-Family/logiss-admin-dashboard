@@ -8,6 +8,8 @@ import {
   formatDutyDate,
   formatDutyTime,
   formatDurationMs,
+  isLongDuty,
+  LONG_DUTY_NOTE,
   openSessionStart,
 } from "@/features/drivers/utils/dutyLogHelpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
@@ -124,6 +126,11 @@ export const ActiveTripsTable = ({
                       </td>
                       <td className="px-3 xl:px-6 py-3 xl:py-4 whitespace-nowrap text-sm font-bold tabular-nums text-primary">
                         {formatDurationMs(activeDutyDurationMs(duty))}
+                        {isLongDuty(activeDutyDurationMs(duty)) && (
+                          <span className="block whitespace-normal text-xs font-medium text-urgent">
+                            {LONG_DUTY_NOTE}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

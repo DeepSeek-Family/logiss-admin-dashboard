@@ -177,7 +177,7 @@ const SystemLogsPage = () => {
                 <input
                   value={entityIdInput}
                   onChange={(event) => setEntityIdInput(event.target.value)}
-                  placeholder="Enter entity ID"
+                  placeholder="Trip number (LOGISS-970FF7) or ID"
                   className="h-10 w-full rounded-xl border border-line-2 bg-white pl-9 pr-3 text-xs text-ink outline-none focus:border-primary"
                 />
               </div>

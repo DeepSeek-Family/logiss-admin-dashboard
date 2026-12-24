@@ -10,6 +10,12 @@ export interface Vehicle {
   vinNumber: string;
   configurationType: string;
   maxPassengers: number;
+  wheelchairCapacity?: number;
+  rampOrLift?: "none" | "ramp" | "lift";
+  hasSecurement?: boolean;
+  depotAddress?: string;
+  /** [longitude, latitude] */
+  depotLocation?: number[];
   odometer: number;
   nextServiceDate: string;
   carrierProvider: string;

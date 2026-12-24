@@ -43,6 +43,14 @@ export const isUnassignedWork = (trip: ScheduleTrip): boolean =>
   !isClosedTrip(trip) &&
   (!hasDriver(trip) || trip.status === "unassigned" || trip.status === "pending_review");
 
+/** Bulk assign: approved, not started, and not a Will Call return still waiting. */
+export const canAssignInSchedule = (trip: ScheduleTrip & { awaitingWillCall?: boolean }): boolean =>
+  !isClosedTrip(trip) &&
+  !trip.awaitingWillCall &&
+  trip.isApproved !== "pending" &&
+  ["confirmed", "assigned"].includes(lower(trip.rawStatus)) &&
+  lower(trip.status) !== "arrived";
+
 /**
  * Trip ids that clash: the same driver (or the same vehicle) on two open trips
  * whose times overlap. Unassigned and closed trips never conflict.
@@ -120,4 +128,31 @@ export const scheduleTotalTrips = (
 ): number => {
   if (isToday && onboarding?.todayTotalTrips != null) return onboarding.todayTotalTrips;
   return typeof listTotal === "number" && listTotal >= loadedTrips ? listTotal : loadedTrips;
+};
+
+const STARTED = new Set([
+  "dispatched",
+  "en_route",
+  "arrived",
+  "in_trip",
+  "in-progress",
+  "trip-started",
+]);
+
+/**
+ * Every trip in exactly one box, so the cards add up to the total
+ * (QA 23 Dec 2026: 13 trips, 3 assigned, 0 unassigned).
+ */
+export const scheduleBuckets = (trips: ScheduleTrip[]) => {
+  const counts = { assigned: 0, unassigned: 0, inProgress: 0, completed: 0, closed: 0 };
+  for (const t of trips) {
+    const states = [lower(t.status), lower(t.rawStatus)];
+    if (isClosedTrip(t)) {
+      if (states.some((s) => s === "completed" || s === "trip-completed")) counts.completed += 1;
+      else counts.closed += 1;
+    } else if (isUnassignedWork(t)) counts.unassigned += 1;
+    else if (states.some((s) => STARTED.has(s))) counts.inProgress += 1;
+    else counts.assigned += 1;
+  }
+  return counts;
 };

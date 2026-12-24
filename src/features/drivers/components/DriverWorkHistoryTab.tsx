@@ -4,7 +4,7 @@ import { AlertTriangle, Clock, Loader2, RefreshCw } from "lucide-react";
 import { Badge, Button, EmptyState, Pagination, UsDateInput } from "@/shared/components/ui";
 import { useGetDriverDutyLogsQuery } from "@/redux/api/driversApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
-import { defaultDutyLogRange, formatDutyTime, mapDutyLogRow } from "../utils/dutyLogHelpers";
+import { LONG_DUTY_NOTE, defaultDutyLogRange, formatDutyTime, mapDutyLogRow } from "../utils/dutyLogHelpers";
 
 const LOGS_LIMIT = 10;
 
@@ -147,6 +147,9 @@ export const DriverWorkHistoryTab: React.FC<DriverWorkHistoryTabProps> = ({ driv
                       </td>
                       <td className="px-4 py-3 text-xs font-bold tabular-nums text-primary">
                         {log.totalFormatted}
+                        {log.tooLong && (
+                          <span className="block text-xs font-medium text-urgent">{LONG_DUTY_NOTE}</span>
+                        )}
                       </td>
                     </tr>
                   );

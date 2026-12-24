@@ -36,11 +36,11 @@ describe("P2a: Scheduled 'TODAY' is the business day", () => {
 
   it("the Scheduled page uses the business day for TODAY, the Today button and the first load", () => {
     const tab = src("../../components/ScheduleTab.tsx");
-    expect(tab).toContain("const isToday = isBusinessToday(selectedDate);");
+    expect(tab).toContain("isBusinessToday(selectedDate);");
     expect(tab).toContain("useState<Date>(() => businessTodayDate())");
-    expect(tab).toContain("setSelectedDate(businessTodayDate())");
+    expect(tab).toContain("pickDay(businessTodayDate())");
     expect(tab).not.toMatch(/isSameCalendarDay\(selectedDate, new Date\(\)\)/);
-    expect(tab).not.toMatch(/setSelectedDate\(new Date\(\)\)/);
+    expect(tab).not.toMatch(/(setSelectedDate|pickDay)\(new Date\(\)\)/);
     // The "now" line is on the business clock, not the browser's hour.
     expect(tab).toContain("pctFromMinutes(businessMinutesNow())");
     const page = src("../../TripHistoryPage.tsx");

@@ -14,16 +14,23 @@ import {
   UserMinus,
 } from "lucide-react";
 import { Avatar, Badge, TripStatusBadge } from "@/shared/components/ui";
-import { formatTime, formatUsDate } from "@/utils/helpers";
+import { formatUsDate } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import {
-  addMinutes,
-  estimateTripDurationMinutes,
   formatDurationMinutes,
   formatLocalDateKey,
   isSameCalendarDay,
 } from "../utils/dateTime";
 import { routeStopText } from "../utils/schedule";
+import {
+  actualRideMinutes,
+  buildRunSheet,
+  emptyMiles,
+  isDrivenTrip,
+  type RunSheetLeg,
+  wallClock,
+} from "../utils/runSheet";
+import { useRunSheetRoutes } from "../utils/useRunSheetRoutes";
 import { mobilityLabel } from "@/features/bookings/utils/helpers";
 
 interface DriverDayPanelProps {
@@ -38,7 +45,14 @@ interface DriverDayPanelProps {
   updateTrip?: TripUpdateHandler;
 }
 
-const DEPOT_BUFFER_MIN = 15; // pull-out / pull-in depot travel allowance
+/** "18m drive, 9.4 mi"; empty when the road time is not known. */
+const legText = (leg?: RunSheetLeg): string =>
+  [
+    leg?.minutes != null && `${formatDurationMinutes(leg.minutes)} drive`,
+    leg?.miles != null && `${leg.miles.toFixed(1)} mi`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
   driver,
@@ -52,7 +66,7 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
   const dayTrips = useMemo(() => {
     return (trips || [])
       .filter((t: any) => {
-        if (String(t?.driverId) !== String(driver?.id) || t.status === "cancelled") return false;
+        if (String(t?.driverId) !== String(driver?.id) || !isDrivenTrip(t)) return false;
         const targetDateKey = formatLocalDateKey(date);
         return t?.serviceDate
           ? t.serviceDate === targetDateKey
@@ -61,49 +75,33 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
       .sort((a, b) => new Date(a.scheduledTime).getTime() - new Date(b.scheduledTime).getTime());
   }, [trips, driver, date]);
 
-  // Build the run sheet: pull-out → trips (with gaps) → pull-in.
-  const segments = useMemo(() => {
-    const segs: any[] = [];
-    if (dayTrips.length === 0) return segs;
-
-    const firstStart = new Date(dayTrips[0].scheduledTime);
-    segs.push({
-      kind: "pullout",
-      time: addMinutes(firstStart, -DEPOT_BUFFER_MIN),
-      to: routeStopText(dayTrips[0], "pickup"),
-    });
-
-    dayTrips.forEach((t: any, i: number) => {
-      const start = new Date(t.scheduledTime);
-      const end = addMinutes(start, estimateTripDurationMinutes(t));
-      if (i > 0) {
-        const prev = dayTrips[i - 1];
-        const prevEnd = addMinutes(new Date(prev.scheduledTime), estimateTripDurationMinutes(prev));
-        const gapMin = (start.getTime() - prevEnd.getTime()) / 60000;
-        if (gapMin < -1) segs.push({ kind: "conflict", mins: Math.abs(gapMin) });
-        else if (gapMin > 5) segs.push({ kind: "gap", mins: gapMin });
-      }
-      segs.push({ kind: "trip", trip: t, start, end });
-    });
-
-    const last = dayTrips[dayTrips.length - 1];
-    const lastEnd = addMinutes(new Date(last.scheduledTime), estimateTripDurationMinutes(last));
-    segs.push({ kind: "pullin", time: lastEnd, from: routeStopText(last, "dropoff") });
-    return segs;
-  }, [dayTrips]);
+  const depotPoint = driver?.vehicle?.depotLocation as number[] | undefined;
+  const [depotLng, depotLat] = depotPoint ?? [];
+  const depot = useMemo(
+    () =>
+      Number.isFinite(depotLat) && Number.isFinite(depotLng)
+        ? { lat: Number(depotLat), lng: Number(depotLng) }
+        : null,
+    [depotLat, depotLng],
+  );
+  const { routes, loading: routesLoading } = useRunSheetRoutes(dayTrips, depot);
+  const segments = useMemo<any[]>(() => buildRunSheet(dayTrips as any[], routes), [dayTrips, routes]);
 
   const totalMiles = dayTrips.reduce((s: number, t: any) => s + (Number(t.miles) || 0), 0);
-  const firstStart = dayTrips[0] ? new Date(dayTrips[0].scheduledTime) : null;
-  const lastEnd = dayTrips.length
-    ? addMinutes(
-        new Date(dayTrips[dayTrips.length - 1].scheduledTime),
-        estimateTripDurationMinutes(dayTrips[dayTrips.length - 1]),
-      )
-    : null;
+  const withoutRider = emptyMiles(routes);
+  // Pull-out to pull-in; without a depot, first pickup to last drop-off.
+  const tripSegments = segments.filter((s) => s.kind === "trip");
+  const dutyStart = segments[0]?.time ?? tripSegments[0]?.start;
+  const dutyEnd = segments[segments.length - 1]?.time ?? tripSegments[tripSegments.length - 1]?.end;
   const dutyWindow =
-    firstStart && lastEnd
-      ? `${formatTime(firstStart.toISOString())} – ${formatTime(lastEnd.toISOString())}`
+    dutyStart && dutyEnd
+      ? `${wallClock(dutyStart)} – ${wallClock(dutyEnd)}`
       : "—";
+  const depotHint = routesLoading
+    ? "Checking the drive…"
+    : depot
+      ? "Drive time not available"
+      : "No depot address: add it to the vehicle in Fleet";
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex justify-end">
@@ -138,14 +136,20 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
               <p className="text-sm font-bold text-ink">{dayTrips.length}</p>
             </div>
             <div className="px-3 py-2 bg-white border rounded-xl border-line-2">
-              <p className="text-xs font-semibold uppercase text-ink-4">Miles</p>
+              <p className="text-xs font-semibold uppercase text-ink-4">Miles (est.)</p>
               <p className="text-sm font-bold text-ink">{totalMiles.toFixed(1)}</p>
             </div>
             <div className="px-3 py-2 bg-white border rounded-xl border-line-2">
-              <p className="text-xs font-semibold uppercase text-ink-4">On Duty</p>
+              <p className="text-xs font-semibold uppercase text-ink-4">On Duty (est.)</p>
               <p className="text-xs font-bold leading-tight text-ink">{dutyWindow}</p>
             </div>
           </div>
+          {withoutRider != null && (
+            <p className="mt-3 text-xs text-ink-3">
+              Empty miles (est.): <span className="font-semibold">{withoutRider.toFixed(1)}</span>
+              {depot ? "" : ", without the depot drives"}
+            </p>
+          )}
           <p className="mt-3 text-xs text-ink-4">
             {`${date.toLocaleDateString("en-US", { weekday: "long" })}, ${formatUsDate(date)}`}
           </p>
@@ -180,11 +184,12 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                           Pull-Out
                         </p>
                         <span className="text-xs font-semibold text-ink-3">
-                          {formatTime(seg.time.toISOString())}
+                          {seg.time ? wallClock(seg.time) : "—"}
                         </span>
                       </div>
                       <p className="text-xs text-ink-4 mt-0.5">
-                        Depot → {seg.to || "first pickup"}
+                        Depot → {routeStopText(seg.trip, "pickup") || "first pickup"}
+                        {` (${legText(seg.leg) || depotHint})`}
                       </p>
                     </div>
                   );
@@ -200,25 +205,41 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                           Pull-In
                         </p>
                         <span className="text-xs font-semibold text-ink-3">
-                          {formatTime(seg.time.toISOString())}
+                          {seg.time ? wallClock(seg.time) : "—"}
                         </span>
                       </div>
                       <p className="text-xs text-ink-4 mt-0.5">
-                        {seg.from || "last drop-off"} → Depot
+                        {routeStopText(seg.trip, "dropoff") || "last drop-off"} → Depot
+                        {` (${legText(seg.leg) || depotHint})`}
                       </p>
                     </div>
                   );
                 }
-                if (seg.kind === "gap") {
+                if (seg.kind === "tight") {
                   return (
-                    <div key={`gap-${i}`} className="relative my-2 ml-1">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-4 bg-bg border border-line-2 rounded-full px-2.5 py-1">
-                        <Coffee size={10} /> Standby · {formatDurationMinutes(seg.mins)}
+                    <div key={`tight-${i}`} className="relative my-2 ml-1">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-urgent bg-urgent-light/40 border border-urgent/20 rounded-full px-2.5 py-1">
+                        <AlertTriangle size={10} /> Not enough time: {legText(seg.leg)}, only{" "}
+                        {formatDurationMinutes(seg.gapMins)} between trips
                       </div>
                     </div>
                   );
                 }
-                if (seg.kind === "conflict") {
+                if (seg.kind === "gap") {
+                  const parts = [
+                    legText(seg.leg) && `Empty: ${legText(seg.leg)}`,
+                    seg.standbyMins > 5 && `Standby ${formatDurationMinutes(seg.standbyMins)}`,
+                  ].filter(Boolean);
+                  if (!parts.length) return null;
+                  return (
+                    <div key={`gap-${i}`} className="relative my-2 ml-1">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-4 bg-bg border border-line-2 rounded-full px-2.5 py-1">
+                        <Coffee size={10} /> {parts.join(" · ")}
+                      </div>
+                    </div>
+                  );
+                }
+                if (seg.kind === "overlap") {
                   return (
                     <div key={`cf-${i}`} className="relative my-2 ml-1">
                       <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-urgent bg-urgent-light/40 border border-urgent/20 rounded-full px-2.5 py-1">
@@ -245,9 +266,9 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-xs font-bold text-ink flex items-center gap-1.5">
                           <Clock size={11} className="text-ink-4" />
-                          {formatTime(seg.start.toISOString())}{" "}
+                          {wallClock(seg.start)}{" "}
                           <span className="font-normal text-ink-4">
-                            – {formatTime(seg.end.toISOString())}
+                            – {wallClock(seg.end)}
                           </span>
                         </span>
                         <TripStatusBadge status={t.status} className="text-xs" />
@@ -272,6 +293,11 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                           {mobilityLabel(t.mobility)}
                         </Badge>
                         {t.miles && <span className="text-xs text-ink-4">{t.miles} mi</span>}
+                        <span className="text-xs text-ink-4">
+                          {actualRideMinutes(t) != null
+                            ? `Actual ride ${formatDurationMinutes(actualRideMinutes(t) as number)}`
+                            : "Estimated times"}
+                        </span>
                       </div>
                     </button>
 

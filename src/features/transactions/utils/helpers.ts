@@ -12,9 +12,12 @@ export const mapApiPayment = (payment: IPayment) => {
   return {
     id: payment._id,
     shortId: `TXN-${payment._id.slice(-6).toUpperCase()}`,
-    txnNumber: payment.txnNumber || "",
+    // A failed charge has no Stripe number.
+    txnNumber: payment.paymentStatus === "failed" ? "" : payment.txnNumber || "",
+    failureReason: payment.paymentStatus === "failed" ? payment.failureReason || "" : "",
     tripId: bookingId,
-    date: payment.createdAt || payment.updatedAt || "",
+    // Last change: when it was paid, or when the last attempt failed.
+    date: payment.updatedAt || payment.createdAt || "",
     amount: Number(payment.price) || 0,
     status: String(payment.paymentStatus || "pending").toLowerCase(),
     rider: {

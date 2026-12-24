@@ -195,9 +195,9 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
     if (!s) return [];
     const name = s.driver.name || "This driver";
     const out: string[] = [];
-    if (!isDriverOnDuty(s.driver)) out.push(`${name} is off duty — assigned anyway`);
-    if (s.conflict) out.push(`${name} has an overlapping trip — force-assigned`);
-    if (!s.fit) out.push(`${name}'s vehicle may not fit a ${trip.mobility} rider — assigned anyway`);
+    if (!isDriverOnDuty(s.driver)) out.push(`${name} is off duty.`);
+    if (s.conflict) out.push(`${name} has an overlapping trip.`);
+    if (!s.fit) out.push(`${name}'s vehicle may not fit a ${trip.mobility} rider.`);
     return out;
   };
 

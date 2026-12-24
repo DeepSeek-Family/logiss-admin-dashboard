@@ -1,9 +1,22 @@
 import { useState } from "react";
 import { AlertTriangle, Clock, X } from "lucide-react";
 import { Card, Button } from "@/shared/components/ui";
-import { useGetCancelPreviewQuery } from "@/redux/api/bookingApi";
+import {
+  useCancelBookingSeriesMutation,
+  useGetBookingSeriesQuery,
+  useGetCancelPreviewQuery,
+} from "@/redux/api/bookingApi";
+import { SeriesTripList } from "@/features/bookings/components/SeriesTripList";
+import {
+  cancelScopeOptions,
+  totalCancelFee,
+  tripsInScope,
+  type CancelScope,
+} from "@/features/bookings/utils/series";
+import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
 import { formatTripId, money } from "@/utils/helpers";
-import { CANCEL_NOTE_MAX, cancelDialogTitle } from "@/features/bookings/utils/helpers";
+import { apiErrorMessage, CANCEL_NOTE_MAX, cancelDialogTitle } from "@/features/bookings/utils/helpers";
+import { stillOpenLines } from "@/features/bookings/utils/tripActions";
 
 interface CancelTripModalProps {
   onClose: () => void;
@@ -18,6 +31,8 @@ interface CancelTripModalProps {
   bookingId?: string;
   /** Single cancel: the trip number shown in the title ("#LOGISS-30D8E3"). */
   tripLabel?: string;
+  /** Both legs / a series were cancelled here (this dialog also closes). */
+  onSeriesCancelled?: () => void;
 }
 
 export const CancelTripModal = ({
@@ -29,6 +44,7 @@ export const CancelTripModal = ({
   noShowCharge = 0,
   bookingId,
   tripLabel,
+  onSeriesCancelled,
 }: CancelTripModalProps) => {
   const [reason, setReason] = useState("Rider Request");
   const [note, setNote] = useState("");
@@ -51,6 +67,19 @@ export const CancelTripModal = ({
     },
     { key: "noShow", title: "No-show rules", rules: noShowRules, active: reason === "No Show" },
   ].filter((r) => r.rules.length > 0);
+  // QA 23 Dec 2026: cancel this trip, both legs, later dates or the series.
+  // A no-show is always one trip.
+  const { data: seriesTrips } = useGetBookingSeriesQuery(bookingId ?? "", {
+    skip: !bookingId || count > 1,
+  });
+  const [cancelSeries, { isLoading: cancellingSeries }] = useCancelBookingSeriesMutation();
+  const [pickedScope, setPickedScope] = useState<CancelScope>("one");
+  const scopeOptions = reason === "No Show" ? [] : cancelScopeOptions(seriesTrips);
+  const scope = scopeOptions.some((o) => o.scope === pickedScope) ? pickedScope : "one";
+  const scopeTrips = scope === "one" ? [] : tripsInScope(seriesTrips, scope);
+  const scopeFee = totalCancelFee(scopeTrips);
+  // The other leg / the rest of the series is not cancelled.
+  const stillOpen = scope === "one" ? stillOpenLines(preview?.related) : [];
   const reasons = [
     {
       id: "Rider Request",
@@ -79,13 +108,38 @@ export const CancelTripModal = ({
     },
   ];
 
+  const confirm = async () => {
+    // The full reason text (as shown), not the short option id.
+    const reasonText = reasons.find((r) => r.id === reason)?.label ?? reason;
+    const noteText = note.trim() || undefined;
+    if (scope === "one" || !bookingId) {
+      onConfirm(reasonText, noteText);
+      return;
+    }
+    const key = `cancel:${bookingId}`;
+    try {
+      const res = await cancelSeries({
+        id: bookingId,
+        scope,
+        bookingIds: scopeTrips.map((t) => t.id),
+        cancellationReason: reasonText,
+        ...(noteText ? { note: noteText } : {}),
+      }).unwrap();
+      actionToast({ key, ok: true, title: res.message, warnings: responseWarnings(res) });
+      onSeriesCancelled?.();
+      onClose();
+    } catch (err) {
+      actionToast({ key, ok: false, title: apiErrorMessage(err, "Failed to cancel these trips") });
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-6">
       <div
         className="absolute inset-0 bg-ink/60 backdrop-blur-md   duration-300"
         onClick={onClose}
       />
-      <Card className="relative w-full max-w-2xl overflow-hidden   duration-200 shadow-lg border-line-2">
+      <Card className="relative w-full max-w-2xl max-h-[95vh] overflow-y-auto   duration-200 shadow-lg border-line-2">
         <div className="flex items-center justify-between p-6 border-b border-line-2 bg-white">
           <div className="flex items-center gap-4">
             <div className="w-10 h-10 bg-urgent-light rounded-xl flex items-center justify-center border border-urgent/10">
@@ -153,6 +207,40 @@ export const CancelTripModal = ({
             ))}
           </div>
         )}
+        {scopeOptions.length > 0 && (
+          <fieldset className="space-y-2 bg-white px-5 pb-4">
+            <legend className="mb-2 text-xs font-semibold text-ink">What to cancel</legend>
+            <div className="flex flex-wrap gap-2">
+              {scopeOptions.map((o) => (
+                <label
+                  key={o.scope}
+                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium text-ink ${scope === o.scope ? "border-urgent bg-urgent-light/20" : "border-line-2 hover:border-line"}`}
+                >
+                  <input
+                    type="radio"
+                    name="cancel-scope"
+                    checked={scope === o.scope}
+                    onChange={() => setPickedScope(o.scope)}
+                  />
+                  {o.label}
+                </label>
+              ))}
+            </div>
+            {scopeTrips.length > 0 && <SeriesTripList trips={scopeTrips} showFee />}
+          </fieldset>
+        )}
+        {stillOpen.length > 0 && (
+          <div className="px-5 pb-4 bg-white">
+            <div className="rounded-xl border border-warning/30 bg-warning/10 p-3" role="note">
+              <p className="text-xs font-semibold text-ink mb-1">Only this trip is changed</p>
+              {stillOpen.map((line) => (
+                <p key={line} className="text-xs text-ink-3 leading-snug">
+                  {line}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="px-5 pb-5 bg-white">
           <label htmlFor="cancel-note" className="text-xs font-medium text-ink-3">
             Note <span className="text-ink-4">(optional)</span>
@@ -174,7 +262,9 @@ export const CancelTripModal = ({
           <div className="flex items-center gap-2 text-primary">
             <Clock size={16} />
             <span className="text-xs font-medium">
-              {previewLoading
+              {scope !== "one"
+                ? `Total fee for ${scopeTrips.length} trips: ${money(scopeFee.total)} (passenger ${money(scopeFee.passenger)} / payer ${money(scopeFee.payer)})`
+                : previewLoading
                 ? "Checking the fee…"
                 : fee
                   ? fee.totalPrice > 0
@@ -189,17 +279,12 @@ export const CancelTripModal = ({
             <Button variant="ghost" onClick={onClose}>
               Keep Booking
             </Button>
-            {/* The full reason text (as shown), not the short option id. */}
-            <Button
-              variant="danger"
-              onClick={() =>
-                onConfirm(
-                  reasons.find((r) => r.id === reason)?.label ?? reason,
-                  note.trim() || undefined,
-                )
-              }
-            >
-              {reason === "No Show"
+            <Button variant="danger" disabled={cancellingSeries} onClick={() => void confirm()}>
+              {scope !== "one"
+                ? cancellingSeries
+                  ? "Cancelling…"
+                  : `Cancel ${scopeTrips.length} Trips`
+                : reason === "No Show"
                 ? count > 1
                   ? `Mark ${count} as No-Show`
                   : "Mark as No-Show"

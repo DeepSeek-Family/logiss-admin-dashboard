@@ -615,6 +615,15 @@ export const mobilityLabel = (value: unknown): string => {
   return text && !isMongoId(text) ? text : MOBILITY_UNKNOWN;
 };
 
+/** Booked miles of one trip: billed miles, else the measured route; undefined when unknown. */
+const tripMiles = (b: IBooking, legMiles?: number): number | undefined => {
+  const raw = b as unknown as Record<string, unknown>;
+  const found = [legMiles, raw.billingMileage, raw.calculatedRouteMileage]
+    .map(Number)
+    .find((n) => Number.isFinite(n) && n > 0);
+  return found === undefined ? undefined : Math.round(found * 100) / 100;
+};
+
 export const mapApiBooking = (b: IBooking) => {
   const userObj = typeof b.userId === "object" && b.userId ? (b.userId as IBookingUser) : null;
   const driverObj =
@@ -804,6 +813,9 @@ export const mapApiBooking = (b: IBooking) => {
     pricingZoneLabel,
     primaryPricingZone: primaryZone,
     billingMileage,
+    // QA 23 Dec 2026: never mapped, so run sheets showed 0.0 mi and every trip
+    // was 45 minutes long.
+    miles: tripMiles(b, billingMileage),
     billingMileageSource: b.billingMileageSource,
     insideCounty: primaryZone === "inside" ? true : primaryZone === "outside" ? false : undefined,
     recurringBatchId: b.recurringBatchId,
@@ -1005,12 +1017,21 @@ export const hasTimeConflict = (existingTrip: any, candidateTime: string | null)
 
 // Helper: check if driver vehicle type matches trip mobility need
 export const isVehicleMatch = (driver: any, booking: any) => {
-  if (!booking?.mobility || booking.mobility.toLowerCase() === "standard") return true;
-  const need = booking.mobility.toLowerCase();
-  const type = driver.vehicle?.type?.toLowerCase() || "";
-  if (need.includes("wheelchair") || need.includes("stretcher"))
-    return type.includes(need.split(" ")[0]);
-  return true; // ambulatory / cane can use any van
+  // Same rule as the server (booking.vehicleFit.ts). "Power Wheelchair" used to
+  // look for the word "power" in the vehicle type and never matched.
+  const words = (v: unknown) => String(v ?? "").replace(/[_-]+/g, " ");
+  const need = words(booking?.mobility);
+  const type = words(driver?.vehicle?.type);
+  if (/stretcher|gurney/i.test(need)) return /stretcher|gurney/i.test(type);
+  if (/wheel\s?chair/i.test(need)) {
+    // What Fleet records decides; the type text only when nothing is recorded.
+    const v = driver?.vehicle;
+    if (v?.wheelchairCapacity === 0 || v?.rampOrLift === "none" || v?.hasSecurement === false) {
+      return false;
+    }
+    return Number(v?.wheelchairCapacity) > 0 || /wheel\s?chair|\bwav\b/i.test(type);
+  }
+  return true; // ambulatory / walker / cane can use any van
 };
 
 /** Convert front-end edit patch objects to the exact backend IBooking schema payload structure. */
@@ -1235,6 +1256,8 @@ export const mapPatchToApiPayload = (patch: Record<string, any>): Record<string,
     const s = String(patch.status).toLowerCase();
     if (DASHBOARD_TO_API_STATUS[s]) {
       payload.bookingStatus = DASHBOARD_TO_API_STATUS[s];
+      // "confirmed" alone is an administrative status; an arrival is said so.
+      if (s === "arrived") payload.markArrived = true;
     } else if (s === "approved") {
       payload.isApproved = "approved";
       payload.bookingStatus = "confirmed";
