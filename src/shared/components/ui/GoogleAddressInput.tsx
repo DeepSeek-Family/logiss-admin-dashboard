@@ -177,6 +177,21 @@ const browserPlaceDetails = async (
   };
 };
 
+/**
+ * Text to keep for a chosen suggestion. QA 24 Dec 2026: for some addresses
+ * Google's details name only the street ("Iron Bridge Rd, Virginia, USA"), so
+ * the house number and city shown in the list were lost. The suggestion's own
+ * text is kept when the details drop its house number.
+ */
+export const chosenAddressText = (suggestion: string, details: string | null): string => {
+  if (!details) return suggestion;
+  const houseNumber = suggestion.match(/^\s*(\d+[a-z]?)\s/i)?.[1];
+  if (!houseNumber) return details;
+  return new RegExp(`(^|[^0-9a-z])${houseNumber}([^0-9a-z]|$)`, "i").test(details)
+    ? details
+    : suggestion;
+};
+
 interface GoogleAddressInputProps {
   value: string;
   onChange: (address: string) => void;
@@ -321,7 +336,7 @@ export const GoogleAddressInput: React.FC<GoogleAddressInputProps> = ({
           ({ address, coords } = await browserPlaceDetails(s));
         }
         // Text first: parents clear the old coordinates when the text changes.
-        onChangeRef.current(address || fallback);
+        onChangeRef.current(chosenAddressText(fallback, address));
         if (onSelectCoordsRef.current && coords) {
           onSelectCoordsRef.current(coords);
         }
