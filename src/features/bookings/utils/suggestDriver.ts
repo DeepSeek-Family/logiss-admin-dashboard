@@ -1,14 +1,7 @@
 import { isVehicleMatch } from "./helpers";
+import { estimateTripDurationMinutes as estDur } from "@/features/tripHistory/utils/dateTime";
 
 // ── Geo/time proxies (no GPS coords in the data, so we approximate) ───────────
-const estDur = (t: any): number => {
-  if (t?.duration) {
-    const m = parseInt(String(t.duration), 10);
-    if (!isNaN(m) && m > 0) return Math.min(m, 180);
-  }
-  if (t?.miles) return Math.min(150, Math.round(Number(t.miles) * 3) + 12);
-  return 45;
-};
 // City/area = segment after the first comma ("5400 Midlothian Tpke, Richmond" → "richmond").
 const area = (addr?: string): string => {
   const p = String(addr || "").split(",");

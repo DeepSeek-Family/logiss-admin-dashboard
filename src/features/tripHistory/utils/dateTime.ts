@@ -42,7 +42,9 @@ export const estimateTripDurationMinutes = (trip: TripDurationSource): number =>
 
   const miles = Number(trip?.miles);
   if (Number.isFinite(miles) && miles > 0) {
-    return Math.min(150, Math.round(miles * 3) + 12);
+    // Estimate only: about 40 mph plus boarding time. QA 23 Dec 2026 routes:
+    // 14.25 mi = 32 min, 28.65 mi = 39 min (the old 3 min / mile gave 98).
+    return Math.min(150, Math.round(miles * 1.5) + 12);
   }
 
   return 45;

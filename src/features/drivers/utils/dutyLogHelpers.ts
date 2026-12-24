@@ -21,6 +21,11 @@ export const formatDutyTime = (iso?: string | null): string => {
   return formatTime(iso) || "—";
 };
 
+/** A duty session this long means the driver did not tap Off Duty, not that they drove. */
+const LONG_DUTY_MS = 16 * 3_600_000;
+export const LONG_DUTY_NOTE = "Over 16 hours: Off Duty was probably not tapped";
+export const isLongDuty = (ms?: number | null): boolean => Number(ms) > LONG_DUTY_MS;
+
 export const mapDutyLogRow = (log: IDriverDutyLog) => ({
   id: log._id,
   date: log.date,
@@ -29,6 +34,8 @@ export const mapDutyLogRow = (log: IDriverDutyLog) => ({
   firstStart: log.firstStartTime,
   lastEnd: log.lastEndTime,
   totalFormatted: log.totalDuration?.formatted || "—",
+  /** One single session, so several normal shifts are never flagged. */
+  tooLong: (log.sessions ?? []).some((s) => isLongDuty(s.duration?.totalMs)),
 });
 
 export type MappedDutyLog = ReturnType<typeof mapDutyLogRow>;

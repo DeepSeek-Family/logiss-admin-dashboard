@@ -1,3 +1,4 @@
+import { equipmentPayload } from "@/features/fleet/utils/vehicleHelpers";
 import { formatUsDate } from "@/utils/helpers";
 import { useMemo, useCallback } from "react";
 import {
@@ -154,6 +155,7 @@ export const useFleet = (params?: { searchTerm?: string; search?: string; [key: 
           // Sent as typed; the backend rejects an empty value.
           configurationType: formatConfigurationType(data.type || data.configurationType),
           maxPassengers: Number(data.seats) || Number(data.maxPassengers) || 8,
+          ...equipmentPayload(data),
           odometer: Number(data.mileage) || Number(data.odometer) || 25000,
           nextServiceDate: data.nextService
             ? new Date(data.nextService).toISOString()

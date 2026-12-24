@@ -351,6 +351,8 @@ export interface IExportTripHistoryArgs extends IGetBookingsQueryParams {
   type: FileExportType;
   fields: string[];
   bookingIds?: string[];
+  /** The funding source's own report (needs one countyId); `fields` is ignored. */
+  countyReport?: boolean;
 }
 
 const normalizeBookingsResponse = (response: any): IGetAllBookingsResponse => {
@@ -369,6 +371,13 @@ const normalizeBookingsResponse = (response: any): IGetAllBookingsResponse => {
     data: list,
   };
 };
+
+/** Lists and counts that change when a whole series changes. */
+const SERIES_TAGS = [
+  { type: "bookings" as const },
+  { type: "ActiveTrips" as const, id: "LIST" },
+  "DashboardOverview" as const,
+];
 
 export const bookingApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -476,10 +485,18 @@ export const bookingApi = baseApi.injectEndpoints({
     }),
 
     exportTripHistory: builder.mutation<null, IExportTripHistoryArgs>({
-      queryFn: async ({ type, fields, bookingIds, ...filters }, _api, _extraOptions, baseQuery) =>
+      queryFn: async (
+        { type, fields, bookingIds, countyReport, ...filters },
+        _api,
+        _extraOptions,
+        baseQuery,
+      ) =>
         requestFileExport(baseQuery as unknown as (args: Record<string, unknown>) => unknown, {
           url: "/booking/history/export",
-          params: buildQueryParams(filters),
+          params: {
+            ...buildQueryParams(filters),
+            ...(countyReport ? { countyReport: "true" } : {}),
+          },
           type,
           fallbackFileName: FILE_EXPORT_FALLBACK_NAMES.tripHistory[type],
           method: "POST",
@@ -528,6 +545,72 @@ export const bookingApi = baseApi.injectEndpoints({
     getCancelPreview: builder.query<ICancelPreview, string>({
       query: (id) => ({ url: `/booking/${id}/cancel-preview`, method: "GET" }),
       transformResponse: (r: { data: ICancelPreview }) => r.data,
+      keepUnusedDataFor: 0,
+    }),
+    /** The other leg and the recurring trips linked to a booking, with each cancel fee. */
+    getBookingSeries: builder.query<IBookingSeriesTrip[], string>({
+      query: (id) => ({ url: `/booking/${id}/series`, method: "GET" }),
+      transformResponse: (r: { data?: { trips?: IBookingSeriesTrip[] } }) =>
+        Array.isArray(r?.data?.trips) ? r.data.trips : [],
+      keepUnusedDataFor: 0,
+    }),
+    cancelBookingSeries: builder.mutation<
+      ISeriesActionResponse,
+      {
+        id: string;
+        scope: BookingSeriesScope;
+        bookingIds: string[];
+        cancellationReason: string;
+        note?: string;
+      }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/booking/${id}/series-cancel`,
+        method: "POST",
+        body: { ...body, bookingStatus: "cancelled" },
+      }),
+      invalidatesTags: SERIES_TAGS,
+    }),
+    updateBookingSeriesTimes: builder.mutation<
+      ISeriesActionResponse,
+      {
+        id: string;
+        scope: "future" | "series";
+        bookingIds: string[];
+        pickupTime?: string;
+        appointmentTime?: string;
+      }
+    >({
+      query: ({ id, ...body }) => ({ url: `/booking/${id}/series-times`, method: "POST", body }),
+      invalidatesTags: SERIES_TAGS,
+    }),
+    extendBookingSeries: builder.mutation<
+      ISeriesActionResponse,
+      { id: string; endDate: string; excludeDates?: string[] }
+    >({
+      query: ({ id, ...body }) => ({ url: `/booking/${id}/series-extend`, method: "POST", body }),
+      invalidatesTags: SERIES_TAGS,
+    }),
+    /** The columns of one funding source's own report (Funding Source Setup → Reporting). */
+    getCountyReportFields: builder.query<ICountyReportFields, string>({
+      query: (countyId) => ({
+        url: "/booking/history/county-report-fields",
+        method: "GET",
+        params: { countyId },
+      }),
+      transformResponse: (r: { data: ICountyReportFields }) => r.data,
+      keepUnusedDataFor: 0,
+    }),
+    /** Conflicts / off duty / no vehicle, asked before an assign is saved (reads only). */
+    getAssignCheck: builder.query<{ warnings: string[] }, { id: string; driverId: string }>({
+      query: ({ id, driverId }) => ({
+        url: `/booking/${id}/assign-check`,
+        method: "GET",
+        params: { driverId },
+      }),
+      transformResponse: (r: { data?: { warnings?: string[] } }) => ({
+        warnings: Array.isArray(r?.data?.warnings) ? r.data.warnings : [],
+      }),
       keepUnusedDataFor: 0,
     }),
     /** Suggested pickup = appointment − driving time (traffic) − arrival buffer. */
@@ -643,12 +726,51 @@ export interface ICancelFee {
   freeWindowHours: number | null;
 }
 
+/** both = the two legs of one date; future = this and later dates; series = all. */
+export type BookingSeriesScope = "both" | "future" | "series";
+
+/** GET /booking/:id/series: only trips that have not started. */
+export interface IBookingSeriesTrip {
+  id: string;
+  tripNumber: string;
+  legRole: "outbound" | "return" | null;
+  serviceDate: string;
+  pickupTime: string;
+  appointmentTime: string | null;
+  bookingStatus: string;
+  scopes: BookingSeriesScope[];
+  cancelFee: { passengerCoPay: number; organizationContribution: number; totalPrice: number };
+}
+
+export interface ISeriesActionResponse {
+  success: boolean;
+  message: string;
+  warnings?: string[];
+}
+
+export interface ICountyReportFields {
+  templateName: string;
+  configured: boolean;
+  /** `known: false` = the app has no value for this column; it is exported empty. */
+  columns: { name: string; known: boolean }[];
+}
+
 /** GET /booking/:id/cancel-preview */
 export interface ICancelPreview {
   cancel: ICancelFee;
   noShow: ICancelFee;
   /** QA 2026-12-22: the county's rules as plain sentences; absent on older servers. */
   rules?: { cancel?: string[]; noShow?: string[] };
+  /** QA 23 Dec 2026: trips this cancel leaves open; absent on older servers. */
+  related?: {
+    linkedLeg: {
+      tripNumber: string;
+      legRole: string | null;
+      serviceDate: string | null;
+      pickupTime: string | null;
+    } | null;
+    seriesOpenCount: number;
+  };
 }
 
 export interface IPickupSuggestionBody {
@@ -728,6 +850,12 @@ export const {
   useCheckBookingRulesMutation,
   useSuggestPickupMutation,
   useGetCancelPreviewQuery,
+  useGetBookingSeriesQuery,
+  useCancelBookingSeriesMutation,
+  useUpdateBookingSeriesTimesMutation,
+  useExtendBookingSeriesMutation,
+  useGetCountyReportFieldsQuery,
+  useLazyGetAssignCheckQuery,
   useManualCreateBookingMutation,
   useUpdateBookingMutation,
   useGetAllAssignedBookingsQuery,

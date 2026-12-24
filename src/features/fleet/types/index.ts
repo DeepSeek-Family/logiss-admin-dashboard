@@ -6,6 +6,9 @@ export interface FleetForm {
   vin: string;
   type: string;
   seats: string;
+  wheelchairs: string;
+  rampOrLift: string;
+  securement: string;
   mileage: string;
   nextService: string;
   insuranceProvider: string;
@@ -21,6 +24,9 @@ export const EMPTY_FLEET_FORM: FleetForm = {
   vin: "",
   type: "",
   seats: "",
+  wheelchairs: "",
+  rampOrLift: "",
+  securement: "",
   mileage: "",
   nextService: "",
   insuranceProvider: "",

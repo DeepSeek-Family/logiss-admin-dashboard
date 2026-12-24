@@ -32,7 +32,9 @@ export interface IPayment {
   _id: string;
   bookingId?: IPaymentBooking | string;
   price: number;
-  paymentStatus: "paid" | "pending" | "refunded" | string;
+  paymentStatus: "paid" | "pending" | "failed" | "refunded" | string;
+  /** Why the charge failed; only on failed payments. */
+  failureReason?: string;
   userId?: IPaymentUser | string;
   txnNumber?: string;
   createdAt?: string;

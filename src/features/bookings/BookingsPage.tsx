@@ -41,6 +41,7 @@ import {
   statusChangeConfirm,
   tripActionTitle,
   tripErrorTitle,
+  driverAssignConfirm,
   driverClearedByPendingReview,
   withStatusReason,
   bookingsNeedDriverList,
@@ -50,6 +51,7 @@ import { bookingFromByIdResponse } from "@/features/tripHistory/utils/tripPanel"
 import {
   useGetAllBookingsQuery,
   useGetAllAssignedBookingsQuery,
+  useLazyGetAssignCheckQuery,
   useUpdateBookingMutation,
   useGetBookingByIdQuery,
 } from "@/redux/api/bookingApi";
@@ -157,6 +159,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const staleAssignedRowsRef = useRef<ReturnType<typeof mapApiBooking>[]>([]);
 
   const [updateBookingMutation] = useUpdateBookingMutation();
+  const [assignCheck] = useLazyGetAssignCheckQuery();
   const [showMap, setShowMap] = useState(false);
   const [mapTripId, setMapTripId] = useState<string | null>(null);
   const [editTripId, setEditTripId] = useState<string | null>(null);
@@ -370,7 +373,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
         // QA round 8 (P0): a requested change that was not saved is named.
         const outcome = editOutcome({
           ref,
-          title: driverCleared ? tripActionTitle({ ref, driverCleared }) : okTitle,
+          title: driverCleared
+            ? tripActionTitle({ ref, driverCleared, status: payload.bookingStatus }) : okTitle,
           patch,
           payload,
           res,
@@ -390,15 +394,26 @@ const Bookings = ({ role }: { role?: string | null }) => {
     }
 
     if (isDriverAssign) {
-      const driver = mergedDrivers.find((d) => String(d.id) === String(patch.driverId));
-      const driverName = driver?.name || (patch.driverId ? "Selected Driver" : "Unassigned");
+      const nameOf = (driverId: unknown) =>
+        mergedDrivers.find((d) => String(d.id) === String(driverId))?.name;
+      // The server sees every trip of the driver, this page only its own rows.
+      // If the check can't be loaded the assign still works as before.
+      const serverWarnings = patch.driverId
+        ? await assignCheck({ id, driverId: String(patch.driverId) })
+            .unwrap()
+            .then((r) => r.warnings)
+            .catch(() => [] as string[])
+        : [];
       openConfirm({
-        title: "Confirm Driver Assignment",
-        message: patch.driverId
-          ? `Are you sure you want to assign driver "${driverName}" to Booking ${ref}?`
-          : `Are you sure you want to unassign driver from Booking ${ref}?`,
-        confirmText: patch.driverId ? "Assign Driver" : "Unassign Driver",
-        variant: "primary",
+        ...driverAssignConfirm({
+          ref,
+          noun: "Booking",
+          driverName: patch.driverId ? nameOf(patch.driverId) || "the selected driver" : undefined,
+          previousDriverName: existingDriverId
+            ? nameOf(existingDriverId) || existingTrip?.driverName
+            : undefined,
+          warnings: mergeAssignWarnings(clientWarnings, serverWarnings),
+        }),
         onConfirm: () => executeUpdate(),
       });
       return;
@@ -411,7 +426,13 @@ const Bookings = ({ role }: { role?: string | null }) => {
       ) as string | undefined;
       // R3-3 / R3-9: status shown by its label; a no-show asks for its reason.
       openConfirm({
-        ...statusChangeConfirm({ ref, status: statusVal, noun: "Booking", givenReason }),
+        ...statusChangeConfirm({
+          ref,
+          status: statusVal,
+          noun: "Booking",
+          givenReason,
+          removesDriver: Boolean(existingDriverId) && existingTrip?.rawStatus === "assigned",
+        }),
         onConfirm: (reason) => executeUpdate(reason),
       });
       return;
@@ -1018,6 +1039,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
           noShowCharge={cancelPolicy?.noShowCharge}
           bookingId={cancelId ? String(cancelId) : undefined}
           tripLabel={cancelId ? tripRef(cancelTrip ?? { id: cancelId }) : undefined}
+          onSeriesCancelled={() => {
+            if (cancelId === selectedBookingId) closeBooking();
+            if (cancelId === editTripId) setEditTripId(null);
+            refresh();
+          }}
           onConfirm={async (reason, note) => {
             if (cancelId && cancelTrip) {
               // Still waiting for approval = declined; otherwise cancelled

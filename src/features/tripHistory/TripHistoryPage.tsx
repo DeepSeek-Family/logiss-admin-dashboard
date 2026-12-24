@@ -15,12 +15,14 @@ import {
   statusChangeConfirm,
   tripActionTitle,
   tripErrorTitle,
+  driverAssignConfirm,
   driverClearedByPendingReview,
   withStatusReason,
 } from "../bookings/utils/tripActions";
 import {
   useGetAllTripHistoryQuery,
   useExportTripHistoryMutation,
+  useLazyGetAssignCheckQuery,
   useUpdateBookingMutation,
   useScheduleBookingQuery,
   useGetScheduleOnboardingQuery,
@@ -37,6 +39,7 @@ import {
   tripRef,
   assignFilterToUnassignQuery,
   cancelDialogPatch,
+  driverAssignPatch,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
 import { CancelTripModal } from "@/features/reports";
@@ -53,7 +56,13 @@ import {
   TripHistoryExportModal,
 } from "@/features/tripHistory";
 import { env } from "@/config/env";
-import { businessTodayDate, formatLocalDateKey, isInvalidDateRange } from "./utils/dateTime";
+import {
+  businessTodayDate,
+  estimateTripDurationMinutes,
+  formatLocalDateKey,
+  isInvalidDateRange,
+} from "./utils/dateTime";
+import { findScheduleConflicts } from "./utils/schedule";
 
 const DATE_RANGE_ERROR = "End date must be on or after start date";
 
@@ -69,7 +78,9 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       if (
         prev.serviceDate === params.serviceDate &&
         prev.bookingStatus === params.bookingStatus &&
-        prev.unassign === params.unassign
+        prev.unassign === params.unassign &&
+        prev.startDate === params.startDate &&
+        prev.endDate === params.endDate
       ) {
         return prev;
       }
@@ -159,22 +170,28 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   );
 
   const [updateBookingMutation] = useUpdateBookingMutation();
+  const [assignCheck] = useLazyGetAssignCheckQuery();
   const [exportTripHistory] = useExportTripHistoryMutation();
   const [exportingType, setExportingType] = useState<FileExportType | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
-  const handleExport = async (type: FileExportType, fields: string[]): Promise<boolean> => {
+  const handleExport = async (
+    type: FileExportType,
+    fields: string[],
+    countyReport = false,
+  ): Promise<boolean> => {
     if (dateRangeError) {
       toast.error(dateRangeError);
       return false;
     }
-    if (fields.length === 0 || exportingType) return false;
+    if ((fields.length === 0 && !countyReport) || exportingType) return false;
     setExportingType(type);
     try {
       await exportTripHistory({
         ...historyQueryParams,
         type,
         fields,
+        ...(countyReport ? { countyReport } : {}),
         ...(selectedIds.length ? { bookingIds: selectedIds } : {}),
       }).unwrap();
       toast.success(`Trip history ${type.toUpperCase()} download started`);
@@ -298,15 +315,21 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   const historyTotalItems = historyPagination?.total ?? trips.length;
   const loading = historyLoading && trips.length === 0;
 
+  /** A trip on this page: the history list, else the Scheduled list. */
+  const findTrip = (id: string | null) =>
+    id
+      ? [...(trips || []), ...(scheduleTrips || [])].find(
+          (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
+        )
+      : undefined;
+
   const handleUpdateTrip = async (
     id: string,
     patch: Record<string, any>,
     skipConfirm?: boolean,
     clientWarnings: string[] = [],
   ) => {
-    const existingTrip = (trips || []).find(
-      (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
-    );
+    const existingTrip = findTrip(id);
     const driverObj = existingTrip?.driverId as any;
     const existingDriverId = driverObj
       ? typeof driverObj === "object"
@@ -323,13 +346,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       patchStatus !== undefined && String(patchStatus) !== String(existingStatus);
 
     // Same trip number as everywhere else ("#LOGISS-8680F6"), R3-8.
-    // Scheduled trips are not in the history page: look there too for the number.
-    const ref = tripRef(
-      existingTrip ??
-        (scheduleTrips || []).find(
-          (t: any) => String(t.id) === String(id) || String(t._id) === String(id),
-        ) ?? { id },
-    );
+    const ref = tripRef(existingTrip ?? { id });
 
     // R3-5: a required field can't be emptied — nothing is sent, one error toast.
     const missing = requiredFieldError(patch);
@@ -380,7 +397,8 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         // QA round 8 (P0): a requested change that was not saved is named.
         const outcome = editOutcome({
           ref,
-          title: driverCleared ? tripActionTitle({ ref, driverCleared }) : title,
+          title: driverCleared
+            ? tripActionTitle({ ref, driverCleared, status: payload.bookingStatus }) : title,
           patch,
           payload,
           res,
@@ -404,15 +422,26 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     }
 
     if (isDriverAssign) {
-      const driver = (drivers || []).find((d) => String(d.id) === String(patch.driverId));
-      const driverName = driver?.name || (patch.driverId ? "Selected Driver" : "Unassigned");
+      const nameOf = (driverId: unknown) =>
+        (drivers || []).find((d) => String(d.id) === String(driverId))?.name;
+      // The server sees every trip of the driver, this page only its own rows.
+      // If the check can't be loaded the assign still works as before.
+      const serverWarnings = patch.driverId
+        ? await assignCheck({ id, driverId: String(patch.driverId) })
+            .unwrap()
+            .then((r) => r.warnings)
+            .catch(() => [] as string[])
+        : [];
       openConfirm({
-        title: "Confirm Driver Assignment",
-        message: patch.driverId
-          ? `Are you sure you want to assign driver "${driverName}" to Trip ${ref}?`
-          : `Are you sure you want to unassign driver from Trip ${ref}?`,
-        confirmText: patch.driverId ? "Assign Driver" : "Unassign Driver",
-        variant: "primary",
+        ...driverAssignConfirm({
+          ref,
+          noun: "Trip",
+          driverName: patch.driverId ? nameOf(patch.driverId) || "the selected driver" : undefined,
+          previousDriverName: existingDriverId
+            ? nameOf(existingDriverId) || existingTrip?.driverName
+            : undefined,
+          warnings: mergeAssignWarnings(clientWarnings, serverWarnings),
+        }),
         onConfirm: () => executeUpdate(),
       });
       return;
@@ -426,11 +455,77 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       ) as string | undefined;
       // R3-3 / R3-9: status shown by its label; a no-show asks for its reason.
       openConfirm({
-        ...statusChangeConfirm({ ref, status: statusVal, noun: "Trip", givenReason }),
+        ...statusChangeConfirm({
+          ref,
+          status: statusVal,
+          noun: "Trip",
+          givenReason,
+          removesDriver: Boolean(existingDriverId) && existingTrip?.rawStatus === "assigned",
+        }),
         onConfirm: (reason) => executeUpdate(reason ?? givenReason),
       });
       return;
     }
+  };
+
+  /** Scheduled page: one driver for the ticked trips, one confirm, one result. */
+  const handleBulkAssign = async (driverId: string, ids: string[], clientWarnings: string[]) => {
+    const driverName =
+      drivers.find((d) => String(d.id) === String(driverId))?.name || "the selected driver";
+    const label = (id: string) => tripRef(findTrip(id) ?? { id });
+    // Clashes with the driver's saved trips (server) and among the ticked ones.
+    const checks = await Promise.all(
+      ids.map((id) =>
+        assignCheck({ id, driverId })
+          .unwrap()
+          .then((r) => r.warnings.map((w) => `${label(id)}: ${w}`))
+          .catch(() => [] as string[]),
+      ),
+    );
+    const together = findScheduleConflicts(
+      ids.flatMap((id) => {
+        const t = findTrip(id);
+        return t ? [{ ...t, driverId }] : [];
+      }) as any[],
+      estimateTripDurationMinutes,
+    );
+    const warnings = [
+      ...mergeAssignWarnings(clientWarnings, checks.flat()),
+      ...(together.size
+        ? [`Selected trips overlap each other: ${[...together].map(label).join(", ")}.`]
+        : []),
+    ];
+    const question = `Assign ${driverName} to ${ids.length} selected ${ids.length === 1 ? "trip" : "trips"}?`;
+    openConfirm({
+      title: "Assign Driver",
+      message: warnings.length ? `${question} Check first: ${warnings.join(" ")}` : question,
+      confirmText: warnings.length ? "Assign Anyway" : "Assign Driver",
+      variant: warnings.length ? "warning" : "primary",
+      onConfirm: async () => {
+        const results = await Promise.allSettled(
+          ids.map((id) =>
+            updateBookingMutation({
+              id,
+              payload: mapPatchToApiPayload(driverAssignPatch(driverId)),
+            }).unwrap(),
+          ),
+        );
+        const done = results.filter((r) => r.status === "fulfilled").length;
+        actionToast({
+          key: "bulk-assign",
+          ok: done > 0,
+          title: done
+            ? `${driverName} assigned to ${done} ${done === 1 ? "trip" : "trips"}`
+            : "Failed to assign driver",
+          warnings: results.flatMap((r, i) =>
+            r.status === "rejected"
+              ? [`${label(ids[i])}: ${apiErrorMessage(r.reason, "not assigned")}`]
+              : responseWarnings(r.value).map((w) => `${label(ids[i])}: ${w}`),
+          ),
+        });
+        refetchHistory();
+      },
+    });
   };
 
   const location = useLocation();
@@ -444,6 +539,17 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editingCell, setEditingCell] = useState<any>(null);
 
+  /** What the export is limited to (same params as the list). */
+  const exportFilters = [
+    historySearch.trim() && `search "${historySearch.trim()}"`,
+    serviceDate && `service date ${serviceDate}`,
+    historyStartDate && `from ${historyStartDate}`,
+    historyEndDate && `to ${historyEndDate}`,
+    driverFilter !== "all" && "one driver",
+    countyFilter !== "all" && "one funding source",
+    (assignFilter === "assigned" || assignFilter === "unassigned") && `${assignFilter} only`,
+  ].filter((f): f is string => Boolean(f));
+
   const openExportModal = () => {
     if (dateRangeError) {
       toast.error(dateRangeError);
@@ -452,9 +558,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     setIsExportModalOpen(true);
   };
 
-  const selectedTrip = selectedTripId
-    ? (trips || []).find((t: any) => t?.id === selectedTripId)
-    : null;
+  const selectedTrip = findTrip(selectedTripId);
 
   if (loading && (trips.length === 0 || drivers.length === 0)) {
     return (
@@ -481,9 +585,13 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         <CancelTripModal
           bookingId={cancelTargetId}
           tripLabel={tripRef(
-            (trips || []).find((t: any) => String(t.id) === cancelTargetId) ?? { id: cancelTargetId },
+            findTrip(cancelTargetId) ?? { id: cancelTargetId },
           )}
           onClose={() => setCancelTargetId(null)}
+          onSeriesCancelled={() => {
+            setSelectedTripId(null);
+            void refetchHistory();
+          }}
           onConfirm={(reason, note) => {
             const id = cancelTargetId;
             setCancelTargetId(null);
@@ -627,6 +735,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           listTotal={scheduleResponse?.pagination?.total}
           isLoading={scheduleLoading}
           onFilterChange={handleScheduleFilterChange}
+          onBulkAssign={(driverId, ids, w) => void handleBulkAssign(driverId, ids, w)}
         />
       )}
 
@@ -646,9 +755,12 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         isOpen={isExportModalOpen}
         isExporting={Boolean(exportingType)}
         selectedBookingCount={selectedIds.length}
+        totalCount={historyTotalItems}
+        filters={exportFilters}
         onClose={() => {
           if (!exportingType) setIsExportModalOpen(false);
         }}
+        countyId={countyFilter === "all" ? "" : countyFilter}
         onExport={handleExport}
       />
     </div>

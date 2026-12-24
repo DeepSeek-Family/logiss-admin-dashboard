@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Plus, X, Check, Wrench, ShieldCheck } from "lucide-react";
 import { Button, UsDateInput } from "@/shared/components/ui";
+import { VehicleEquipmentFields } from "./VehicleEquipmentFields";
 import { FleetForm, EMPTY_FLEET_FORM } from "../types";
 
 export const AddVehicleModal = ({
@@ -101,6 +102,9 @@ export const AddVehicleModal = ({
                   value={form.seats}
                   onChange={(e) => set("seats", e.target.value)}
                 />
+              </div>
+              <div className="col-span-2">
+                <VehicleEquipmentFields values={form} onChange={set} />
               </div>
             </div>
           )}

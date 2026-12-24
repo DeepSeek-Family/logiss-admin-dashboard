@@ -335,6 +335,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringDays, setRecurringDays] = useState<string[]>([]);
   const [recurringEndDate, setRecurringEndDate] = useState("");
+  /** Holidays and other days left out of the recurring booking ("YYYY-MM-DD"). */
+  const [skippedDates, setSkippedDates] = useState<string[]>([]);
   const prevDayRef = useRef<string>("");
 
   const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
@@ -730,7 +732,9 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     return dates;
   };
 
-  const recurringDates = isRecurring ? getRecurringDates() : [];
+  const allRecurringDates = isRecurring ? getRecurringDates() : [];
+  const recurringDates = allRecurringDates.filter((d) => !skippedDates.includes(toYmd(d)));
+  const recurringLegs = form.tripType === "round-trip" ? 2 : 1;
 
   useEffect(() => {
     let alive = true;
@@ -1443,6 +1447,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     setIsRecurring(false);
     setRecurringDays([]);
     setRecurringEndDate("");
+    setSkippedDates([]);
     setSelectedDates([new Date()]);
     setCalculatedPrice(null);
     setPriceAgreed(false);
@@ -1513,6 +1518,10 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     }
     if (isRecurring && selectedDates[0] && new Date(recurringEndDate) < selectedDates[0]) {
       toast.error("End date cannot be earlier than start date");
+      return;
+    }
+    if (isRecurring && allRecurringDates.length > 0 && recurringDates.length === 0) {
+      toast.error("Every date of the recurring booking is skipped. Keep at least one.");
       return;
     }
     if (selectedDates.length === 0) {
@@ -1598,6 +1607,8 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
       if (isRecurring) {
         payload.selectedDate = weekdayKeysToNames(recurringDays);
         payload.endDate = recurringEndDate;
+        const skipped = allRecurringDates.map(toYmd).filter((d) => skippedDates.includes(d));
+        if (skipped.length) (payload as any).excludeDates = skipped;
       }
       return withOverride(payload);
     };
@@ -2610,28 +2621,46 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
                   </div>
 
                   {/* Real-time schedule preview */}
-                  {recurringDates.length > 0 && (
+                  {allRecurringDates.length > 0 && (
                     <div className="bg-primary/5 border border-primary/10 rounded-xl p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-primary">
                           🗓️ Schedule Preview
                         </span>
                         <Badge variant="primary" className="text-xs font-medium px-2 py-0.5">
-                          {recurringDates.length} Trips Total
+                          {recurringDates.length} {recurringDates.length === 1 ? "day" : "days"} ·{" "}
+                          {recurringDates.length * recurringLegs}{" "}
+                          {recurringDates.length * recurringLegs === 1 ? "trip" : "trips"}
                         </Badge>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1 custom-scrollbar">
-                        {recurringDates.map((date, idx) => (
-                          <span
-                            key={idx}
-                            className="bg-white border border-line-2 text-ink text-xs font-medium px-2 py-0.5 rounded-md shadow-sm whitespace-nowrap"
-                          >
-                            {date.toLocaleDateString("en-US", { weekday: "short" })},{" "}
-                            {formatUsDate(date)}
-                          </span>
-                        ))}
+                        {allRecurringDates.map((date) => {
+                          const ymd = toYmd(date);
+                          const skipped = skippedDates.includes(ymd);
+                          return (
+                            <button
+                              key={ymd}
+                              type="button"
+                              aria-pressed={skipped}
+                              title={skipped ? "Add this day back" : "Skip this day"}
+                              onClick={() =>
+                                setSkippedDates((prev) =>
+                                  skipped ? prev.filter((d) => d !== ymd) : [...prev, ymd],
+                                )
+                              }
+                              className={`border border-line-2 text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap ${skipped ? "bg-bg text-ink-4 line-through" : "bg-white text-ink shadow-sm hover:border-urgent/40"}`}
+                            >
+                              {date.toLocaleDateString("en-US", { weekday: "short" })},{" "}
+                              {formatUsDate(date)}
+                            </button>
+                          );
+                        })}
                       </div>
+                      <p className="text-xs text-ink-4">
+                        Click a day to skip it, for example a holiday. Recurring trips start in
+                        Pending Review, so the whole series is checked before it is dispatched.
+                      </p>
 
                       <p className="text-xs text-ink-4 font-semibold italic">
                         * Recurring trips will be generated at the scheduled time of{" "}

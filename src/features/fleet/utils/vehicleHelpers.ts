@@ -9,6 +9,12 @@ export type ApiVehicleRecord = {
   vinNumber?: string;
   configurationType?: string;
   maxPassengers?: number;
+  wheelchairCapacity?: number;
+  rampOrLift?: "none" | "ramp" | "lift";
+  hasSecurement?: boolean;
+  depotAddress?: string;
+  /** [longitude, latitude] */
+  depotLocation?: number[];
   odometer?: number;
   nextServiceDate?: string;
   carrierProvider?: string;
@@ -46,6 +52,11 @@ export const mapApiVehicleToUi = (v: ApiVehicleRecord) => {
     vin: v.vinNumber || "—",
     vinNumber: v.vinNumber,
     maxPassengers: v.maxPassengers,
+    wheelchairCapacity: v.wheelchairCapacity,
+    rampOrLift: v.rampOrLift,
+    hasSecurement: v.hasSecurement,
+    depotAddress: v.depotAddress,
+    depotLocation: v.depotLocation,
     odometer: v.odometer,
     nextServiceDate: v.nextServiceDate,
     isActive: v.isActive,
@@ -59,3 +70,20 @@ export const vehicleFromDriverAssign = (driver: IDriverUser): MappedUiVehicle | 
   if (!assign?.vehicleId || typeof assign.vehicleId === "string") return undefined;
   return mapApiVehicleToUi(assign.vehicleId);
 };
+
+export const RAMP_OR_LIFT_LABELS: Record<string, string> = {
+  none: "None",
+  ramp: "Ramp",
+  lift: "Lift",
+};
+
+/** "" = not recorded (nothing is sent, so the saved value stays). */
+export const equipmentPayload = (form: {
+  wheelchairs?: string;
+  rampOrLift?: string;
+  securement?: string;
+}) => ({
+  ...(form.wheelchairs?.trim() ? { wheelchairCapacity: Number(form.wheelchairs) } : {}),
+  ...(form.rampOrLift ? { rampOrLift: form.rampOrLift as "none" | "ramp" | "lift" } : {}),
+  ...(form.securement ? { hasSecurement: form.securement === "yes" } : {}),
+});

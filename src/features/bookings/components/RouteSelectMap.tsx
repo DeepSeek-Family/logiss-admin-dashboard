@@ -234,9 +234,11 @@ export const RouteSelectMap: React.FC<RouteSelectMapProps> = ({
       overlaysRef.current.push(m);
       bounds.extend(position);
     };
-    if (pickup) pin(pickup, "pickup", pickupAddress);
+    // The return leg starts at the outbound drop-off and ends at its pickup.
+    const isReturn = leg === "return";
+    if (pickup) pin(pickup, isReturn ? "dropoff" : "pickup", pickupAddress);
     if (stop && leg === "outbound") pin(stop, "stop", stopAddress);
-    if (dropoff) pin(dropoff, "dropoff", dropoffAddress);
+    if (dropoff) pin(dropoff, isReturn ? "pickup" : "dropoff", dropoffAddress);
 
     // Room at the top so no pin sits under the legend (QA round 3, R3-6).
     if (!bounds.isEmpty()) map.fitBounds(bounds, legendFitPadding(40));

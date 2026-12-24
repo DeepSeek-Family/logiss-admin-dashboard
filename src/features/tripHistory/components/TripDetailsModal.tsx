@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
 import { CancelTripModal } from "@/features/reports";
+import { RecurringSeriesModal } from "@/features/bookings/components/RecurringSeriesModal";
 import { toast } from "react-hot-toast";
 import { actionToast } from "@/shared/feedback/actionToast";
 import {
@@ -247,6 +248,7 @@ export const TripDetailsModal = ({
   const [correctionReason, setCorrectionReason] = useState("");
   // QA 2026-12-22 (A): the main cancel dialog (reason, note, rules, fee).
   const [cancelMode, setCancelMode] = useState(false);
+  const [seriesOpen, setSeriesOpen] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
   const [performMode, setPerformMode] = useState(false);
   const [performMiles, setPerformMiles] = useState(
@@ -665,6 +667,11 @@ export const TripDetailsModal = ({
                 <Button variant="outline" size="sm" icon={Pencil} onClick={startEdit}>
                   Edit Details
                 </Button>
+                {trip.recurringBatchId && !isClosedTrip(trip) && (
+                  <Button variant="outline" size="sm" onClick={() => setSeriesOpen(true)}>
+                    Recurring booking
+                  </Button>
+                )}
                 {canOfferManualComplete(trip) && (
                   <Button variant="primary" size="sm" onClick={() => setPerformMode(true)}>
                     Complete manually
@@ -761,6 +768,7 @@ export const TripDetailsModal = ({
         {!readOnly && cancelMode && (
           <CancelTripModal
             bookingId={String(trip?._id || trip?.id || "")}
+            onSeriesCancelled={onClose}
             tripLabel={formatTripId(trip?.tripNumber || trip?.id || trip?._id)}
             onClose={() => setCancelMode(false)}
             onConfirm={(reason, note) => {
@@ -769,6 +777,14 @@ export const TripDetailsModal = ({
               onUpdate?.(trip.id || trip._id, cancelDialogPatch(reason, note), true);
               setCancelMode(false);
             }}
+          />
+        )}
+
+        {!readOnly && seriesOpen && (
+          <RecurringSeriesModal
+            bookingId={String(trip?._id || trip?.id || "")}
+            legRole={trip?.legRole}
+            onClose={() => setSeriesOpen(false)}
           />
         )}
 

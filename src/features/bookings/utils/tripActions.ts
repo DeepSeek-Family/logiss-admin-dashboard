@@ -50,6 +50,38 @@ export const withStatusReason = (
   return { ...payload, reason: clean };
 };
 
+/**
+ * The "Confirm Driver Assignment" dialog. QA 23 Dec 2026: the conflict warning
+ * came only after the save, so everything known is listed here first.
+ */
+export const driverAssignConfirm = (input: {
+  ref: string;
+  noun: "Booking" | "Trip";
+  driverName?: string;
+  previousDriverName?: string;
+  warnings: readonly string[];
+}): Omit<StatusConfirm, "variant"> & { variant: "primary" | "warning" } => {
+  const { ref, noun, driverName, previousDriverName, warnings } = input;
+  const base = { title: "Confirm Driver Assignment", reasonRequired: false } as const;
+  if (!driverName) {
+    return {
+      ...base,
+      message: `Remove ${previousDriverName || "the driver"} from ${noun} ${ref}?`,
+      confirmText: "Unassign Driver",
+      variant: "primary",
+    };
+  }
+  const question = previousDriverName
+    ? `Change the driver of ${noun} ${ref} from ${previousDriverName} to ${driverName}?`
+    : `Assign ${driverName} to ${noun} ${ref}?`;
+  return {
+    ...base,
+    message: warnings.length ? `${question} Check first: ${warnings.join(" ")}` : question,
+    confirmText: warnings.length ? "Assign Anyway" : "Assign Driver",
+    variant: warnings.length ? "warning" : "primary",
+  };
+};
+
 export type StatusConfirm = {
   title: string;
   message: string;
@@ -71,8 +103,20 @@ export const statusChangeConfirm = (input: {
   noun?: "Booking" | "Trip";
   /** A reason the patch already carries (the cancel dialog asked for it). */
   givenReason?: string | null;
+  /** The trip has a driver and is Assigned: Confirmed takes the driver off. */
+  removesDriver?: boolean;
 }): StatusConfirm => {
   const key = String(input.status ?? "").toLowerCase();
+  if (input.removesDriver && key === "confirmed") {
+    return {
+      title: "Remove Driver?",
+      message: `Moving ${input.noun ?? "Booking"} ${input.ref} back to "Confirmed" removes its driver and vehicle. The driver is told.`,
+      confirmText: "Remove Driver",
+      variant: "warning",
+      reasonLabel: undefined,
+      reasonRequired: false,
+    };
+  }
   const noShow = isNoShowStatus(key);
   const needsReason = noShow && !String(input.givenReason ?? "").trim();
   return {
@@ -106,6 +150,7 @@ export const tripActionTitle = (input: {
   if (isNoShowStatus(s)) return `${ref} marked as no-show`;
   if (s === "cancelled" || s === "rejected") return `${ref} ${input.declined || s === "rejected" ? "declined" : "cancelled"}`;
   if (s === "completed") return `${ref} completed. Prior status kept in audit.`;
+  if (input.driverCleared && s === "confirmed") return `Driver unassigned from ${ref}`;
   if (input.driverCleared) return `${ref} moved to Pending Review — driver unassigned`;
   if (input.driver === "assigned") return `Driver assigned to ${ref}`;
   if (input.driver === "unassigned") return `Driver unassigned from ${ref}`;
@@ -292,7 +337,9 @@ export const driverClearedByPendingReview = (input: {
 }): boolean => {
   const { hadDriver, payload, response } = input;
   if (!hadDriver || !payload) return false;
-  if (String(payload.bookingStatus ?? "").toLowerCase() !== "pending") return false;
+  // QA 23 Dec 2026 (P0): Assigned -> Confirmed takes the driver off as well.
+  if (!["pending", "confirmed"].includes(String(payload.bookingStatus ?? "").toLowerCase()))
+    return false;
   if (payload.driverId !== undefined) return false;
   const saved = (response as { data?: Record<string, unknown> } | null | undefined)?.data;
   if (!saved || typeof saved !== "object") return false;
@@ -311,3 +358,33 @@ export const bookingsNeedDriverList = (input: {
   linkedBookingId?: string | null;
   editTripId?: string | null;
 }): boolean => input.activeTab === "confirmed" || Boolean(input.linkedBookingId) || Boolean(input.editTripId);
+
+/** Cancel dialog: what stays active after cancelling this one trip. */
+export const stillOpenLines = (
+  related:
+    | {
+        linkedLeg?: {
+          tripNumber: string;
+          legRole?: string | null;
+          serviceDate?: string | null;
+          pickupTime?: string | null;
+        } | null;
+        seriesOpenCount?: number;
+      }
+    | null
+    | undefined,
+): string[] => {
+  const lines: string[] = [];
+  const leg = related?.linkedLeg;
+  if (leg) {
+    const when = [leg.serviceDate, leg.pickupTime].filter(Boolean).join(", ");
+    lines.push(
+      `The linked ${leg.legRole === "outbound" ? "outbound" : "return"} trip ${leg.tripNumber}${when ? ` (${when})` : ""} stays active. Cancel it separately if it is not needed.`,
+    );
+  }
+  const n = Number(related?.seriesOpenCount) || 0;
+  if (n > 0) {
+    lines.push(`${n} other ${n === 1 ? "trip" : "trips"} of this recurring booking ${n === 1 ? "stays" : "stay"} active.`);
+  }
+  return lines;
+};

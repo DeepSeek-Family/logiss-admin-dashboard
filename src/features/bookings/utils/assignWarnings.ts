@@ -5,6 +5,7 @@
  */
 const SHARED_TOPICS: readonly RegExp[] = [
   /\boff[ -]?duty\b/i,
+  /\bvehicle may not fit\b/i,
   /\boverlapping trip\b|\balready has trip\b/i,
 ];
 
