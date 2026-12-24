@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Card, Avatar, Badge, TripStatusBadge, UsDateInput } from "@/shared/components/ui";
 import { tripStatusStyle, tripStatusSwatch } from "@/shared/components/ui/tripStatusConfig";
-import { formatTime, formatUsDate, formatTripId } from "@/utils/helpers";
+import { formatWallClock, formatUsDate, formatTripId } from "@/utils/helpers";
 import {
   assignFilterToUnassignQuery,
   type DriverAssignmentFilter,
@@ -533,7 +533,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                   <Clock size={12} className="text-primary shrink-0" />
                   <span>
                     {weekView ? `${formatUsDate(trip.serviceDate)} · ` : ""}Pickup{" "}
-                    {trip.requestedPickup || formatTime(trip.scheduledTime)}
+                    {trip.requestedPickup || formatWallClock(trip.scheduledTime)}
                   </span>
                   {/* A return leg has no appointment (the stored value is its pickup). */}
                   {trip.appointmentTime && trip.legRole !== "return" && (
@@ -657,6 +657,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
               selectedIds={pickedIds}
               onToggleSelect={onBulkAssign ? togglePicked : undefined}
               mapTripId={showMap ? mapTripId : null}
+              stacked={showMap}
               onShowOnMap={(id) => {
                 setMapTripId(id);
                 setShowMap(true);
@@ -830,7 +831,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
                           const displayTime =
                             trip.requestedPickup ||
                             trip.pickupTime ||
-                            formatTime(trip.scheduledTime);
+                            formatWallClock(trip.scheduledTime);
 
                           return (
                             <React.Fragment key={trip.id}>

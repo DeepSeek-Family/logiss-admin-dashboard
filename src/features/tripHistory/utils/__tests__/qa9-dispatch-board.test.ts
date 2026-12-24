@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { cancelScopeOptions, daysAndTrips, totalCancelFee } from "@/features/bookings/utils/series";
 import type { IBookingSeriesTrip } from "@/redux/api/bookingApi";
+import { formatWallClock } from "@/utils/helpers";
 import { isLongDuty } from "@/features/drivers/utils/dutyLogHelpers";
-import { actualRideMinutes, buildRunSheet, emptyMiles, isDrivenTrip, wallClock } from "../runSheet";
+import { actualRideMinutes, buildRunSheet, emptyMiles, isDrivenTrip, dutyHours } from "../runSheet";
 import { canAssignInSchedule, scheduleBuckets } from "../schedule";
 
 const at = (hhmm: string) => `2026-12-24T${hhmm}:00`;
@@ -125,7 +126,15 @@ it("flags a 79 hour duty session, not a normal shift", () => {
 });
 
 it("shows the booked pickup time whatever the browser's time zone", () => {
-  expect(wallClock(new Date("2026-12-24T08:00:00"))).toBe("8:00 AM");
-  expect(wallClock(new Date("2026-12-24T12:05:00"))).toBe("12:05 PM");
-  expect(wallClock(new Date("2026-12-24T00:30:00"))).toBe("12:30 AM");
+  expect(formatWallClock(new Date("2026-12-24T08:00:00"))).toBe("8:00 AM");
+  expect(formatWallClock(new Date("2026-12-24T12:05:00"))).toBe("12:05 PM");
+  expect(formatWallClock(new Date("2026-12-24T00:30:00"))).toBe("12:30 AM");
+});
+
+it("ends duty with the trip that ends last, not the one that starts last", () => {
+  const s = buildRunSheet([trip("a", "08:00"), trip("b", "08:10")], {
+    trips: { a: leg(80), b: leg(10) },
+    empty: {},
+  });
+  expect(dutyHours(s)).toEqual({ start: new Date(at("08:00")), end: new Date(at("09:32")) });
 });

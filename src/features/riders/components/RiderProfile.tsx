@@ -15,7 +15,7 @@ import {
   BadgeDollarSign,
 } from "lucide-react";
 import { Badge, Button, Pagination } from "@/shared/components/ui";
-import { formatShortDate, formatTime, tripTypeLabel, formatTripId } from "@/utils/helpers";
+import { formatShortDate, formatTime, formatWallClock, tripTypeLabel, formatTripId } from "@/utils/helpers";
 import { displayDob, calculateAge, formatRiderCurrency } from "../utils/helpers";
 import {
   TripRouteRow,
@@ -575,7 +575,7 @@ export const RiderProfile: React.FC<RiderProfileProps> = ({
                           {formatShortDate(trip.serviceDate || trip.scheduledTime) || "—"}
                         </p>
                         <p className="text-xs text-ink-4">
-                          {formatTime(trip.pickupTime || trip.scheduledTime) || "—"}
+                          {(formatTime(trip.pickupTime) || formatWallClock(trip.scheduledTime)) || "—"}
                         </p>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">

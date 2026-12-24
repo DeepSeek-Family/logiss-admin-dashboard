@@ -35,6 +35,18 @@ export const formatTime = (
   }
 };
 
+/**
+ * "8:45 AM" of a trip's `scheduledTime`. That value is built from the booked
+ * date and time on the browser's own clock, so it is read back on it;
+ * formatTime moved it to Eastern (8:45 AM read 9:45 PM in a Dhaka browser).
+ */
+export const formatWallClock = (iso: string | number | Date | null | undefined): string => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() >= 12 ? "PM" : "AM"}`
+    : "";
+};
+
 /** Short date for lists: MM/DD/YYYY (client: US numeric dates everywhere). */
 export const formatShortDate = (iso: string | number | Date | null | undefined): string =>
   formatUsDate(iso);

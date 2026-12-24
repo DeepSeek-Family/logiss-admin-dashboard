@@ -109,6 +109,7 @@ import {
   routeForPoints,
   routePointsKey,
 } from "../utils/addressChoice";
+import { businessTodayDate } from "@/features/tripHistory/utils/dateTime";
 import { BUSINESS_TIME_ZONE, businessNow, minutesUntil, timeZoneLabel } from "../utils/businessTime";
 import type { LatLngPoint } from "@/utils/googleDrivingRoute";
 
@@ -339,7 +340,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
   const [skippedDates, setSkippedDates] = useState<string[]>([]);
   const prevDayRef = useRef<string>("");
 
-  const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
+  const [selectedDates, setSelectedDates] = useState<Date[]>(() => [businessTodayDate()]);
 
   const [tripGps, setTripGps] = useState<{ pickup?: [number, number]; dropoff?: [number, number] }>(
     {},
@@ -1448,7 +1449,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
     setRecurringDays([]);
     setRecurringEndDate("");
     setSkippedDates([]);
-    setSelectedDates([new Date()]);
+    setSelectedDates([businessTodayDate()]);
     setCalculatedPrice(null);
     setPriceAgreed(false);
     setExistingSearch("");
@@ -1713,7 +1714,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
         </Badge>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         {/* LEFT COLUMN */}
         <div className="space-y-6">
           <Card className="p-6 border-line-2 bg-white shadow-none !overflow-visible relative z-40">
@@ -2366,7 +2367,7 @@ export const BookingForm = ({ role }: { role?: string | null } = {}) => {
 
           <Card className="p-6 border-line-2 bg-white shadow-none !overflow-visible">
             <SectionHeader title="7. Service Scheduling" icon={Clock} />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3 gap-6">
               <div className="space-y-1">
                 <label className="text-xs font-medium text-ink-3">Service Date(s)</label>
                 <MultiDatePicker

@@ -8,7 +8,7 @@ import {
   TripStatusBadge,
   loadGoogleMapsScript,
 } from "@/shared/components/ui";
-import { tripTypeLabel, formatTime, formatUsDate } from "@/utils/helpers";
+import { tripTypeLabel, formatWallClock, formatUsDate } from "@/utils/helpers";
 import { driverDutyStatusLabel, isDriverOnDuty } from "@/features/drivers/utils/helpers";
 import {
   isRoundTrip,
@@ -62,7 +62,7 @@ const SidebarBookingGoogleMap: React.FC<{ booking: any }> = ({ booking }) => {
             ...tripPinMarkerOptions(google, "pickup", {
               position: pCoord,
               address: booking.pickup,
-              time: booking.pickupTime || formatTime(booking.scheduledTime),
+              time: booking.pickupTime || formatWallClock(booking.scheduledTime),
             }),
             map,
           });
@@ -256,7 +256,7 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                   <p className="text-sm font-semibold text-ink">
                     {selectedBooking.pickupTime ||
                       selectedBooking.requestedPickup ||
-                      formatTime(selectedBooking.scheduledTime) ||
+                      formatWallClock(selectedBooking.scheduledTime) ||
                       "N/A"}
                   </p>
                 </div>

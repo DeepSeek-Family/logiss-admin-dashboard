@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { DriverWorkHistoryTab } from "./DriverWorkHistoryTab";
 import { Avatar, Badge, Button, Pagination } from "@/shared/components/ui";
-import { formatShortDate, formatTime, tripTypeLabel, formatTripId } from "@/utils/helpers";
+import { formatShortDate, formatTime, formatWallClock, tripTypeLabel, formatTripId } from "@/utils/helpers";
 import { resolveMediaUrl } from "@/utils/imageUrl";
 import {
   TripRouteRow,
@@ -140,7 +140,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
       </div>
 
       {/* ── PROFILE HEADER ───────────────────────── */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-col gap-5 mb-6 2xl:flex-row 2xl:items-start 2xl:justify-between">
         {/* Left: photo + info */}
         <div className="flex items-center gap-4">
           <div className="relative shrink-0">
@@ -160,7 +160,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
             )}
           </div>
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-2xl font-bold text-ink">{selectedDriver?.name}</h1>
               <span
                 className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full capitalize ${
@@ -189,7 +189,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
         </div>
 
         {/* Right: stats + actions */}
-        <div className="flex items-center gap-8">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
           {/* Stats */}
           <div className="flex items-center gap-8 text-center">
             <div>
@@ -212,7 +212,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
             </div>
           </div>
           {/* Actions */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               icon={Phone}
@@ -443,7 +443,7 @@ export const DriverProfile: React.FC<DriverProfileProps> = ({
                           {formatShortDate(trip.serviceDate || trip.scheduledTime) || "—"}
                         </p>
                         <p className="text-xs text-ink-4">
-                          {formatTime(trip.pickupTime || trip.scheduledTime) || "—"}
+                          {(formatTime(trip.pickupTime) || formatWallClock(trip.scheduledTime)) || "—"}
                         </p>
                         {trip.isRecurring && (
                           <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary-light px-2 py-0.5 text-xs font-semibold text-primary">

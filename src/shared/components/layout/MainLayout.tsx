@@ -466,7 +466,7 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
         className="flex-1 ml-0 md:ml-[248px] flex flex-col min-w-0 h-screen overflow-y-auto bg-bg"
       >
         {/* Top Bar */}
-        <header className="h-16 bg-white border-b border-line-2 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-10 shrink-0">
+        <header className="h-16 bg-white border-b border-line-2 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-40 shrink-0">
           <button type="button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)} className="p-2 rounded-lg text-ink-3 hover:bg-bg md:hidden">
             <Menu size={20} />
           </button>

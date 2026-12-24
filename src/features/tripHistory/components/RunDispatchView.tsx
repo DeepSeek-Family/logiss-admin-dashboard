@@ -13,7 +13,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { Card, Avatar, TripStatusBadge } from "@/shared/components/ui";
-import { formatTime, formatTripId } from "@/utils/helpers";
+import { formatTime, formatWallClock, formatTripId } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import {
   addMinutes,
@@ -165,7 +165,7 @@ export const RunDispatchView: React.FC<RunDispatchViewProps> = ({
         leg: "pickup",
         trip: t,
         seq: ++seq,
-        time: t.requestedPickup || formatTime(t.scheduledTime),
+        time: t.requestedPickup || formatWallClock(t.scheduledTime),
         appt: "",
         eta: formatTime(start.toISOString()),
         travel: durationMinutes,

@@ -246,9 +246,9 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
         </p>
       </div>
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Left Column: Trip List */}
-        <div className="lg:col-span-4 flex flex-col gap-5 overflow-y-auto pr-1 h-[calc(100vh-200px)] scrollbar-hide">
+        <div className="xl:col-span-4 flex flex-col gap-5 overflow-y-auto pr-1 max-h-96 xl:max-h-none xl:h-[calc(100vh-200px)] scrollbar-hide">
           {overdueTrips.length > 0 && (
             <section className="space-y-2" aria-label="Overdue trips">
               <p className="text-xs text-urgent font-medium px-1 mb-1">
@@ -280,7 +280,7 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
         </div>
 
         {/* Right Column: Map & Detail */}
-        <div className="lg:col-span-8 flex flex-col gap-5 overflow-hidden">
+        <div className="xl:col-span-8 min-w-0 flex flex-col gap-5 overflow-hidden">
           {/* Map */}
           <TripMap
             drivers={drivers}
@@ -294,8 +294,8 @@ const LiveTrips = ({ role }: { role?: string | null }) => {
           {selectedTrip && (
             <Card className="p-5">
               {/* Header */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs text-ink-4">{tripRef(selectedTrip)}</span>
                   <TripStatusBadge status={selectedTrip.status} />
                   <span className="text-xs text-ink-4">

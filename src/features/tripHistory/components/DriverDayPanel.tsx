@@ -14,7 +14,7 @@ import {
   UserMinus,
 } from "lucide-react";
 import { Avatar, Badge, TripStatusBadge } from "@/shared/components/ui";
-import { formatUsDate } from "@/utils/helpers";
+import { formatUsDate, formatWallClock } from "@/utils/helpers";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import {
   formatDurationMinutes,
@@ -25,10 +25,10 @@ import { routeStopText } from "../utils/schedule";
 import {
   actualRideMinutes,
   buildRunSheet,
+  dutyHours,
   emptyMiles,
   isDrivenTrip,
   type RunSheetLeg,
-  wallClock,
 } from "../utils/runSheet";
 import { useRunSheetRoutes } from "../utils/useRunSheetRoutes";
 import { mobilityLabel } from "@/features/bookings/utils/helpers";
@@ -90,13 +90,8 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
   const totalMiles = dayTrips.reduce((s: number, t: any) => s + (Number(t.miles) || 0), 0);
   const withoutRider = emptyMiles(routes);
   // Pull-out to pull-in; without a depot, first pickup to last drop-off.
-  const tripSegments = segments.filter((s) => s.kind === "trip");
-  const dutyStart = segments[0]?.time ?? tripSegments[0]?.start;
-  const dutyEnd = segments[segments.length - 1]?.time ?? tripSegments[tripSegments.length - 1]?.end;
-  const dutyWindow =
-    dutyStart && dutyEnd
-      ? `${wallClock(dutyStart)} – ${wallClock(dutyEnd)}`
-      : "—";
+  const duty = dutyHours(segments);
+  const dutyWindow = duty ? `${formatWallClock(duty.start)} – ${formatWallClock(duty.end)}` : "—";
   const depotHint = routesLoading
     ? "Checking the drive…"
     : depot
@@ -184,7 +179,7 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                           Pull-Out
                         </p>
                         <span className="text-xs font-semibold text-ink-3">
-                          {seg.time ? wallClock(seg.time) : "—"}
+                          {seg.time ? formatWallClock(seg.time) : "—"}
                         </span>
                       </div>
                       <p className="text-xs text-ink-4 mt-0.5">
@@ -205,7 +200,7 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                           Pull-In
                         </p>
                         <span className="text-xs font-semibold text-ink-3">
-                          {seg.time ? wallClock(seg.time) : "—"}
+                          {seg.time ? formatWallClock(seg.time) : "—"}
                         </span>
                       </div>
                       <p className="text-xs text-ink-4 mt-0.5">
@@ -266,9 +261,9 @@ export const DriverDayPanel: React.FC<DriverDayPanelProps> = ({
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-xs font-bold text-ink flex items-center gap-1.5">
                           <Clock size={11} className="text-ink-4" />
-                          {wallClock(seg.start)}{" "}
+                          {formatWallClock(seg.start)}{" "}
                           <span className="font-normal text-ink-4">
-                            – {wallClock(seg.end)}
+                            – {formatWallClock(seg.end)}
                           </span>
                         </span>
                         <TripStatusBadge status={t.status} className="text-xs" />
