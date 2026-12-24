@@ -38,13 +38,17 @@ const sameDay = (a: string, b: string) => {
   );
 };
 
+/** Assumed when a place is unknown, as on the server: neither best nor worst. */
+const UNKNOWN_EMPTY_MILES = 15;
+
 const ACTIVE = ["assigned", "confirmed", "dispatched", "en_route", "in_trip", "arrived"];
 
 export interface DriverSuggestion {
   driver: any;
   score: number; // lower = better
   conflict: boolean; // hard time-window overlap
-  fit: boolean; // vehicle-type match
+  hasVehicle: boolean;
+  fit: boolean; // has a vehicle, and it matches the rider
   sameArea: boolean; // route-efficient continuation
   gapMin: number; // slack to nearest same-day trip (Infinity = none)
   loadMiles: number; // miles already on the driver's day
@@ -55,10 +59,14 @@ export interface DriverSuggestion {
   tags: string[]; // compact reasons for the UI
 }
 
+const canTake = (s: Pick<DriverSuggestion, "conflict" | "fit">) => s.fit && !s.conflict;
+
 /**
  * Rank every driver for a trip using real operational signals — availability,
  * vehicle fit, time-overlap conflict, route-area continuity (deadhead), schedule
- * slack, and the day's mileage/workload. Lower score = better. The single source of
+ * slack, and the day's mileage/workload. A driver who can take the trip (own
+ * vehicle that fits, no conflict) is above one who cannot, then on duty above
+ * off duty, then the lower score. The single source of
  * truth shared by the inline picker, Auto-Assign, and the AI suggestions panel.
  */
 export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): DriverSuggestion[] {
@@ -104,7 +112,8 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
         }
       });
 
-      const fit = isVehicleMatch(d, trip);
+      const hasVehicle = Boolean(d.vehicle);
+      const fit = hasVehicle && isVehicleMatch(d, trip);
       const hasDay = others.length > 0;
       const sameArea =
         (!!prevDropArea && !!myPickupArea && prevDropArea === myPickupArea) ||
@@ -113,7 +122,6 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
       const toPickupMiles = roadMiles(origin, point(trip.pickupLocationRaw));
 
       let score = 0;
-      if (!d.onDuty) score += 100;
       if (conflict) score += 50;
       if (!fit) score += 40;
       if (hasDay) {
@@ -124,12 +132,13 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
         score += 2;
       }
 
-      if (toPickupMiles != null) score += Math.min(toPickupMiles, 30) - 12;
+      score += Math.min(toPickupMiles ?? UNKNOWN_EMPTY_MILES, 30) - 12;
 
       return {
         driver: d,
         score,
         conflict,
+        hasVehicle,
         fit,
         sameArea,
         gapMin,
@@ -140,7 +149,13 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
         tags: [],
       };
     })
-    .sort((a, b) => a.score - b.score || (a.driver.name || "").localeCompare(b.driver.name || ""));
+    .sort(
+      (a, b) =>
+        Number(canTake(b)) - Number(canTake(a)) ||
+        Number(Boolean(b.driver.onDuty)) - Number(Boolean(a.driver.onDuty)) ||
+        a.score - b.score ||
+        (a.driver.name || "").localeCompare(b.driver.name || ""),
+    );
 
   const top = scored.find((s) => s.driver.onDuty && !s.conflict && s.fit);
   if (top) top.recommended = true;
@@ -150,7 +165,7 @@ export function suggestDrivers(trip: any, drivers: any[], allTrips: any[]): Driv
     if (s.recommended) tags.push("★ best");
     if (!s.driver.onDuty) tags.push("off-duty");
     if (s.conflict) tags.push("⚠ busy");
-    if (!s.fit) tags.push("⚠ vehicle");
+    if (!s.fit) tags.push(s.hasVehicle ? "⚠ vehicle" : "⚠ no vehicle");
     if (s.driver.onDuty && !s.conflict) {
       if (s.toPickupMiles != null) tags.push(`${s.toPickupMiles.toFixed(1)} mi to pickup`);
       else if (s.sameArea) tags.push("same area");

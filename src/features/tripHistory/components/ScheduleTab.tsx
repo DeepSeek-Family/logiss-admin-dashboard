@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useRef, useLayoutEffect } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -30,6 +30,7 @@ import ScheduleAgenda from "./ScheduleAgenda";
 import { ScheduleDriverSelect } from "./ScheduleDriverSelect";
 import { TripHistoryMap } from "./TripHistoryMap";
 import { DriverAssignSelect } from "@/features/bookings/components/DriverAssignSelect";
+import { ListLoadError } from "@/shared/components/ui/ListLoadError";
 import type { TripHistoryDriver, TripHistoryRecord, TripUpdateHandler } from "../types";
 import {
   businessTodayDate,
@@ -65,7 +66,10 @@ interface ScheduleTabProps {
   };
   /** Server total for the selected date's list (pagination.total). */
   listTotal?: number;
+  /** The chosen period's trips are not here yet: nothing is shown for it. */
   isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   onFilterChange?: (params: {
     serviceDate?: string;
     bookingStatus?: string;
@@ -73,8 +77,13 @@ interface ScheduleTabProps {
     startDate?: string;
     endDate?: string;
   }) => void;
-  /** One driver for several trips: one question, one result. */
-  onBulkAssign?: (driverId: string, ids: string[], clientWarnings: string[]) => void;
+  /** `onDone` gets the trips that were not assigned: they stay ticked. */
+  onBulkAssign?: (
+    driverId: string,
+    ids: string[],
+    clientWarnings: string[],
+    onDone: (notAssigned: string[]) => void,
+  ) => void;
 }
 
 // Timeline window: 6 AM → 10 PM (covers virtually all NEMT operating hours).
@@ -134,6 +143,8 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
   onboardingData,
   listTotal,
   isLoading,
+  isError,
+  onRetry,
   onFilterChange,
   onBulkAssign,
 }) => {
@@ -149,7 +160,8 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
   const [scheduleView, setScheduleView] = useState<"agenda" | "timeline">("agenda");
   const initialized = useRef(false);
 
-  useEffect(() => {
+  // Before the paint, so a new date never appears above the old date's trips.
+  useLayoutEffect(() => {
     const serviceDate = formatLocalDateKey(selectedDate);
     const bookingStatus = statusFilter !== "all" ? statusFilter : undefined;
     const unassign = assignFilterToUnassignQuery(assignFilter);
@@ -383,7 +395,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
           {isLoading && (
             <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-primary/10 text-primary text-xs font-semibold rounded-xl">
               <Loader2 size={13} className="animate-spin text-primary" />
-              <span>Updating...</span>
+              <span>Loading trips…</span>
             </div>
           )}
         </div>
@@ -411,523 +423,554 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({
         </select>
       </div>
 
-      {/* ───────── KPI strip ───────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
-        {[
-          {
-            label: "Total Trips",
-            value: kpis.total,
-            icon: Layers,
-            tone: "text-ink",
-            bg: "bg-ink/5",
-            ic: "text-ink-3",
-          },
-          {
-            label: "Assigned",
-            value: kpis.assigned,
-            icon: CheckCircle2,
-            tone: "text-ink",
-            bg: "bg-accent/10",
-            ic: "text-accent",
-          },
-          {
-            label: "Unassigned",
-            value: kpis.unassigned,
-            icon: UserPlus,
-            tone: "text-ink",
-            bg: "bg-warning/10",
-            ic: "text-warning-dark",
-          },
-          {
-            label: "In Progress",
-            value: kpis.inProgress,
-            icon: Activity,
-            tone: "text-ink",
-            bg: "bg-primary/10",
-            ic: "text-primary",
-          },
-          {
-            label: "Completed",
-            value: kpis.completed,
-            icon: CircleDot,
-            tone: "text-ink",
-            bg: "bg-accent/10",
-            ic: "text-accent",
-          },
-          {
-            label: "Cancelled",
-            value: kpis.closed,
-            icon: XCircle,
-            tone: "text-ink",
-            bg: "bg-ink/5",
-            ic: "text-ink-3",
-          },
-          {
-            label: "Overlapping",
-            value: kpis.conflicts,
-            icon: AlertTriangle,
-            tone: kpis.conflicts ? "text-urgent" : "text-ink",
-            bg: "bg-urgent/10",
-            ic: "text-urgent",
-          },
-        ].map((k) => (
-          <div
-            key={k.label}
-            className="flex items-center gap-3 px-3.5 py-3 bg-white rounded-2xl border border-line-2 shadow-sm"
-          >
-            <div className={`w-9 h-9 rounded-xl ${k.bg} flex items-center justify-center shrink-0`}>
-              <k.icon size={16} className={k.ic} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-ink-4 uppercase tracking-wide truncate">
-                {k.label}
-              </p>
-              <p className={`text-xl font-bold leading-none ${k.tone}`}>{k.value}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="px-1 text-xs text-ink-4">
-        Each trip is in one box: Unassigned includes trips in Pending Review, Cancelled includes
-        declined trips and no-shows.
-        {kpis.total > dayTrips.length && dayTrips.length > 0
-          ? ` The boxes and the list cover the first ${dayTrips.length} of ${kpis.total} trips; narrow the filters to see the rest.`
-          : ""}
-      </p>
-
-      {/* ───────── Unassigned Trips Banner ───────── */}
-      {unassignedTrips.length > 0 && (
-        <div className="flex flex-col gap-3 p-4 rounded-2xl border border-warning/40 bg-amber-50/50 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <UserPlus size={18} className="text-warning-dark shrink-0" />
-              <p className="text-sm font-bold text-ink">
-                {unassignedTrips.length} Unassigned{" "}
-                {unassignedTrips.length === 1 ? "Trip" : "Trips"} for {periodText}
-              </p>
-            </div>
-            <span className="text-xs text-ink-4">Best matching driver is listed first</span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {unassignedTrips.map((trip: any) => (
+      {isError && <ListLoadError onRetry={() => onRetry?.()} />}
+      {isError && dayTrips.length === 0 ? null : isLoading ? (
+        <Card
+          className="flex items-center justify-center gap-2 py-20 text-sm text-ink-4"
+          role="status"
+        >
+          <Loader2 size={18} className="animate-spin text-primary" /> {`Loading trips for ${periodText}…`}
+        </Card>
+      ) : (
+        <>
+          {/* ───────── KPI strip ───────── */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+            {[
+              {
+                label: "Total Trips",
+                value: kpis.total,
+                icon: Layers,
+                tone: "text-ink",
+                bg: "bg-ink/5",
+                ic: "text-ink-3",
+              },
+              {
+                label: "Assigned",
+                value: kpis.assigned,
+                icon: CheckCircle2,
+                tone: "text-ink",
+                bg: "bg-accent/10",
+                ic: "text-accent",
+              },
+              {
+                label: "Unassigned",
+                value: kpis.unassigned,
+                icon: UserPlus,
+                tone: "text-ink",
+                bg: "bg-warning/10",
+                ic: "text-warning-dark",
+              },
+              {
+                label: "In Progress",
+                value: kpis.inProgress,
+                icon: Activity,
+                tone: "text-ink",
+                bg: "bg-primary/10",
+                ic: "text-primary",
+              },
+              {
+                label: "Completed",
+                value: kpis.completed,
+                icon: CircleDot,
+                tone: "text-ink",
+                bg: "bg-accent/10",
+                ic: "text-accent",
+              },
+              {
+                label: "Cancelled",
+                value: kpis.closed,
+                icon: XCircle,
+                tone: "text-ink",
+                bg: "bg-ink/5",
+                ic: "text-ink-3",
+              },
+              {
+                label: "Overlapping",
+                value: kpis.conflicts,
+                icon: AlertTriangle,
+                tone: kpis.conflicts ? "text-urgent" : "text-ink",
+                bg: "bg-urgent/10",
+                ic: "text-urgent",
+              },
+            ].map((k) => (
               <div
-                key={trip.id}
-                className="p-3 bg-white rounded-xl border border-line-2 shadow-sm flex flex-col justify-between gap-2.5"
+                key={k.label}
+                className="flex items-center gap-3 px-3.5 py-3 bg-white rounded-2xl border border-line-2 shadow-sm"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-bold text-primary">{formatTripId(trip.id)}</span>
-                    <p className="text-sm font-semibold text-ink">{trip.rider?.name || "Rider"}</p>
-                    <p className="text-xs text-ink-4">
-                      {trip.reason || trip.tripReason || "Medical"} ·{" "}
-                      {trip.type === "round-trip" || trip.type === "round_trip"
-                        ? "Round Trip"
-                        : "One Way"}
-                    </p>
-                  </div>
-                  {/* QA round 6 #15: same colour as the agenda and the legend. */}
-                  <TripStatusBadge status={String(trip.status || "pending")} className="text-xs" />
+                <div
+                  className={`w-9 h-9 rounded-xl ${k.bg} flex items-center justify-center shrink-0`}
+                >
+                  <k.icon size={16} className={k.ic} />
                 </div>
-                <div className="flex items-center gap-2 text-xs text-ink-3 bg-bg px-2.5 py-1 rounded-lg flex-wrap">
-                  <Clock size={12} className="text-primary shrink-0" />
-                  <span>
-                    {weekView ? `${formatUsDate(trip.serviceDate)} · ` : ""}Pickup{" "}
-                    {trip.requestedPickup || formatWallClock(trip.scheduledTime)}
-                  </span>
-                  {/* A return leg has no appointment (the stored value is its pickup). */}
-                  {trip.appointmentTime && trip.legRole !== "return" && (
-                    <span className="text-ink-4">· Appt {trip.appointmentTime}</span>
-                  )}
-                  {trip.returnTime && (
-                    <span className="text-primary font-semibold">· Return {trip.returnTime}</span>
-                  )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-ink-4 uppercase tracking-wide truncate">
+                    {k.label}
+                  </p>
+                  <p className={`text-xl font-bold leading-none ${k.tone}`}>{k.value}</p>
                 </div>
-                {updateTrip && (
-                  <ScheduleDriverSelect
-                    trip={trip}
-                    drivers={drivers}
-                    allTrips={dayTrips}
-                    updateTrip={updateTrip}
-                  />
-                )}
               </div>
             ))}
           </div>
-        </div>
-      )}
 
-      {/* ───────── Density-friendly schedule view switcher ───────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-2 bg-white px-4 py-3">
-        <div>
-          <p className="text-sm font-semibold text-ink">Daily schedule</p>
-          <p className="mt-0.5 text-xs text-ink-4">
-            Agenda keeps high-volume hours readable; Timeline shows driver utilization.
+          <p className="px-1 text-xs text-ink-4">
+            Each trip is in one box: Unassigned includes trips in Pending Review, Cancelled includes
+            declined trips and no-shows.
+            {kpis.total > dayTrips.length && dayTrips.length > 0
+              ? ` The boxes and the list cover the first ${dayTrips.length} of ${kpis.total} trips; narrow the filters to see the rest.`
+              : ""}
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowMap((v) => !v)}
-            aria-pressed={showMap}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${showMap ? "border-primary bg-primary text-white" : "border-line-2 bg-white text-ink-3 hover:text-ink"}`}
-          >
-            <MapIcon size={14} /> {showMap ? "Hide map" : "Show map"}
-          </button>
-          <div
-            className="inline-flex rounded-lg border border-line-2 bg-bg p-1"
-            role="group"
-            aria-label="Schedule view"
-          >
-            <button
-              type="button"
-              onClick={() => setScheduleView("agenda")}
-              aria-pressed={view === "agenda"}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${view === "agenda" ? "bg-white text-primary shadow-sm" : "text-ink-4 hover:text-ink"}`}
-            >
-              <List size={14} /> Agenda
-            </button>
-            <button
-              type="button"
-              disabled={weekView}
-              title={weekView ? "The timeline shows one day" : undefined}
-              onClick={() => setScheduleView("timeline")}
-              aria-pressed={view === "timeline"}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${view === "timeline" ? "bg-white text-primary shadow-sm" : "text-ink-4 hover:text-ink"}`}
-            >
-              <Clock size={14} /> Timeline
-            </button>
-          </div>
-        </div>
-      </div>
 
-      {/* ───────── Conflict banner (only when action is needed) ───────── */}
-      {kpis.conflicts > 0 && (
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl border border-urgent/20 bg-urgent-light/30">
-          <AlertTriangle size={16} className="text-urgent shrink-0" />
-          <p className="text-xs font-medium text-ink">
-            <span className="font-bold text-urgent">{countLabel(kpis.conflicts, "trip")}</span>{" "}
-            overlap with another trip of the same driver or vehicle
-          </p>
-        </div>
-      )}
-
-      {onBulkAssign && pickedTrips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary-tint/40 px-4 py-2.5">
-          <span className="text-xs font-semibold text-primary-dark">
-            {countLabel(pickedTrips.length, "trip")} selected
-          </span>
-          <div className="w-56">
-            <DriverAssignSelect
-              drivers={drivers}
-              allTrips={dayTrips}
-              allowUnassign={false}
-              placeholder="Assign a driver…"
-              onAssign={(driverId, clientWarnings) => {
-                if (!driverId) return;
-                onBulkAssign(
-                  driverId,
-                  pickedTrips.map((t: any) => t.id),
-                  clientWarnings,
-                );
-                setPickedIds([]);
-              }}
-              className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium text-ink outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setPickedIds([])}
-            className="text-xs font-semibold text-ink-4 hover:text-ink"
-          >
-            Clear
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-col items-start gap-5 xl:flex-row">
-        <div className="w-full min-w-0 flex-1">
-          {view === "agenda" && dayTrips.length > 0 ? (
-            <ScheduleAgenda
-              trips={dayTrips}
-              drivers={drivers}
-              conflictIds={conflictIds}
-              onTripClick={onTripClick}
-              updateTrip={updateTrip}
-              selectedIds={pickedIds}
-              onToggleSelect={onBulkAssign ? togglePicked : undefined}
-              mapTripId={showMap ? mapTripId : null}
-              stacked={showMap}
-              onShowOnMap={(id) => {
-                setMapTripId(id);
-                setShowMap(true);
-              }}
-            />
-          ) : null}
-
-          {/* ───────── Driver timeline (Gantt) ───────── */}
-          <Card className={`${view === "timeline" ? "" : "hidden"} overflow-x-auto relative p-0`}>
-            <div className="min-w-[1100px]">
-              {/* Header / hour ruler */}
-              <div className="sticky top-0 z-30 flex bg-bg border-b border-line-2">
-                <div className="w-[260px] min-w-[260px] shrink-0 p-4 border-r border-line-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-ink-3 uppercase tracking-wide">
-                    Driver & Fleet
-                  </span>
-                  <span className="text-xs text-ink-4">{visibleDrivers.length}</span>
+          {/* ───────── Unassigned Trips Banner ───────── */}
+          {unassignedTrips.length > 0 && (
+            <div className="flex flex-col gap-3 p-4 rounded-2xl border border-warning/40 bg-amber-50/50 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <UserPlus size={18} className="text-warning-dark shrink-0" />
+                  <p className="text-sm font-bold text-ink">
+                    {unassignedTrips.length} Unassigned{" "}
+                    {unassignedTrips.length === 1 ? "Trip" : "Trips"} for {periodText}
+                  </p>
                 </div>
-                <div className="flex-1 relative h-14">
-                  {timelineHours.map((hour, idx) => {
-                    const left = (idx / TOTAL_HOURS) * 100;
-                    const display = hour > 12 ? hour - 12 : hour;
-                    const ampm = hour >= 12 ? "PM" : "AM";
-                    return (
-                      <div
-                        key={hour}
-                        className="absolute top-0 bottom-0 border-l border-line-2/40"
-                        style={{ left: `${left}%` }}
-                      >
-                        <span className="absolute -left-5 top-4 w-10 text-center text-xs font-bold text-ink-3">
-                          {display}
-                          <span className="text-xs text-ink-4 ml-0.5">{ampm}</span>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <span className="text-xs text-ink-4">Best matching driver is listed first</span>
               </div>
-
-              {/* Rows */}
-              <div className="divide-y divide-line-2/40 relative bg-bg/20">
-                {visibleDrivers.map((driver) => {
-                  const driverTrips = tripsByDriver[String(driver.id)] || [];
-                  const shownTrips = driverTrips;
-                  const totalMiles = driverTrips.reduce(
-                    (s: number, t: any) => s + (Number(t.miles) || 0),
-                    0,
-                  );
-                  const hasConflict = driverTrips.some((t: any) => conflictIds.has(t.id));
-
-                  return (
-                    <div
-                      key={driver.id}
-                      className="flex min-h-[88px] group hover:bg-white/60 transition-colors relative z-10"
-                    >
-                      {/* Driver sidebar — click to open the driver's run sheet */}
-                      <button
-                        type="button"
-                        onClick={() => setDayDriverId(driver.id)}
-                        title="View this driver's day"
-                        className="w-[260px] min-w-[260px] shrink-0 p-3 border-r border-line-2/40 bg-bg/20 hover:bg-primary-tint/20 transition-colors flex flex-col justify-center gap-2 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Avatar initials={driver.initials} size="sm" online={driver.onDuty} />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="text-sm font-semibold text-ink truncate">
-                                {driver.name}
-                              </p>
-                              {hasConflict && (
-                                <AlertTriangle size={11} className="text-urgent shrink-0" />
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <Truck size={10} className="text-ink-4 shrink-0" />
-                              <span className="text-xs text-ink-4 truncate">
-                                {[driver.vehicle?.plate, driver.vehicle?.type]
-                                  .filter(Boolean)
-                                  .join(" · ") || "No vehicle"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 pl-10">
-                          {driverTrips.length > 0 ? (
-                            <>
-                              <Badge variant="primary" className="text-xs py-0">
-                                {driverTrips.length} {driverTrips.length === 1 ? "trip" : "trips"}
-                              </Badge>
-                              {totalMiles > 0 && (
-                                <span className="text-xs font-medium text-ink-4">
-                                  {totalMiles.toFixed(1)} mi
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <span className="text-xs font-medium text-ink-4">
-                              {driver.onDuty ? "On duty · idle" : "Off duty"}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-
-                      {/* Timeline lane */}
-                      <div className="flex-1 relative p-2 overflow-hidden bg-white">
-                        {timelineHours.map((_, idx) => (
-                          <div
-                            key={`bg-${idx}`}
-                            className="absolute top-0 bottom-0 border-l border-line-2/20"
-                            style={{ left: `${(idx / TOTAL_HOURS) * 100}%` }}
-                          />
-                        ))}
-
-                        {shownTrips.map((trip: any, idx: number) => {
-                          const startMin = getTripMinutes(trip);
-                          const startPct = pctFromMinutes(startMin);
-                          const endPct = pctFromMinutes(
-                            startMin + estimateTripDurationMinutes(trip),
-                          );
-                          const width = Math.max(endPct - startPct, 12);
-                          const conflict = conflictIds.has(trip.id);
-                          const inProgress = IN_PROGRESS.includes(trip.status);
-                          const isLast = idx === shownTrips.length - 1;
-
-                          // Pull-out marker on the first trip of the day.
-                          const pullOut =
-                            idx === 0 && startPct > 1 ? (
-                              <div
-                                className="absolute top-1/2 -translate-y-1/2 -translate-x-[calc(100%+6px)] flex items-center gap-1 z-10"
-                                style={{ left: `${startPct}%` }}
-                              >
-                                <span className="text-xs font-black text-primary/70 uppercase tracking-wide bg-primary/5 px-2 py-0.5 rounded-full border border-primary/20 whitespace-nowrap shadow-sm">
-                                  PULL-OUT
-                                </span>
-                              </div>
-                            ) : null;
-
-                          // Standby connecting line between previous trip and this trip
-                          let gap = null;
-                          if (idx > 0) {
-                            const prev = shownTrips[idx - 1];
-                            const prevStartMin = getTripMinutes(prev);
-                            const prevEndPct = pctFromMinutes(
-                              prevStartMin + estimateTripDurationMinutes(prev),
-                            );
-                            const gapW = startPct - prevEndPct;
-                            if (gapW > 0.5 && !conflict) {
-                              gap = (
-                                <div
-                                  className="absolute top-1/2 -translate-y-1/2 h-0.5 bg-line-2 border-t border-line-2 z-10"
-                                  style={{ left: `${prevEndPct}%`, width: `${gapW}%` }}
-                                  title="Standby / Driving"
-                                />
-                              );
-                            }
-                          }
-
-                          // Pull-in marker after the last trip of the day.
-                          const pullIn =
-                            isLast && endPct < 99 ? (
-                              <div
-                                className="absolute top-1/2 -translate-y-1/2 translate-x-2 flex items-center gap-1 z-10"
-                                style={{ left: `${endPct}%` }}
-                              >
-                                <span className="text-xs font-black text-ink-4 uppercase tracking-wide bg-ink/5 px-2 py-0.5 rounded-full border border-line-2 whitespace-nowrap shadow-sm">
-                                  PULL-IN
-                                </span>
-                              </div>
-                            ) : null;
-
-                          const displayTime =
-                            trip.requestedPickup ||
-                            trip.pickupTime ||
-                            formatWallClock(trip.scheduledTime);
-
-                          return (
-                            <React.Fragment key={trip.id}>
-                              {pullOut}
-                              {gap}
-                              {pullIn}
-                              <button
-                                onClick={() => onTripClick?.(trip.id)}
-                                title={`${formatTripId(trip.id)} · ${trip.rider?.name || ""}\nTime: ${displayTime}\nType: ${trip.type === "round_trip" || trip.type === "round-trip" ? "Round Trip" : "One Way"}\nPickup: ${routeStopText(trip, "pickup") || "—"}\nDrop-off: ${routeStopText(trip, "dropoff") || "—"}\nStatus: ${String(trip.status).replace(/_/g, " ")}${conflict ? " · ⚠ TIME CONFLICT" : ""}`}
-                                className={`absolute top-1 bottom-1 min-w-[130px] rounded-xl shadow-sm border bg-white transition-colors cursor-pointer flex flex-col overflow-visible group/trip z-20 hover:z-40 hover:-translate-y-0.5 text-left ${conflict ? "border-urgent ring-1 ring-urgent/30 hover:ring-urgent/50 hover:shadow-lg" : "border-line-2 hover:border-primary/50 hover:shadow-lg"}`}
-                                style={{ left: `${startPct}%`, width: `${width}%` }}
-                              >
-                                <div
-                                  className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${statusAccent(trip.status)}`}
-                                />
-                                <div className="flex-1 p-2 pl-3 flex flex-col justify-between overflow-hidden">
-                                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                                    <span className="text-xs font-bold text-primary truncate">
-                                      {formatTripId(trip.id)}
-                                    </span>
-                                    {conflict ? (
-                                      <AlertTriangle size={11} className="text-urgent shrink-0" />
-                                    ) : inProgress ? (
-                                      <span className="flex h-2 w-2 relative shrink-0">
-                                        <span
-                                          className={`relative inline-flex rounded-full h-2 w-2 ${statusAccent(trip.status)}`}
-                                        />
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <p className="text-xs font-bold text-ink truncate">
-                                    {trip.rider?.name || "Rider"}
-                                  </p>
-                                  <div className="flex items-center gap-1 mt-1 bg-bg/80 px-1.5 py-0.5 rounded-md w-fit border border-line-2/50">
-                                    <Clock size={10} className="text-ink-4 shrink-0" />
-                                    <span className="text-xs font-semibold text-ink-3">
-                                      {displayTime}
-                                    </span>
-                                  </div>
-                                </div>
-                              </button>
-                            </React.Fragment>
-                          );
-                        })}
-
-                        {driverTrips.length === 0 && (
-                          <div className="absolute inset-0 flex items-center pl-3">
-                            <span className="text-xs text-ink-4/70 italic">No trips scheduled</span>
-                          </div>
-                        )}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {unassignedTrips.map((trip: any) => (
+                  <div
+                    key={trip.id}
+                    className="p-3 bg-white rounded-xl border border-line-2 shadow-sm flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-bold text-primary">
+                          {formatTripId(trip.id)}
+                        </span>
+                        <p className="text-sm font-semibold text-ink">
+                          {trip.rider?.name || "Rider"}
+                        </p>
+                        <p className="text-xs text-ink-4">
+                          {trip.reason || trip.tripReason || "Medical"} ·{" "}
+                          {trip.type === "round-trip" || trip.type === "round_trip"
+                            ? "Round Trip"
+                            : "One Way"}
+                        </p>
                       </div>
+                      {/* QA round 6 #15: same colour as the agenda and the legend. */}
+                      <TripStatusBadge
+                        status={String(trip.status || "pending")}
+                        className="text-xs"
+                      />
                     </div>
-                  );
-                })}
-
-                {/* Empty states */}
-                {visibleDrivers.length === 0 && (
-                  <div className="py-16 flex flex-col items-center justify-center text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-line-2 flex items-center justify-center mb-3">
-                      <Users size={20} className="text-ink-4" />
+                    <div className="flex items-center gap-2 text-xs text-ink-3 bg-bg px-2.5 py-1 rounded-lg flex-wrap">
+                      <Clock size={12} className="text-primary shrink-0" />
+                      <span>
+                        {weekView ? `${formatUsDate(trip.serviceDate)} · ` : ""}Pickup{" "}
+                        {trip.requestedPickup || formatWallClock(trip.scheduledTime)}
+                      </span>
+                      {/* A return leg has no appointment (the stored value is its pickup). */}
+                      {trip.appointmentTime && trip.legRole !== "return" && (
+                        <span className="text-ink-4">· Appt {trip.appointmentTime}</span>
+                      )}
+                      {trip.returnTime && (
+                        <span className="text-primary font-semibold">
+                          · Return {trip.returnTime}
+                        </span>
+                      )}
                     </div>
-                    <p className="text-sm font-semibold text-ink">No drivers</p>
-                    <p className="text-xs text-ink-4 mt-0.5 max-w-xs">
-                      No drivers are on duty for this date.
-                    </p>
+                    {updateTrip && (
+                      <ScheduleDriverSelect
+                        trip={trip}
+                        drivers={drivers}
+                        allTrips={dayTrips}
+                        updateTrip={updateTrip}
+                      />
+                    )}
                   </div>
-                )}
+                ))}
               </div>
             </div>
-          </Card>
-        </div>
-        {showMap && (
-          <TripHistoryMap
-            trips={dayTrips}
-            drivers={drivers}
-            selectedId={mapTripId}
-            onSelect={setMapTripId}
-            onOpenDetails={onTripClick}
-            onClose={() => setShowMap(false)}
-            plotAll
-            title="Dispatch map"
-          />
-        )}
-      </div>
+          )}
 
-      {/* Day-level empty state */}
-      {dayTrips.length === 0 && (
-        <Card className="py-16 flex flex-col items-center justify-center text-center">
-          <div className="w-14 h-14 rounded-2xl bg-bg border border-line-2 flex items-center justify-center mb-4">
-            <Calendar size={24} className="text-ink-4" />
+          {/* ───────── Density-friendly schedule view switcher ───────── */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-2 bg-white px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold text-ink">Daily schedule</p>
+              <p className="mt-0.5 text-xs text-ink-4">
+                Agenda keeps high-volume hours readable; Timeline shows driver utilization.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMap((v) => !v)}
+                aria-pressed={showMap}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${showMap ? "border-primary bg-primary text-white" : "border-line-2 bg-white text-ink-3 hover:text-ink"}`}
+              >
+                <MapIcon size={14} /> {showMap ? "Hide map" : "Show map"}
+              </button>
+              <div
+                className="inline-flex rounded-lg border border-line-2 bg-bg p-1"
+                role="group"
+                aria-label="Schedule view"
+              >
+                <button
+                  type="button"
+                  onClick={() => setScheduleView("agenda")}
+                  aria-pressed={view === "agenda"}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${view === "agenda" ? "bg-white text-primary shadow-sm" : "text-ink-4 hover:text-ink"}`}
+                >
+                  <List size={14} /> Agenda
+                </button>
+                <button
+                  type="button"
+                  disabled={weekView}
+                  title={weekView ? "The timeline shows one day" : undefined}
+                  onClick={() => setScheduleView("timeline")}
+                  aria-pressed={view === "timeline"}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${view === "timeline" ? "bg-white text-primary shadow-sm" : "text-ink-4 hover:text-ink"}`}
+                >
+                  <Clock size={14} /> Timeline
+                </button>
+              </div>
+            </div>
           </div>
-          <p className="text-sm font-semibold text-ink">No trips scheduled for {periodText}</p>
-          <p className="text-xs text-ink-4 mt-1 max-w-sm">
-            Pick another date, or create a booking to start building this day's schedule.
-          </p>
-        </Card>
+
+          {/* ───────── Conflict banner (only when action is needed) ───────── */}
+          {kpis.conflicts > 0 && (
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl border border-urgent/20 bg-urgent-light/30">
+              <AlertTriangle size={16} className="text-urgent shrink-0" />
+              <p className="text-xs font-medium text-ink">
+                <span className="font-bold text-urgent">{countLabel(kpis.conflicts, "trip")}</span>{" "}
+                overlap with another trip of the same driver or vehicle
+              </p>
+            </div>
+          )}
+
+          {onBulkAssign && pickedTrips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary-tint/40 px-4 py-2.5">
+              <span className="text-xs font-semibold text-primary-dark">
+                {countLabel(pickedTrips.length, "trip")} selected
+              </span>
+              <div className="w-56">
+                <DriverAssignSelect
+                  drivers={drivers}
+                  allTrips={dayTrips}
+                  allowUnassign={false}
+                  placeholder="Assign a driver…"
+                  onAssign={(driverId, clientWarnings) => {
+                    if (!driverId) return;
+                    onBulkAssign(
+                      driverId,
+                      pickedTrips.map((t: any) => t.id),
+                      clientWarnings,
+                      setPickedIds,
+                    );
+                  }}
+                  className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium text-ink outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickedIds([])}
+                className="text-xs font-semibold text-ink-4 hover:text-ink"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-col items-start gap-5 xl:flex-row">
+            <div className="w-full min-w-0 flex-1">
+              {view === "agenda" && dayTrips.length > 0 ? (
+                <ScheduleAgenda
+                  trips={dayTrips}
+                  drivers={drivers}
+                  conflictIds={conflictIds}
+                  onTripClick={onTripClick}
+                  updateTrip={updateTrip}
+                  selectedIds={pickedIds}
+                  onToggleSelect={onBulkAssign ? togglePicked : undefined}
+                  mapTripId={showMap ? mapTripId : null}
+                  stacked={showMap}
+                  onShowOnMap={(id) => {
+                    setMapTripId(id);
+                    setShowMap(true);
+                  }}
+                />
+              ) : null}
+
+              {/* ───────── Driver timeline (Gantt) ───────── */}
+              <Card
+                className={`${view === "timeline" ? "" : "hidden"} overflow-x-auto relative p-0`}
+              >
+                <div className="min-w-[1100px]">
+                  {/* Header / hour ruler */}
+                  <div className="sticky top-0 z-30 flex bg-bg border-b border-line-2">
+                    <div className="w-[260px] min-w-[260px] shrink-0 p-4 border-r border-line-2 flex items-center justify-between">
+                      <span className="text-xs font-bold text-ink-3 uppercase tracking-wide">
+                        Driver & Fleet
+                      </span>
+                      <span className="text-xs text-ink-4">{visibleDrivers.length}</span>
+                    </div>
+                    <div className="flex-1 relative h-14">
+                      {timelineHours.map((hour, idx) => {
+                        const left = (idx / TOTAL_HOURS) * 100;
+                        const display = hour > 12 ? hour - 12 : hour;
+                        const ampm = hour >= 12 ? "PM" : "AM";
+                        return (
+                          <div
+                            key={hour}
+                            className="absolute top-0 bottom-0 border-l border-line-2/40"
+                            style={{ left: `${left}%` }}
+                          >
+                            <span className="absolute -left-5 top-4 w-10 text-center text-xs font-bold text-ink-3">
+                              {display}
+                              <span className="text-xs text-ink-4 ml-0.5">{ampm}</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Rows */}
+                  <div className="divide-y divide-line-2/40 relative bg-bg/20">
+                    {visibleDrivers.map((driver) => {
+                      const driverTrips = tripsByDriver[String(driver.id)] || [];
+                      const shownTrips = driverTrips;
+                      const totalMiles = driverTrips.reduce(
+                        (s: number, t: any) => s + (Number(t.miles) || 0),
+                        0,
+                      );
+                      const hasConflict = driverTrips.some((t: any) => conflictIds.has(t.id));
+
+                      return (
+                        <div
+                          key={driver.id}
+                          className="flex min-h-[88px] group hover:bg-white/60 transition-colors relative z-10"
+                        >
+                          {/* Driver sidebar — click to open the driver's run sheet */}
+                          <button
+                            type="button"
+                            onClick={() => setDayDriverId(driver.id)}
+                            title="View this driver's day"
+                            className="w-[260px] min-w-[260px] shrink-0 p-3 border-r border-line-2/40 bg-bg/20 hover:bg-primary-tint/20 transition-colors flex flex-col justify-center gap-2 text-left cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Avatar initials={driver.initials} size="sm" online={driver.onDuty} />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <p className="text-sm font-semibold text-ink truncate">
+                                    {driver.name}
+                                  </p>
+                                  {hasConflict && (
+                                    <AlertTriangle size={11} className="text-urgent shrink-0" />
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 mt-0.5">
+                                  <Truck size={10} className="text-ink-4 shrink-0" />
+                                  <span className="text-xs text-ink-4 truncate">
+                                    {[driver.vehicle?.plate, driver.vehicle?.type]
+                                      .filter(Boolean)
+                                      .join(" · ") || "No vehicle"}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 pl-10">
+                              {driverTrips.length > 0 ? (
+                                <>
+                                  <Badge variant="primary" className="text-xs py-0">
+                                    {driverTrips.length}{" "}
+                                    {driverTrips.length === 1 ? "trip" : "trips"}
+                                  </Badge>
+                                  {totalMiles > 0 && (
+                                    <span className="text-xs font-medium text-ink-4">
+                                      {totalMiles.toFixed(1)} mi
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-xs font-medium text-ink-4">
+                                  {driver.onDuty ? "On duty · idle" : "Off duty"}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+
+                          {/* Timeline lane */}
+                          <div className="flex-1 relative p-2 overflow-hidden bg-white">
+                            {timelineHours.map((_, idx) => (
+                              <div
+                                key={`bg-${idx}`}
+                                className="absolute top-0 bottom-0 border-l border-line-2/20"
+                                style={{ left: `${(idx / TOTAL_HOURS) * 100}%` }}
+                              />
+                            ))}
+
+                            {shownTrips.map((trip: any, idx: number) => {
+                              const startMin = getTripMinutes(trip);
+                              const startPct = pctFromMinutes(startMin);
+                              const endPct = pctFromMinutes(
+                                startMin + estimateTripDurationMinutes(trip),
+                              );
+                              const width = Math.max(endPct - startPct, 12);
+                              const conflict = conflictIds.has(trip.id);
+                              const inProgress = IN_PROGRESS.includes(trip.status);
+                              const isLast = idx === shownTrips.length - 1;
+
+                              // Pull-out marker on the first trip of the day.
+                              const pullOut =
+                                idx === 0 && startPct > 1 ? (
+                                  <div
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-[calc(100%+6px)] flex items-center gap-1 z-10"
+                                    style={{ left: `${startPct}%` }}
+                                  >
+                                    <span className="text-xs font-black text-primary/70 uppercase tracking-wide bg-primary/5 px-2 py-0.5 rounded-full border border-primary/20 whitespace-nowrap shadow-sm">
+                                      PULL-OUT
+                                    </span>
+                                  </div>
+                                ) : null;
+
+                              // Standby connecting line between previous trip and this trip
+                              let gap = null;
+                              if (idx > 0) {
+                                const prev = shownTrips[idx - 1];
+                                const prevStartMin = getTripMinutes(prev);
+                                const prevEndPct = pctFromMinutes(
+                                  prevStartMin + estimateTripDurationMinutes(prev),
+                                );
+                                const gapW = startPct - prevEndPct;
+                                if (gapW > 0.5 && !conflict) {
+                                  gap = (
+                                    <div
+                                      className="absolute top-1/2 -translate-y-1/2 h-0.5 bg-line-2 border-t border-line-2 z-10"
+                                      style={{ left: `${prevEndPct}%`, width: `${gapW}%` }}
+                                      title="Standby / Driving"
+                                    />
+                                  );
+                                }
+                              }
+
+                              // Pull-in marker after the last trip of the day.
+                              const pullIn =
+                                isLast && endPct < 99 ? (
+                                  <div
+                                    className="absolute top-1/2 -translate-y-1/2 translate-x-2 flex items-center gap-1 z-10"
+                                    style={{ left: `${endPct}%` }}
+                                  >
+                                    <span className="text-xs font-black text-ink-4 uppercase tracking-wide bg-ink/5 px-2 py-0.5 rounded-full border border-line-2 whitespace-nowrap shadow-sm">
+                                      PULL-IN
+                                    </span>
+                                  </div>
+                                ) : null;
+
+                              const displayTime =
+                                trip.requestedPickup ||
+                                trip.pickupTime ||
+                                formatWallClock(trip.scheduledTime);
+
+                              return (
+                                <React.Fragment key={trip.id}>
+                                  {pullOut}
+                                  {gap}
+                                  {pullIn}
+                                  <button
+                                    onClick={() => onTripClick?.(trip.id)}
+                                    title={`${formatTripId(trip.id)} · ${trip.rider?.name || ""}\nTime: ${displayTime}\nType: ${trip.type === "round_trip" || trip.type === "round-trip" ? "Round Trip" : "One Way"}\nPickup: ${routeStopText(trip, "pickup") || "—"}\nDrop-off: ${routeStopText(trip, "dropoff") || "—"}\nStatus: ${String(trip.status).replace(/_/g, " ")}${conflict ? " · ⚠ TIME CONFLICT" : ""}`}
+                                    className={`absolute top-1 bottom-1 min-w-[130px] rounded-xl shadow-sm border bg-white transition-colors cursor-pointer flex flex-col overflow-visible group/trip z-20 hover:z-40 hover:-translate-y-0.5 text-left ${conflict ? "border-urgent ring-1 ring-urgent/30 hover:ring-urgent/50 hover:shadow-lg" : "border-line-2 hover:border-primary/50 hover:shadow-lg"}`}
+                                    style={{ left: `${startPct}%`, width: `${width}%` }}
+                                  >
+                                    <div
+                                      className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${statusAccent(trip.status)}`}
+                                    />
+                                    <div className="flex-1 p-2 pl-3 flex flex-col justify-between overflow-hidden">
+                                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                                        <span className="text-xs font-bold text-primary truncate">
+                                          {formatTripId(trip.id)}
+                                        </span>
+                                        {conflict ? (
+                                          <AlertTriangle
+                                            size={11}
+                                            className="text-urgent shrink-0"
+                                          />
+                                        ) : inProgress ? (
+                                          <span className="flex h-2 w-2 relative shrink-0">
+                                            <span
+                                              className={`relative inline-flex rounded-full h-2 w-2 ${statusAccent(trip.status)}`}
+                                            />
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <p className="text-xs font-bold text-ink truncate">
+                                        {trip.rider?.name || "Rider"}
+                                      </p>
+                                      <div className="flex items-center gap-1 mt-1 bg-bg/80 px-1.5 py-0.5 rounded-md w-fit border border-line-2/50">
+                                        <Clock size={10} className="text-ink-4 shrink-0" />
+                                        <span className="text-xs font-semibold text-ink-3">
+                                          {displayTime}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </button>
+                                </React.Fragment>
+                              );
+                            })}
+
+                            {driverTrips.length === 0 && (
+                              <div className="absolute inset-0 flex items-center pl-3">
+                                <span className="text-xs text-ink-4/70 italic">
+                                  No trips scheduled
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Empty states */}
+                    {visibleDrivers.length === 0 && (
+                      <div className="py-16 flex flex-col items-center justify-center text-center">
+                        <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-line-2 flex items-center justify-center mb-3">
+                          <Users size={20} className="text-ink-4" />
+                        </div>
+                        <p className="text-sm font-semibold text-ink">No drivers</p>
+                        <p className="text-xs text-ink-4 mt-0.5 max-w-xs">
+                          No drivers are on duty for this date.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            </div>
+            {showMap && (
+              <TripHistoryMap
+                trips={dayTrips}
+                drivers={drivers}
+                selectedId={mapTripId}
+                onSelect={setMapTripId}
+                onOpenDetails={onTripClick}
+                onClose={() => setShowMap(false)}
+                plotAll
+                title="Dispatch map"
+              />
+            )}
+          </div>
+
+          {/* Day-level empty state */}
+          {dayTrips.length === 0 && (
+            <Card className="py-16 flex flex-col items-center justify-center text-center">
+              <div className="w-14 h-14 rounded-2xl bg-bg border border-line-2 flex items-center justify-center mb-4">
+                <Calendar size={24} className="text-ink-4" />
+              </div>
+              <p className="text-sm font-semibold text-ink">No trips scheduled for {periodText}</p>
+              <p className="text-xs text-ink-4 mt-1 max-w-sm">
+                Pick another date, or create a booking to start building this day's schedule.
+              </p>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Legend */}

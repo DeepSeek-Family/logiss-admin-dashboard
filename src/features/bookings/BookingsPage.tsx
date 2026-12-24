@@ -24,7 +24,10 @@ import {
   driverAssignPatch,
   type DriverAssignmentFilter,
 } from "@/features/bookings/utils/helpers";
+import { ListLoadError } from "@/shared/components/ui/ListLoadError";
+import { useAssignCheck } from "@/redux/api/useAssignCheck";
 import {
+  ASSIGN_CHECK_FAILED,
   ASSIGN_REASON_LABEL,
   assignReasonConfirm,
   bulkAssignCheck,
@@ -51,7 +54,6 @@ import { bookingFromByIdResponse } from "@/features/tripHistory/utils/tripPanel"
 import {
   useGetAllBookingsQuery,
   useGetAllAssignedBookingsQuery,
-  useLazyGetAssignCheckQuery,
   useUpdateBookingMutation,
   useGetBookingByIdQuery,
 } from "@/redux/api/bookingApi";
@@ -159,7 +161,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
   const staleAssignedRowsRef = useRef<ReturnType<typeof mapApiBooking>[]>([]);
 
   const [updateBookingMutation] = useUpdateBookingMutation();
-  const [assignCheck] = useLazyGetAssignCheckQuery();
+  const assignCheck = useAssignCheck();
   const [showMap, setShowMap] = useState(false);
   const [mapTripId, setMapTripId] = useState<string | null>(null);
   const [editTripId, setEditTripId] = useState<string | null>(null);
@@ -409,12 +411,13 @@ const Bookings = ({ role }: { role?: string | null }) => {
       const nameOf = (driverId: unknown) =>
         mergedDrivers.find((d) => String(d.id) === String(driverId))?.name;
       // The server sees every trip of the driver, this page only its own rows.
-      // If the check can't be loaded the assign still works as before.
-      const check: AssignCheck = patch.driverId
-        ? await assignCheck({ id, driverId: String(patch.driverId) })
-            .unwrap()
-            .catch(() => ({ warnings: [] }))
+      const check: AssignCheck | null = patch.driverId
+        ? await assignCheck({ id, driverId: String(patch.driverId) }).catch(() => null)
         : { warnings: [] };
+      if (!check) {
+        actionToast({ key: toastKey, ok: false, title: tripErrorTitle(ref, ASSIGN_CHECK_FAILED) });
+        return;
+      }
       openConfirm({
         ...driverAssignConfirm({
           ref,
@@ -668,14 +671,19 @@ const Bookings = ({ role }: { role?: string | null }) => {
     }
     const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
     const driverName = driver?.name || "the selected driver";
-    const { warnings, needsReason } = await bulkAssignCheck({
+    const checked = await bulkAssignCheck({
       trips: targets.map((id) => {
         const t = bookingsList.find((b: any) => String(b.id) === String(id));
         return { id, label: tripRef(t ?? { id }), scheduledTime: t?.scheduledTime };
       }),
       clientWarnings,
-      check: (id) => assignCheck({ id, driverId }).unwrap(),
-    });
+      check: (id) => assignCheck({ id, driverId }),
+    }).catch(() => null);
+    if (!checked) {
+      actionToast({ key: "bulk-assign", ok: false, title: ASSIGN_CHECK_FAILED });
+      return;
+    }
+    const { warnings, needsReason } = checked;
     const question = `Assign ${driverName} to ${targets.length} selected ${targets.length === 1 ? "trip" : "trips"}?`;
     openConfirm({
       title: "Assign Driver",
@@ -715,7 +723,8 @@ const Bookings = ({ role }: { role?: string | null }) => {
             skipped ? `${skipped} Will Call ${skipped === 1 ? "return" : "returns"} skipped` : null,
           ],
         });
-        setSelectedTrips([]);
+        // Trips that were not assigned stay ticked.
+        setSelectedTrips(targets.filter((_, i) => results[i].status === "rejected"));
         refresh();
       },
     });
@@ -742,9 +751,17 @@ const Bookings = ({ role }: { role?: string | null }) => {
     const driver = mergedDrivers.find((d) => String(d.id) === String(driverId));
     const driverName = driver?.name || "Selected Driver";
     const ref = tripRef(selectedBooking ?? { id: bookingId });
-    const check: AssignCheck = await assignCheck({ id: bookingId, driverId })
-      .unwrap()
-      .catch(() => ({ warnings: [] }));
+    const check: AssignCheck | null = await assignCheck({ id: bookingId, driverId }).catch(
+      () => null,
+    );
+    if (!check) {
+      actionToast({
+        key: `assign:${bookingId}`,
+        ok: false,
+        title: tripErrorTitle(ref, ASSIGN_CHECK_FAILED),
+      });
+      return;
+    }
     openConfirm({
       ...driverAssignConfirm({
         ref,
@@ -1000,6 +1017,7 @@ const Bookings = ({ role }: { role?: string | null }) => {
 
   return (
     <div className="flex flex-col gap-6 h-[calc(100vh-8rem)]   duration-500">
+      {isError && !listFetching && <ListLoadError onRetry={refresh} />}
       {showManualModal && (
         <ManualTripModal
           trips={bookingsList}

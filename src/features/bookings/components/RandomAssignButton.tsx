@@ -85,7 +85,11 @@ export const RandomAssignButton = ({
         type="button"
         disabled={isLoading || targetCount === 0}
         onClick={() => setOpen(true)}
-        title="Suggest the closest suitable on-duty driver for each unassigned booking"
+        title={
+          targetCount === 0
+            ? "No unassigned trips for today or tomorrow. Later trips are assigned by hand."
+            : "Suggest the closest suitable on-duty driver for each unassigned trip of today and tomorrow"
+        }
         className={`inline-flex items-center gap-2 px-3 h-9 rounded-xl text-xs font-semibold bg-primary text-white shadow-sm hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:pointer-events-none ${className}`}
       >
         {isLoading ? <Loader2 size={14} className="animate-spin" /> : <Shuffle size={14} />}
@@ -93,7 +97,7 @@ export const RandomAssignButton = ({
           ? "Assigning…"
           : useSelection
             ? `Auto-Assign ${selectedTrips.length} Selected to Active Drivers`
-            : `Auto-Assign ${unassignedCount} Unassigned to Active Drivers`}
+            : `Auto-Assign ${unassignedCount} Unassigned (Today & Tomorrow)`}
       </button>
 
       {open && (

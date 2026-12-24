@@ -46,17 +46,24 @@ describe("bulkAssignCheck", () => {
     expect(clash).toEqual({ needsReason: true, warnings: ["Selected trips overlap each other: #1, #0."] });
     expect(await bulkAssignCheck({ trips: trips("10:00", "09:00"), clientWarnings: [], check: fine })).toEqual({ needsReason: false, warnings: [] });
   });
-  it("names the trip of a server warning; a failed check blocks nothing", async () => {
+  it("names the trip of a server warning", async () => {
     const r = await bulkAssignCheck({
       trips: trips("08:00", "12:00"),
       clientWarnings: [],
       check: async (id) => {
-        if (id === "0") throw new Error("offline");
+        if (id === "0") return { warnings: [] };
         return { warnings: ["Hasib has no active vehicle."], needsReason: true };
       },
     });
     expect(r).toEqual({ needsReason: true, warnings: ["#1: Hasib has no active vehicle."] });
   });
+});
+
+it("a check that failed or came back empty is never read as no conflicts", async () => {
+  const input = { trips: [{ id: "0", label: "#0" }, { id: "1", label: "#1" }], clientWarnings: [] };
+  await expect(
+    bulkAssignCheck({ ...input, check: async (id) => (id === "0" ? { warnings: [] } : Promise.reject(new Error("offline"))) }),
+  ).rejects.toThrow("offline");
 });
 
 describe("Book by follows the chosen pickup (QA-04)", () => {
@@ -78,7 +85,7 @@ describe("Book by follows the chosen pickup (QA-04)", () => {
 
 describe("driver picker ranks by miles", () => {
   const at = (mi: number) => [-77.5 + mi / 54.9, 37.4];
-  const driver = (id: string, mi: number | null) => ({ id, name: id, onDuty: true, vehicle: mi == null ? {} : { depotLocation: at(mi) } });
+  const driver = (id: string, mi: number | null) => ({ id, name: id, onDuty: true, vehicle: mi == null ? { type: "Sedan" } : { depotLocation: at(mi) } });
   const trip = { id: "t", scheduledTime: "2026-12-24T15:00:00Z", pickup: "A", dropoff: "B", pickupLocationRaw: at(0), dropOffLocationRaw: at(5) };
   it("the closer depot comes first and the miles are shown", () => {
     const r: any[] = suggestDrivers(trip as any, [driver("far", 25), driver("near", 2)] as any, []);

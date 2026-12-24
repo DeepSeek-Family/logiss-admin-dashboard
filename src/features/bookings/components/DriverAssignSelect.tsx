@@ -111,11 +111,17 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
     if (!trip) {
       return pool
         .filter((d) => matchesDriverSearch(d, query))
-        .sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.vehicle)) - Number(Boolean(a.vehicle)) ||
+            Number(isDriverOnDuty(b)) - Number(isDriverOnDuty(a)) ||
+            (a.name || "").localeCompare(b.name || ""),
+        )
         .map((driver) => ({
           driver,
           conflict: false,
           fit: true,
+          hasVehicle: true,
           recommended: false,
           tags: [] as string[],
         }));
@@ -172,8 +178,8 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
       if (e.key === "Escape") closeMenu();
     };
     const onScrollOrResize = (e: Event) => {
-      const target = e.target as Node | null;
-      if (target && menuRef.current?.contains(target)) return;
+      // A resize comes from the window, which is not a Node.
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect || rect.bottom < 0 || rect.top > window.innerHeight) {
         closeMenu();
@@ -204,7 +210,7 @@ export const DriverAssignSelect: React.FC<DriverAssignSelectProps> = ({
     const out: string[] = [];
     if (!isDriverOnDuty(s.driver)) out.push(`${name} is off duty.`);
     if (s.conflict) out.push(`${name} has an overlapping trip.`);
-    if (!s.fit) out.push(`${name}'s vehicle may not fit a ${trip.mobility} rider.`);
+    if (s.hasVehicle && !s.fit) out.push(`${name}'s vehicle may not fit a ${trip.mobility} rider.`);
     return out;
   };
 

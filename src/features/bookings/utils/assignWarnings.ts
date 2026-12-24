@@ -64,6 +64,9 @@ export const assignReasonConfirm = (message: string) => ({
   reasonRequired: true,
 });
 
+export const ASSIGN_CHECK_FAILED =
+  "The driver could not be checked for conflicts. Nothing was assigned; try again.";
+
 export type AssignCheck = { warnings: string[]; needsReason?: boolean };
 
 /** Pickups of one driver closer than this overlap (server: OVERLAP_MINUTES). */
@@ -71,17 +74,15 @@ const OVERLAP_MS = 60 * 60 * 1000;
 
 /**
  * One driver for several ticked trips: what each trip runs into, plus ticked
- * trips that run into each other. A check that can't be loaded adds nothing;
- * the server still refuses a conflict without a reason.
+ * trips that run into each other. Rejects when a check can't be loaded: the
+ * caller says so and assigns nothing.
  */
 export const bulkAssignCheck = async (input: {
   trips: readonly { id: string; label: string; scheduledTime?: string }[];
   clientWarnings: readonly string[];
   check: (id: string) => Promise<AssignCheck>;
 }): Promise<{ warnings: string[]; needsReason: boolean }> => {
-  const checks = await Promise.all(
-    input.trips.map((t) => input.check(t.id).catch((): AssignCheck => ({ warnings: [] }))),
-  );
+  const checks = await Promise.all(input.trips.map((t) => input.check(t.id)));
   const timed = input.trips
     .map((t) => ({ label: t.label, at: Date.parse(String(t.scheduledTime ?? "")) }))
     .filter((t) => Number.isFinite(t.at))

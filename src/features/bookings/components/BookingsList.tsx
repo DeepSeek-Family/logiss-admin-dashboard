@@ -394,7 +394,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
               onClick={() => handleBulkAction("cancel")}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-urgent bg-urgent/5 hover:bg-urgent/10 border border-urgent/15 transition-colors"
             >
-              <Trash2 size={13} /> Cancel
+              <Trash2 size={13} /> Cancel trips
             </button>
 
             <button

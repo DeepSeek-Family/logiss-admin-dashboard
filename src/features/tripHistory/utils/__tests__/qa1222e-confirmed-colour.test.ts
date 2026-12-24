@@ -14,7 +14,7 @@ describe("Confirmed has one colour on the Schedule tab", () => {
   });
   it("Unassigned cards use the shared status badge, not a fixed amber one", () => {
     expect(tab).not.toMatch(/<Badge variant="warning"[^>]*>\s*\{String\(trip\.status/);
-    expect(tab).toMatch(/<TripStatusBadge status=\{String\(trip\.status/);
+    expect(tab).toMatch(/<TripStatusBadge\s+status=\{String\(trip\.status/);
   });
   it("the legend lists Confirmed", () => {
     const legend = tab.match(/LEGEND_STATUSES = \[([\s\S]*?)\]/)?.[1] ?? "";

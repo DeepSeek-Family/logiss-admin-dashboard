@@ -44,7 +44,7 @@ export const AutoAssignPreview = ({
             Suggested drivers
           </h3>
           <p className="mt-1 text-xs text-ink-4">
-            On-duty drivers with a suitable vehicle who can reach the pickup in time, fewest empty
+            Trips of today and tomorrow. On-duty drivers with a suitable vehicle who can reach the pickup in time, fewest empty
             miles first. Distances are estimates.
           </p>
         </div>
@@ -60,6 +60,13 @@ export const AutoAssignPreview = ({
             </p>
           ) : (
             <>
+              {count === 0 && (
+                <p className="py-4 text-center text-xs text-ink-4">
+                  {plan.skipped.length
+                    ? "None of these trips can be auto-assigned."
+                    : "No unassigned trips for today or tomorrow."}
+                </p>
+              )}
               <ul className="divide-y divide-line-2">
                 {plan.assignments.map((a) => (
                   <li key={a.bookingId} className="py-2.5 text-xs">
