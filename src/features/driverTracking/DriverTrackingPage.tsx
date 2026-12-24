@@ -47,7 +47,7 @@ import {
 const DRIVER_SEARCH_LIMIT = 50;
 
 const inputClass =
-  "h-10 w-full px-3 text-sm font-medium text-ink border border-line-2 rounded-lg bg-white focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10";
+  "h-10 w-full min-w-0 px-3 text-sm font-medium text-ink border border-line-2 rounded-lg bg-white focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10";
 
 export default function DriverTrackingPage() {
   const today = toLocalYmd();
@@ -187,7 +187,8 @@ export default function DriverTrackingPage() {
         <div>
           <h1 className="type-page-title">Driver Tracking</h1>
           <p className="mt-1 text-sm text-ink-3">
-            Review a driver's duty sessions and GPS track for any day. Days and times are {BUSINESS_TIME_LABEL}.
+            Review a driver's duty sessions and GPS track for any day. Days and times are{" "}
+            {BUSINESS_TIME_LABEL}.
           </p>
         </div>
         <Button
@@ -204,7 +205,7 @@ export default function DriverTrackingPage() {
 
       {/* Filters */}
       <Card className="p-4 !overflow-visible">
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 items-end">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 items-end">
           <EntitySearchSelect
             label="Driver"
             items={driverItems}
@@ -230,12 +231,14 @@ export default function DriverTrackingPage() {
               >
                 <ChevronLeft size={16} />
               </button>
-              <UsDateInput
-                value={date}
-                max={today}
-                onChange={(v) => changeDate(v)}
-                className={inputClass}
-              />
+              <div className="min-w-0 flex-1">
+                <UsDateInput
+                  value={date}
+                  max={today}
+                  onChange={(v) => changeDate(v)}
+                  className={`${inputClass} pr-9`}
+                />
+              </div>
               <button
                 type="button"
                 title="Next day"

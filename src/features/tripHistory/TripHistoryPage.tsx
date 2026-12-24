@@ -8,7 +8,10 @@ import { useFleet } from "@/hooks/useFleet";
 import { toast } from "react-hot-toast";
 import { editOutcome } from "@/features/bookings/utils/unsavedFields";
 import { actionToast, responseWarnings } from "@/shared/feedback/actionToast";
+import { ListLoadError } from "@/shared/components/ui/ListLoadError";
+import { useAssignCheck } from "@/redux/api/useAssignCheck";
 import {
+  ASSIGN_CHECK_FAILED,
   ASSIGN_REASON_LABEL,
   assignReasonConfirm,
   bulkAssignCheck,
@@ -30,7 +33,6 @@ import {
 import {
   useGetAllTripHistoryQuery,
   useExportTripHistoryMutation,
-  useLazyGetAssignCheckQuery,
   useUpdateBookingMutation,
   useScheduleBookingQuery,
   useGetScheduleOnboardingQuery,
@@ -156,13 +158,21 @@ const TripHistory = ({ role }: { role?: string | null }) => {
     data: historyResponse,
     isLoading: historyLoading,
     isFetching: historyFetching,
+    isError: historyError,
     refetch: refetchHistory,
   } = useGetAllTripHistoryQuery(historyQueryParams, {
     skip: Boolean(dateRangeError),
     refetchOnMountOrArgChange: true,
   });
   // The API pages 10 by default; the day board needs the whole day (server max 200).
-  const { data: scheduleResponse, isLoading: scheduleLoading } = useScheduleBookingQuery(
+  // `currentData`, not `data`: `data` keeps the previous day's trips until the
+  // new day arrives, and they were shown under the new date.
+  const {
+    currentData: scheduleResponse,
+    isFetching: scheduleFetching,
+    isError: scheduleError,
+    refetch: refetchSchedule,
+  } = useScheduleBookingQuery(
     { ...scheduleQueryParams, limit: 200 },
     {
       refetchOnMountOrArgChange: true,
@@ -178,7 +188,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   );
 
   const [updateBookingMutation] = useUpdateBookingMutation();
-  const [assignCheck] = useLazyGetAssignCheckQuery();
+  const assignCheck = useAssignCheck();
   const [exportTripHistory] = useExportTripHistoryMutation();
   const [exportingType, setExportingType] = useState<FileExportType | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -446,12 +456,17 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       const nameOf = (driverId: unknown) =>
         (drivers || []).find((d) => String(d.id) === String(driverId))?.name;
       // The server sees every trip of the driver, this page only its own rows.
-      // If the check can't be loaded the assign still works as before.
-      const check: AssignCheck = patch.driverId
-        ? await assignCheck({ id, driverId: String(patch.driverId) })
-            .unwrap()
-            .catch(() => ({ warnings: [] }))
+      const check: AssignCheck | null = patch.driverId
+        ? await assignCheck({ id, driverId: String(patch.driverId) }).catch(() => null)
         : { warnings: [] };
+      if (!check) {
+        actionToast({
+          key: `trip-update:${id}`,
+          ok: false,
+          title: tripErrorTitle(ref, ASSIGN_CHECK_FAILED),
+        });
+        return;
+      }
       openConfirm({
         ...driverAssignConfirm({
           ref,
@@ -490,20 +505,30 @@ const TripHistory = ({ role }: { role?: string | null }) => {
   };
 
   /** Scheduled page: one driver for the ticked trips, one confirm, one result. */
-  const handleBulkAssign = async (driverId: string, ids: string[], clientWarnings: string[]) => {
+  const handleBulkAssign = async (
+    driverId: string,
+    ids: string[],
+    clientWarnings: string[],
+    onDone: (notAssigned: string[]) => void,
+  ) => {
     const driverName =
       drivers.find((d) => String(d.id) === String(driverId))?.name || "the selected driver";
     const label = (id: string) => tripRef(findTrip(id) ?? { id });
     // Clashes with the driver's saved trips (server) and among the ticked ones.
-    const { warnings, needsReason } = await bulkAssignCheck({
+    const checked = await bulkAssignCheck({
       trips: ids.map((id) => ({
         id,
         label: label(id),
         scheduledTime: findTrip(id)?.scheduledTime,
       })),
       clientWarnings,
-      check: (id) => assignCheck({ id, driverId }).unwrap(),
-    });
+      check: (id) => assignCheck({ id, driverId }),
+    }).catch(() => null);
+    if (!checked) {
+      actionToast({ key: "bulk-assign", ok: false, title: ASSIGN_CHECK_FAILED });
+      return;
+    }
+    const { warnings, needsReason } = checked;
     const question = `Assign ${driverName} to ${ids.length} selected ${ids.length === 1 ? "trip" : "trips"}?`;
     openConfirm({
       title: "Assign Driver",
@@ -533,6 +558,7 @@ const TripHistory = ({ role }: { role?: string | null }) => {
               : responseWarnings(r.value).map((w) => `${label(ids[i])}: ${w}`),
           ),
         });
+        onDone(ids.filter((_, i) => results[i].status === "rejected"));
         refetchHistory();
       },
     });
@@ -682,6 +708,9 @@ const TripHistory = ({ role }: { role?: string | null }) => {
       </div>
 
       {/* ────────────────── TRIP HISTORY TAB VIEW ────────────────── */}
+      {activeTab === "trips" && historyError && !historyFetching && (
+        <ListLoadError onRetry={() => void refetchHistory()} />
+      )}
       {activeTab === "trips" && (
         <div className="flex flex-col xl:flex-row gap-5 items-start">
           <div className="flex-1 min-w-0 w-full">
@@ -740,9 +769,13 @@ const TripHistory = ({ role }: { role?: string | null }) => {
           updateTrip={handleUpdateTrip}
           onboardingData={onboardingResponse?.data}
           listTotal={scheduleResponse?.pagination?.total}
-          isLoading={scheduleLoading}
+          isLoading={scheduleFetching && !scheduleResponse}
+          isError={scheduleError && !scheduleFetching}
+          onRetry={() => void refetchSchedule()}
           onFilterChange={handleScheduleFilterChange}
-          onBulkAssign={(driverId, ids, w) => void handleBulkAssign(driverId, ids, w)}
+          onBulkAssign={(driverId, ids, w, onDone) =>
+            void handleBulkAssign(driverId, ids, w, onDone)
+          }
         />
       )}
 
