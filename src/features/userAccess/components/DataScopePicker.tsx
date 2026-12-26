@@ -4,7 +4,8 @@ import { useGetCountyNamesQuery, useGetPayersQuery } from "@/redux/api/coverageA
 import type { IDataScope } from "@/redux/api/dispatcherManagementApi";
 
 interface DataScopePickerProps {
-  value: IDataScope;
+  /** null = not chosen yet (inviting someone): neither option is marked. */
+  value: IDataScope | null;
   onChange: (next: IDataScope) => void;
   disabled?: boolean;
 }
@@ -51,7 +52,8 @@ const CheckRow = ({
  * private pay. The server refuses anything wider than the signed-in user's own
  * scope; the lists here already only hold what the signed-in user can see.
  */
-export const DataScopePicker = ({ value, onChange, disabled }: DataScopePickerProps) => {
+export const DataScopePicker = ({ value: chosen, onChange, disabled }: DataScopePickerProps) => {
+  const value: Partial<IDataScope> = chosen ?? {};
   const { data: payersRes, isLoading: payersLoading } = useGetPayersQuery();
   const { data: countiesRes, isLoading: countiesLoading } = useGetCountyNamesQuery();
   const payers = payersRes?.data ?? [];
@@ -68,7 +70,7 @@ export const DataScopePicker = ({ value, onChange, disabled }: DataScopePickerPr
   // Only organizations that pay for at least one Funding Source matter here.
   const orgsWithSources = payers.filter((p) => counties.some((c) => c.payersId === p._id));
 
-  const set = (patch: Partial<IDataScope>) => onChange({ ...value, ...patch });
+  const set = (patch: Partial<IDataScope>) => onChange({ ...value, ...patch } as IDataScope);
   const restricted = value.all === false;
 
   return (
@@ -85,6 +87,7 @@ export const DataScopePicker = ({ value, onChange, disabled }: DataScopePickerPr
           <button
             key={String(opt.all)}
             type="button"
+            aria-pressed={Boolean(opt.all ? chosen && !restricted : restricted)}
             disabled={disabled}
             onClick={() =>
               set(
@@ -93,7 +96,7 @@ export const DataScopePicker = ({ value, onChange, disabled }: DataScopePickerPr
                   : { all: false, payerIds: value.payerIds ?? [], countyIds: value.countyIds ?? [] },
               )
             }
-            className={`text-left px-3 py-2 rounded-xl border transition-colors ${(opt.all ? !restricted : restricted) ? "border-primary bg-primary/5" : "border-line-2 bg-white hover:bg-bg"}`}
+            className={`text-left px-3 py-2 rounded-xl border transition-colors ${(opt.all ? chosen && !restricted : restricted) ? "border-primary bg-primary/5" : "border-line-2 bg-white hover:bg-bg"}`}
           >
             <span className="block text-sm font-semibold text-ink">{opt.label}</span>
             <span className="block text-xs text-ink-4">{opt.hint}</span>

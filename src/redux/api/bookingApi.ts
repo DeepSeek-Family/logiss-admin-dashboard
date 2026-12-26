@@ -346,6 +346,29 @@ export interface ITripHistoryExportField {
   key: string;
 }
 
+export type RiderCallOutcome = "reached" | "voicemail" | "no_answer" | "retry";
+
+type DaySummaryPerson = { _id: string; firstName?: string; lastName?: string } | null;
+export interface IDaySummaryTrip {
+  _id: string;
+  serviceDate: string;
+  pickupTime?: string;
+  bookingStatus: string;
+  isApproved?: string;
+  legRole?: string;
+  userId?: DaySummaryPerson;
+  driverId?: DaySummaryPerson;
+  countyId?: { _id: string; name?: string } | null;
+}
+export interface IDaySummary {
+  date: string;
+  total: number;
+  counts: { status: string; count: number }[];
+  trips: IDaySummaryTrip[];
+  /** Trips an alert named that were removed or are outside the viewer's data. */
+  hidden: number;
+}
+
 export interface ITripHistoryExportFieldsResponse {
   success: boolean;
   message: string;
@@ -605,6 +628,57 @@ export const bookingApi = baseApi.injectEndpoints({
       }),
       transformResponse: (r: { data: ICountyReportFields }) => r.data,
       keepUnusedDataFor: 0,
+    }),
+    /** One service day (or the trips an alert named): count per status and the trips. */
+    getDaySummary: builder.query<IDaySummary, { date: string; ids?: string[] }>({
+      query: ({ date, ids }) => ({
+        url: "/booking/day-summary",
+        method: "GET",
+        params: { date, ...(ids?.length ? { ids: ids.join(",") } : {}) },
+      }),
+      transformResponse: (r: { data: IDaySummary }) => r.data,
+      providesTags: [{ type: "bookings", id: "LIST" }],
+    }),
+    /** How a call to the rider went: one line in the trip's activity. */
+    logRiderCall: builder.mutation<
+      unknown,
+      { id: string; outcome: RiderCallOutcome; note?: string }
+    >({
+      query: ({ id, ...body }) => ({ url: `/booking/${id}/call-log`, method: "POST", body }),
+      invalidatesTags: (_r, error, { id }) =>
+        error
+          ? []
+          : [
+              { type: "bookings", id },
+              { type: "bookings", id: "LIST" },
+            ],
+    }),
+    /** How many of the filtered (or ticked) trips the funding source report will hold. */
+    getCountyReportCount: builder.query<
+      { filtered: number; included: number },
+      IGetBookingsQueryParams & { bookingIds?: string[] }
+    >({
+      query: ({ bookingIds, ...filters }) => ({
+        url: "/booking/history/county-report-count",
+        method: "POST",
+        body: { ...buildQueryParams(filters), ...(bookingIds?.length ? { bookingIds } : {}) },
+      }),
+      transformResponse: (r: { data: { filtered: number; included: number } }) => r.data,
+      keepUnusedDataFor: 0,
+    }),
+    /** Which of these column names a funding source report can fill. */
+    checkCountyReportColumns: builder.query<
+      { columns: { name: string; known: boolean }[]; available: string[] },
+      string[]
+    >({
+      query: (columns) => ({
+        url: "/booking/history/county-report-check",
+        method: "POST",
+        body: { columns },
+      }),
+      transformResponse: (r: {
+        data: { columns: { name: string; known: boolean }[]; available: string[] };
+      }) => r.data,
     }),
     /** Conflicts / off duty / no vehicle, asked before an assign is saved (reads only). */
     getAssignCheck: builder.query<
@@ -890,6 +964,10 @@ export const {
   useUpdateBookingSeriesTimesMutation,
   useExtendBookingSeriesMutation,
   useGetCountyReportFieldsQuery,
+  useGetDaySummaryQuery,
+  useLogRiderCallMutation,
+  useGetCountyReportCountQuery,
+  useCheckCountyReportColumnsQuery,
   useLazyGetAssignCheckQuery,
   useManualCreateBookingMutation,
   useUpdateBookingMutation,

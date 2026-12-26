@@ -36,6 +36,7 @@ const SystemLogs = lazy(() => import("../pages/SystemLogs"));
 const RecentActivities = lazy(() => import("../pages/RecentActivities"));
 const FundingSources = lazy(() => import("../pages/FundingSources"));
 const FundingSourceSetup = lazy(() => import("../pages/FundingSourceSetup"));
+const DaySummary = lazy(() => import("../pages/DaySummary"));
 const DriverTracking = lazy(() => import("../pages/DriverTracking"));
 
 type LazyPage = React.LazyExoticComponent<React.ComponentType<any>>;
@@ -82,7 +83,7 @@ export const authenticatedRoutes: AppRouteConfig[] = [
   {
     path: "settings/notifications",
     Component: NotificationManagement,
-    allowedRoles: ["admin"],
+    allowedRoles: ["admin", "dispatcher"],
   },
   { path: "profile", Component: Profile },
   {
@@ -94,6 +95,7 @@ export const authenticatedRoutes: AppRouteConfig[] = [
   },
   { path: "schedule", Component: TripHistory },
   { path: "notifications", Component: Notifications },
+  { path: "day-summary", Component: DaySummary },
   { path: "dashboard", Component: AdminDashboard, allowedRoles: ["admin"] },
   {
     path: "dashboard/recent-activities",

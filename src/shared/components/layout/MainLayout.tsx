@@ -146,7 +146,7 @@ const NAV_CONFIG: NavConfigGroup[] = [
     items: [
       { id: ROUTES.fleet, label: "Fleet Management", icon: Car, roles: ["admin", "dispatcher"] },
       { id: ROUTES.riders, label: "Riders", icon: User, roles: ["admin", "dispatcher"] },
-      { id: ROUTES.applications, label: "Applications", icon: FileCheck, roles: ["admin"] },
+      { id: ROUTES.applications, label: "Applications", icon: FileCheck, roles: ["admin", "dispatcher"] },
       { id: ROUTES.drivers, label: "Drivers", icon: Users, roles: ["admin", "dispatcher"] },
     ],
   },
@@ -178,7 +178,7 @@ const NAV_CONFIG: NavConfigGroup[] = [
         id: ROUTES.fundingSources,
         label: "Funding Sources",
         icon: PanelsTopLeft,
-        roles: ["admin"],
+        roles: ["admin", "dispatcher"],
       },
       {
         id: ROUTES.driverTracking,
@@ -329,17 +329,34 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
       }
       if (item.id === ROUTES.systemLogs)
         return role === "admin" || (role === "dispatcher" && !isDataScoped);
+      // Its settings and delivery list span every Funding Source, like System Logs.
+      if (item.id === ROUTES.notificationSettings && role !== "admin" && isDataScoped) return false;
       const pathKey = item.id.startsWith("/") ? item.id : `/${item.id}`;
       return can(role, pathKey, accessScope?.length ? accessScope : undefined);
     },
     [role, accessScope, isDataScoped],
   );
 
+  const settingsVisible = isNavItemVisible({
+    id: ROUTES.settings,
+    label: "Settings",
+    icon: Settings,
+    roles: ["admin", "dispatcher"],
+  });
+  const notificationSettingsVisible = isNavItemVisible({
+    id: ROUTES.notificationSettings,
+    label: "Notification Management",
+    icon: BellRing,
+    roles: ["admin", "dispatcher"],
+  });
+
   const pathForAccessCheck = React.useCallback((pathname: string) => {
     if (pathname.startsWith("/fleet/")) return ROUTES.fleet;
     if (pathname.startsWith("/funding-source")) return ROUTES.fundingSources;
     // Manual entry belongs to Bookings: any dispatcher with Bookings access can use it.
     if (pathname.startsWith(ROUTES.createBooking)) return ROUTES.bookings;
+    // The page behind the daily summary / unresolved trips alerts lists bookings.
+    if (pathname.startsWith(ROUTES.daySummary)) return ROUTES.bookings;
     return pathname.split("?")[0];
   }, []);
 
@@ -349,7 +366,8 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
     if (path === ROUTES.profile || path === ROUTES.settings || path === ROUTES.notifications)
       return;
     if (path === ROUTES.systemLogs && role === "dispatcher" && !isDataScoped) return;
-    if (path !== ROUTES.systemLogs && can(role, path, accessScope?.length ? accessScope : undefined))
+    const needsAllData = path === ROUTES.systemLogs || path === ROUTES.notificationSettings;
+    if (!(needsAllData && isDataScoped) && path !== ROUTES.systemLogs && can(role, path, accessScope?.length ? accessScope : undefined))
       return;
 
     toast.error("You do not have permission to view this page.", { id: "access-denied" });
@@ -425,20 +443,17 @@ const MainLayout = ({ role, onLogout }: MainLayoutProps) => {
               })}
           </div>
 
-          {isNavItemVisible({
-            id: ROUTES.settings,
-            label: "Settings",
-            icon: Settings,
-            roles: ["admin", "dispatcher"],
-          }) && (
+          {(settingsVisible || notificationSettingsVisible) && (
             <div className="pt-4 border-t border-line-2 space-y-1.5">
-              <NavItem
-                to={ROUTES.settings}
-                icon={Settings}
-                label="System Settings"
-                active={page === ROUTES.settings}
-              />
-              {role === "admin" && (
+              {settingsVisible && (
+                <NavItem
+                  to={ROUTES.settings}
+                  icon={Settings}
+                  label="System Settings"
+                  active={page === ROUTES.settings}
+                />
+              )}
+              {notificationSettingsVisible && (
                 <NavItem
                   to={ROUTES.notificationSettings}
                   icon={BellRing}

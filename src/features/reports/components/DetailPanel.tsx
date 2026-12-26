@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Calendar, MapPin, Repeat, Save, User } from "lucide-react";
 import toast from "react-hot-toast";
-import { Badge, Button, TripStatusBadge } from "@/shared/components/ui";
-import type { IIncidentReport, ReportResolutionStatus } from "@/redux/apivtwo/dashboardOnvording";
+import { Badge, Button, TripStatusBadge, UsDateTimeInput } from "@/shared/components/ui";
+import type {
+  IIncidentReport,
+  ReportCategory,
+  ReportResolutionStatus,
+  ReportSeverity,
+} from "@/redux/apivtwo/dashboardOnvording";
 import {
   useGetSingleReportQuery,
   useUpdateReportStatusMutation,
@@ -14,8 +19,13 @@ import { ReportLocationField } from "./ReportLocationField";
 import { Loader } from "@/shared/Lodder";
 
 import { formatDateTime, formatShortDate, money, tripTypeLabel } from "@/utils/helpers";
+import { stampToWall, wallToInstant } from "@/utils/tripStamp";
+import { BUSINESS_TIME_LABEL } from "@/features/bookings/utils/businessTime";
 import {
+  REPORT_CATEGORY_LABEL,
+  REPORT_SEVERITY_LABEL,
   formatReportUser,
+  isReportOverdue,
   reportCategory,
   reportPersonEmail,
   reportPersonName,
@@ -75,6 +85,11 @@ export const DetailPanel = ({ reportId, previewReport }: DetailPanelProps) => {
   const [draftStatus, setDraftStatus] = useState<ReportResolutionStatus>("pending");
   const [draftAssignedUserId, setDraftAssignedUserId] = useState("");
   const [draftInternalNote, setDraftInternalNote] = useState("");
+  const [draftCategory, setDraftCategory] = useState<ReportCategory | "">("");
+  const [draftSeverity, setDraftSeverity] = useState<ReportSeverity | "">("");
+  const [draftOccurredAt, setDraftOccurredAt] = useState("");
+  const [draftEvidence, setDraftEvidence] = useState("");
+  const [draftOutcome, setDraftOutcome] = useState("");
 
   useEffect(() => {
     const current = report ?? previewReport;
@@ -88,6 +103,11 @@ export const DetailPanel = ({ reportId, previewReport }: DetailPanelProps) => {
         : (current.assignedUserId?._id ?? current.assignedUserId?.id ?? ""),
     );
     setDraftInternalNote(current.internalNote ?? "");
+    setDraftCategory(current.category ?? "");
+    setDraftSeverity(current.severity ?? "");
+    setDraftOccurredAt(stampToWall(current.occurredAt));
+    setDraftEvidence(current.evidence ?? "");
+    setDraftOutcome(current.outcome ?? "");
   }, [report, previewReport, reportId]);
 
   if (isLoading && !previewReport) {
@@ -154,7 +174,18 @@ export const DetailPanel = ({ reportId, previewReport }: DetailPanelProps) => {
         "Current assignee"
       : "Current assignee";
 
+  const overdue = isReportOverdue(merged);
+
   const saveReport = async () => {
+    // Send the time only when it was changed: the field has no seconds.
+    const happened =
+      draftOccurredAt && draftOccurredAt !== stampToWall(merged.occurredAt)
+        ? wallToInstant(draftOccurredAt)
+        : null;
+    if (happened && happened.getTime() > Date.now()) {
+      toast.error("The incident time can't be in the future.");
+      return;
+    }
     try {
       await updateReportStatus({
         id: reportId,
@@ -162,6 +193,11 @@ export const DetailPanel = ({ reportId, previewReport }: DetailPanelProps) => {
           ...(draftAssignedUserId ? { assignedUserId: draftAssignedUserId } : {}),
           reportStatus: draftStatus,
           internalNote: draftInternalNote,
+          ...(draftCategory && draftCategory !== merged.category ? { category: draftCategory } : {}),
+          ...(draftSeverity && draftSeverity !== merged.severity ? { severity: draftSeverity } : {}),
+          ...(happened ? { occurredAt: happened.toISOString() } : {}),
+          ...(draftEvidence !== (merged.evidence ?? "") ? { evidence: draftEvidence } : {}),
+          ...(draftOutcome !== (merged.outcome ?? "") ? { outcome: draftOutcome } : {}),
         },
       }).unwrap();
       toast.success("Report changes saved");
@@ -180,8 +216,15 @@ export const DetailPanel = ({ reportId, previewReport }: DetailPanelProps) => {
           <h2 className="text-xl font-bold tracking-normal text-ink">{subjectName}</h2>
 
           <p className="mt-1 text-sm text-ink-3">
-            {reportCategory(merged)} · Reported by {reporterName}
+            {reportCategory(merged)}
+            {merged.severity ? ` · ${REPORT_SEVERITY_LABEL[merged.severity]} severity` : ""} ·
+            Reported by {reporterName}
           </p>
+          {merged.respondBy && (
+            <p className={`mt-1 text-xs font-semibold ${overdue ? "text-urgent" : "text-ink-3"}`}>
+              {overdue ? "Answer was due" : "Answer due by"} {formatDateTime(merged.respondBy)}
+            </p>
+          )}
         </div>
 
         <Badge variant={reportStatusVariant(merged.reportStatus)} className="shrink-0">
@@ -267,6 +310,107 @@ export const DetailPanel = ({ reportId, previewReport }: DetailPanelProps) => {
                       <option value="approved">Solved</option>
                       <option value="rejected">Rejected</option>
                     </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    className="px-3 py-3 text-xs font-semibold align-top w-36 bg-bg/50 text-ink-3"
+                  >
+                    Category
+                  </th>
+                  <td className="px-3 py-2.5">
+                    <select
+                      aria-label="Category"
+                      value={draftCategory}
+                      onChange={(event) => setDraftCategory(event.target.value as ReportCategory | "")}
+                      className="w-full px-3 py-2 text-sm bg-white border rounded-md outline-none min-w-48 border-line-2 text-ink focus:border-primary focus:ring-2 focus:ring-primary/10"
+                    >
+                      {!draftCategory && <option value="">Not set</option>}
+                      {Object.entries(REPORT_CATEGORY_LABEL).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    className="px-3 py-3 text-xs font-semibold align-top w-36 bg-bg/50 text-ink-3"
+                  >
+                    Severity
+                  </th>
+                  <td className="px-3 py-2.5">
+                    <select
+                      aria-label="Severity"
+                      value={draftSeverity}
+                      onChange={(event) => setDraftSeverity(event.target.value as ReportSeverity | "")}
+                      className="w-full px-3 py-2 text-sm bg-white border rounded-md outline-none min-w-48 border-line-2 text-ink focus:border-primary focus:ring-2 focus:ring-primary/10"
+                    >
+                      {!draftSeverity && <option value="">Not set</option>}
+                      {Object.entries(REPORT_SEVERITY_LABEL).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    className="px-3 py-3 text-xs font-semibold align-top w-36 bg-bg/50 text-ink-3"
+                  >
+                    Happened at
+                  </th>
+                  <td className="px-3 py-2.5">
+                    <UsDateTimeInput
+                      value={draftOccurredAt}
+                      onChange={setDraftOccurredAt}
+                      className="w-full px-3 py-2 text-sm bg-white border rounded-md outline-none border-line-2 text-ink focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      aria-label="Incident"
+                    />
+                    <p className="mt-1 text-xs text-ink-4">{BUSINESS_TIME_LABEL}</p>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    className="px-3 py-3 text-xs font-semibold align-top w-36 bg-bg/50 text-ink-3"
+                  >
+                    Evidence
+                  </th>
+                  <td className="px-3 py-2.5">
+                    <textarea
+                      aria-label="Evidence"
+                      value={draftEvidence}
+                      maxLength={2000}
+                      onChange={(event) => setDraftEvidence(event.target.value)}
+                      rows={2}
+                      className="w-full px-3 py-2 text-sm bg-white border rounded-md outline-none min-w-48 border-line-2 text-ink focus:border-primary focus:ring-2 focus:ring-primary/10 resize-y"
+                      placeholder="Witnesses, call reference, links to photos"
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    className="px-3 py-3 text-xs font-semibold align-top w-36 bg-bg/50 text-ink-3"
+                  >
+                    Outcome
+                  </th>
+                  <td className="px-3 py-2.5">
+                    <textarea
+                      aria-label="Outcome"
+                      value={draftOutcome}
+                      maxLength={2000}
+                      onChange={(event) => setDraftOutcome(event.target.value)}
+                      rows={2}
+                      className="w-full px-3 py-2 text-sm bg-white border rounded-md outline-none min-w-48 border-line-2 text-ink focus:border-primary focus:ring-2 focus:ring-primary/10 resize-y"
+                      placeholder="What was done about it"
+                    />
                   </td>
                 </tr>
                 <tr>

@@ -22,6 +22,7 @@ export const ROUTES = {
   fleet: "/fleet",
   fleetDetails: (id: string) => `/fleet/${id}`,
   notifications: "/notifications",
+  daySummary: "/day-summary",
   transactions: "/finance",
   staff: "/staff",
   cms: "/cms",

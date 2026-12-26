@@ -33,6 +33,9 @@ import {
   useUpdateFundingSourceMutation,
 } from "@/redux/api/fundingSourcesApi";
 import { useGetMobilitiesQuery } from "@/redux/api/mobilityApi";
+import { useCanAction } from "@/features/userAccess/useAccessScope";
+import { useCheckCountyReportColumnsQuery } from "@/redux/api/bookingApi";
+import { useGetPaymentProcessorQuery } from "@/redux/api/transitionApi";
 import {
   buildCountyContractFormData,
   buildCountyContractPatchFormData,
@@ -293,6 +296,19 @@ const FundingSourceSetupPage = () => {
   const [createCountyContract] = useCreateCountyContractMutation();
   const [updateCountyContract] = useUpdateCountyContractMutation();
   const { data: mobilitiesResponse } = useGetMobilitiesQuery();
+  const canSetUp = useCanAction()("/funding-source-setup", "view");
+  const { data: processor } = useGetPaymentProcessorQuery(undefined, { skip: !canSetUp });
+  // QA 25 Dec 2026: a column the report can't fill was found only in the file.
+  const { data: columnCheck } = useCheckCountyReportColumnsQuery(draft.reportFields, {
+    skip: !canSetUp,
+  });
+  const unknownColumns = new Set(
+    (columnCheck?.columns ?? []).filter((c) => !c.known).map((c) => c.name),
+  );
+  const usedColumns = new Set(draft.reportFields.map((f) => f.trim().toLowerCase()));
+  const unusedColumns = (columnCheck?.available ?? []).filter(
+    (name) => !usedColumns.has(name.toLowerCase()),
+  );
   const mobilityOptions = (mobilitiesResponse?.data || []).filter(
     (m) => m._id && m.status !== false,
   );
@@ -1226,6 +1242,11 @@ const FundingSourceSetupPage = () => {
         on={draft.authorizeAtBooking}
         setOn={(v) => set("authorizeAtBooking", v)}
         label="Authorize copay at booking"
+        note={
+          processor && !processor.copayHoldEnabled
+            ? "This choice is saved, but card holds are not switched on for the system yet: no amount is held when a trip is booked."
+            : undefined
+        }
       />
       <Toggle
         on={draft.captureOnCompletion}
@@ -1305,9 +1326,14 @@ const FundingSourceSetupPage = () => {
           {draft.reportFields.map((field, i) => (
             <span
               key={`${field}-${i}`}
-              className="inline-flex items-center gap-1 rounded-full border border-line-2 bg-bg px-3 py-1.5 text-xs"
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs ${
+                unknownColumns.has(field)
+                  ? "border-urgent/30 bg-urgent-light text-urgent"
+                  : "border-line-2 bg-bg"
+              }`}
             >
               {field}
+              {unknownColumns.has(field) ? " (will be empty)" : ""}
               <button
                 aria-label={`Remove ${field}`}
                 onClick={() =>
@@ -1323,6 +1349,29 @@ const FundingSourceSetupPage = () => {
             </span>
           ))}
         </div>
+        {unknownColumns.size > 0 && (
+          <p role="alert" className="mt-2 text-xs text-urgent">
+            The report has no data for {[...unknownColumns].join(", ")}. Remove{" "}
+            {unknownColumns.size === 1 ? "it" : "them"} or use a name from the list below.
+          </p>
+        )}
+        {unusedColumns.length > 0 && (
+          <div className="mt-3">
+            <p className="text-xs text-ink-3">Names the report can fill (click to add):</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {unusedColumns.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => set("reportFields", [...draft.reportFields, name])}
+                  className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-ink-3 hover:border-primary hover:text-primary"
+                >
+                  + {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <NumberField

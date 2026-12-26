@@ -2,11 +2,25 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Flag, Loader2, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button } from "@/shared/components/ui";
+import { Button, TripStatusBadge, UsDateTimeInput } from "@/shared/components/ui";
 import { useGetAllTripHistoryQuery, type IBooking } from "@/redux/api/bookingApi";
-import { useCreateReportMutation } from "@/redux/apivtwo/dashboardOnvording";
+import {
+  useCreateReportMutation,
+  type ReportCategory,
+  type ReportSeverity,
+} from "@/redux/apivtwo/dashboardOnvording";
+import { useGetDispatchersQuery } from "@/redux/api/dispatcherManagementApi";
+import { useCanAction } from "@/features/userAccess/useAccessScope";
 import { getUserFacingApiError } from "@/utils/apiError";
-import { formatDateTime, formatTripId } from "@/utils/helpers";
+import { formatTripId } from "@/utils/helpers";
+import { wallToInstant } from "@/utils/tripStamp";
+import { BUSINESS_TIME_LABEL } from "@/features/bookings/utils/businessTime";
+import {
+  REPORT_CATEGORY_LABEL,
+  REPORT_SEVERITY_LABEL,
+  reasonExample,
+  tripWhen,
+} from "../utils/helpers";
 
 interface CreateReportModalProps {
   onClose: () => void;
@@ -40,7 +54,8 @@ const shortTripId = (id: string) => formatTripId(id);
 /**
  * Manually file an incident report from the dashboard. Matches the backend
  * Reports model: a trip (tripId), the person it is about (userId: the trip's
- * rider or driver), a free-text reason and an optional internal note.
+ * rider or driver), a free-text reason, and optional category, severity, time
+ * of the incident, evidence, owner, outcome and internal note.
  */
 export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
   const [createReport, { isLoading: isSaving }] = useCreateReportMutation();
@@ -51,6 +66,18 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
   const [against, setAgainst] = useState<"driver" | "rider">("driver");
   const [reason, setReason] = useState("");
   const [internalNote, setInternalNote] = useState("");
+  const [category, setCategory] = useState<ReportCategory | "">("");
+  const [severity, setSeverity] = useState<ReportSeverity | "">("");
+  const [occurredAt, setOccurredAt] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [outcome, setOutcome] = useState("");
+  const [ownerId, setOwnerId] = useState("");
+  // The staff list belongs to User & Role Management; without that page the
+  // owner is picked later by someone who has it.
+  const canSeeStaff = useCanAction()("/staff", "view");
+  const { data: dispatchers, isError: dispatchersError } = useGetDispatchersQuery(undefined, {
+    skip: !canSeeStaff,
+  });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -83,13 +110,25 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
     e.preventDefault();
     if (!trip) return setError("Select the trip this incident happened on.");
     if (!reportedUser) return setError(`This trip has no ${against} to report.`);
+    if (!category) return setError("Choose a category.");
+    if (!severity) return setError("Choose how serious it is.");
     if (!reason.trim()) return setError("Describe the reason for this report.");
+    const happened = occurredAt ? wallToInstant(occurredAt) : null;
+    if (happened && happened.getTime() > Date.now()) {
+      return setError("The incident time can't be in the future.");
+    }
 
     try {
       await createReport({
         tripId: trip._id,
         userId: reportedUser.id,
         reason: reason.trim(),
+        category,
+        severity,
+        ...(happened ? { occurredAt: happened.toISOString() } : {}),
+        ...(evidence.trim() ? { evidence: evidence.trim() } : {}),
+        ...(outcome.trim() ? { outcome: outcome.trim() } : {}),
+        ...(ownerId ? { assignedUserId: ownerId } : {}),
         ...(internalNote.trim() ? { internalNote: internalNote.trim() } : {}),
       }).unwrap();
       toast.success("Incident report created.");
@@ -142,12 +181,18 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
                     <p className="text-sm font-semibold text-ink">
                       {shortTripId(trip._id)}
                       <span className="ml-2 text-xs font-medium text-ink-4">
-                        {trip.serviceDate ? formatDateTime(trip.serviceDate) : ""}
+                        {tripWhen(trip)}
                       </span>
                     </p>
                     <p className="text-xs text-ink-3 truncate">
-                      Rider: {rider?.name || "—"} · Driver: {driver?.name || "—"}
+                      Rider: {rider?.name || "—"} · Driver: {driver?.name || "No driver"}
                     </p>
+                    {trip.bookingStatus && (
+                      <TripStatusBadge
+                        status={String(trip.bookingStatus).toLowerCase()}
+                        className="mt-1.5"
+                      />
+                    )}
                   </div>
                   <button
                     type="button"
@@ -197,7 +242,7 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
                               {shortTripId(t._id)}
                             </span>
                             <span className="text-xs text-ink-4 shrink-0">
-                              {t.serviceDate ? formatDateTime(t.serviceDate) : ""}
+                              {tripWhen(t)}
                             </span>
                           </div>
                           <p className="text-xs text-ink-3 truncate">
@@ -210,7 +255,7 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
                     )}
                   </div>
                   <p className="text-xs text-ink-4">
-                    Only trips that have a driver assigned are listed.
+                    A trip without a driver can be reported too: the report is then about the rider.
                   </p>
                 </div>
               )}
@@ -257,7 +302,67 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
               </fieldset>
             )}
 
-            {/* 3. Reason (free text) */}
+            {/* 3. Category, severity, time */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass} htmlFor="report-category">
+                  Category *
+                </label>
+                <select
+                  id="report-category"
+                  className={inputClass}
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value as ReportCategory | "");
+                    if (error) setError("");
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {Object.entries(REPORT_CATEGORY_LABEL).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="report-severity">
+                  Severity *
+                </label>
+                <select
+                  id="report-severity"
+                  className={inputClass}
+                  value={severity}
+                  onChange={(e) => {
+                    setSeverity(e.target.value as ReportSeverity | "");
+                    if (error) setError("");
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {Object.entries(REPORT_SEVERITY_LABEL).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {severity === "high" && (
+                  <p className="mt-1 text-xs text-urgent">
+                    Staff get an urgent notice when this is saved.
+                  </p>
+                )}
+              </div>
+              <div className="sm:col-span-2">
+                <span className={labelClass}>When it happened ({BUSINESS_TIME_LABEL})</span>
+                <UsDateTimeInput
+                  value={occurredAt}
+                  onChange={setOccurredAt}
+                  className={inputClass}
+                  aria-label="Incident"
+                />
+              </div>
+            </div>
+
+            {/* 4. Reason (free text) */}
             <div>
               <div className="flex items-baseline justify-between">
                 <label className={labelClass} htmlFor="report-reason">
@@ -276,11 +381,65 @@ export const CreateReportModal = ({ onClose }: CreateReportModalProps) => {
                   setReason(e.target.value);
                   if (error) setError("");
                 }}
-                placeholder="e.g. Reckless or unsafe driving"
+                placeholder={reasonExample(against)}
               />
             </div>
 
-            {/* 4. Internal note */}
+            {/* 5. Evidence, owner, outcome */}
+            <div>
+              <label className={labelClass} htmlFor="report-evidence">
+                Evidence
+              </label>
+              <textarea
+                id="report-evidence"
+                rows={2}
+                className={`${inputClass} resize-y`}
+                value={evidence}
+                maxLength={NOTE_MAX}
+                onChange={(e) => setEvidence(e.target.value)}
+                placeholder="Witnesses, call reference, links to photos (optional)"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass} htmlFor="report-owner">
+                  Owner
+                </label>
+                <select
+                  id="report-owner"
+                  className={inputClass}
+                  value={ownerId}
+                  onChange={(e) => setOwnerId(e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {dispatchers?.data.map((d) => (
+                    <option key={d._id} value={d._id}>
+                      {[d.firstName, d.lastName].filter(Boolean).join(" ") || d.email}
+                    </option>
+                  ))}
+                </select>
+                {(dispatchersError || !canSeeStaff) && (
+                  <p className="mt-1 text-xs text-ink-4">
+                    The staff list is not available to you here. An owner can be assigned later.
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="report-outcome">
+                  Action taken so far
+                </label>
+                <input
+                  id="report-outcome"
+                  className={inputClass}
+                  value={outcome}
+                  maxLength={NOTE_MAX}
+                  onChange={(e) => setOutcome(e.target.value)}
+                  placeholder="Optional"
+                />
+              </div>
+            </div>
+
+            {/* 6. Internal note */}
             <div>
               <div className="flex items-baseline justify-between">
                 <label className={labelClass} htmlFor="report-note">

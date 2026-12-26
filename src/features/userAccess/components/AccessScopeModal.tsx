@@ -16,7 +16,7 @@ import {
 } from "./DataScopePicker";
 import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
-import { ALL_PERMISSIONS, PERMISSION_GROUPS } from "../permissions";
+import { ALL_PERMISSIONS, PERMISSION_GROUPS, visiblePermissions } from "../permissions";
 import { permissionsForUser, roleHasActionLimits, rolePages } from "../utils/permissionLabels";
 
 interface AccessScopeModalProps {
@@ -222,7 +222,7 @@ export const AccessScopeModal = ({ user, onClose, startInEdit = false }: AccessS
                   <p className="text-sm text-ink-3">{chosenRole.description}</p>
                 ) : null}
                 <p className="text-xs text-ink-4">
-                  {chosenRole.permissions.length} permission(s). Edit the role under the Roles tab
+                  {visiblePermissions(chosenRole.permissions).length} permission(s). Edit the role under the Roles tab
                   to change what everyone with it can do.
                 </p>
               </div>

@@ -52,9 +52,30 @@ export interface ICreateReportBody {
   userId: string;
   reason: string;
   internalNote?: string;
+  assignedUserId?: string;
+  category?: ReportCategory;
+  severity?: ReportSeverity;
+  /** ISO instant. */
+  occurredAt?: string;
+  evidence?: string;
+  outcome?: string;
 }
 
+export type ReportCategory =
+  | "safety"
+  | "complaint"
+  | "conduct"
+  | "vehicle"
+  | "medical"
+  | "other";
+export type ReportSeverity = "low" | "medium" | "high";
+
 export interface IUpdateReportStatusBody {
+  category?: ReportCategory;
+  severity?: ReportSeverity;
+  occurredAt?: string;
+  evidence?: string;
+  outcome?: string;
   assignedUserId?: string;
   reportStatus?: ReportResolutionStatus;
   internalNote?: string;
@@ -71,6 +92,13 @@ export interface IIncidentReport {
   tripId?: IIncidentReportTrip | string | null;
   reason?: string;
   internalNote?: string;
+  category?: ReportCategory;
+  severity?: ReportSeverity;
+  occurredAt?: string;
+  evidence?: string;
+  outcome?: string;
+  /** Set by the server from the category and the Funding Source's rule. */
+  respondBy?: string;
   createdAt: string;
   updatedAt?: string;
 }

@@ -32,6 +32,7 @@ const REASON_LABEL: Record<string, string> = {
   no_phone: "This person has no mobile number.",
   no_sms_consent: "This person hasn't agreed to text messages.",
   already_notified: "Already notified about this.",
+  channel_off: "Push is turned off for this event. It is still in the app's notification list.",
   test_mode_no_address: "Test mode is on but has no test address.",
 };
 const reasonLabel = (reason: string) => REASON_LABEL[reason] ?? reason.replace(/_/g, " ");

@@ -7,6 +7,7 @@ import type {
   IMobilityRequirement,
 } from "@/redux/api/bookingApi";
 import { formatTripId } from "@/utils/helpers";
+import { formatInstantWithZone, TRIP_STAMP_FIELDS } from "@/utils/tripStamp";
 import { formatRiderName } from "@/shared/utils/riderName";
 
 /**
@@ -970,10 +971,12 @@ const auditValue = (v: unknown): string => {
 const MONEY_AUDIT_FIELDS = new Set(["passengerCoPay", "organizationContribution", "totalPrice"]);
 
 /** "$10.00" for a money field; anything else as auditValue. */
-const auditFieldValue = (field: string, v: unknown): string =>
-  MONEY_AUDIT_FIELDS.has(field) && v != null && v !== "" && Number.isFinite(Number(v))
+const auditFieldValue = (field: string, v: unknown): string => {
+  if (TRIP_STAMP_FIELDS.has(field) && v) return formatInstantWithZone(v) || auditValue(v);
+  return MONEY_AUDIT_FIELDS.has(field) && v != null && v !== "" && Number.isFinite(Number(v))
     ? `$${Number(v).toFixed(2)}`
     : auditValue(v);
+};
 
 /** "Pickup time: 09:00 AM → 08:45 AM" lines for one audit entry. */
 export const auditChangeLines = (changes: unknown): string[] =>

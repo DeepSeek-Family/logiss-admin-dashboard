@@ -2,7 +2,10 @@ import type {
   IIncidentReport,
   IIncidentReportTrip,
   IReportUser,
+  ReportCategory,
+  ReportSeverity,
 } from "@/redux/apivtwo/dashboardOnvording";
+import { formatUsDate } from "@/utils/helpers";
 
 export const statusLabel = (status: string) => {
   const key = status.toLowerCase();
@@ -79,8 +82,49 @@ export const reportPersonEmail = (
   fallback?: IIncidentReport | null,
 ): string | undefined => resolveReportPerson(report, field, fallback)?.email?.trim();
 
+export const REPORT_CATEGORY_LABEL: Record<ReportCategory, string> = {
+  safety: "Safety",
+  complaint: "Complaint",
+  conduct: "Conduct",
+  vehicle: "Vehicle",
+  medical: "Medical",
+  other: "Other",
+};
+
+export const REPORT_SEVERITY_LABEL: Record<ReportSeverity, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+};
+
 export const reportCategory = (report: IIncidentReport): string =>
-  report.documents?.trim() || "Untitled report";
+  (report.category && REPORT_CATEGORY_LABEL[report.category]) ||
+  report.documents?.trim() ||
+  "Uncategorized";
+
+/**
+ * A trip's day and pickup time as booked. The service date is a calendar day:
+ * read as an instant it showed the evening before ("12/23, 7:00 PM").
+ */
+export const tripWhen = (trip: { serviceDate?: string; pickupTime?: string }): string =>
+  [formatUsDate(trip.serviceDate), trip.pickupTime ? `pickup ${trip.pickupTime}` : ""]
+    .filter(Boolean)
+    .join(", ");
+
+/** The answer deadline is over and the report is still open. */
+export const isReportOverdue = (
+  report: Pick<IIncidentReport, "respondBy" | "reportStatus">,
+  now: number = Date.now(),
+): boolean =>
+  Boolean(report.respondBy) &&
+  String(report.reportStatus).toLowerCase() === "pending" &&
+  new Date(report.respondBy as string).getTime() < now;
+
+/** Example text of the reason field, for the person the report is about. */
+export const reasonExample = (against: "driver" | "rider"): string =>
+  against === "driver"
+    ? "e.g. Reckless or unsafe driving"
+    : "e.g. Rider was abusive, or had a medical problem during the trip";
 
 export const reportReasonText = (report: IIncidentReport): string => report.reason?.trim() || "";
 

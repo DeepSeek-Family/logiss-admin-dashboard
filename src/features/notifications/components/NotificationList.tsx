@@ -199,7 +199,10 @@ export const NotificationList = ({
                 </button>
               )}
               {notif.acknowledgedAt && (
-                <span className="text-xs text-ink-4">Acknowledged {timeAgo(notif.acknowledgedAt)}</span>
+                <span className="text-xs text-ink-4">
+                  Acknowledged{notif.acknowledgedBy ? ` by ${notif.acknowledgedBy}` : ""}{" "}
+                  {timeAgo(notif.acknowledgedAt)}
+                </span>
               )}
               {!notif.acknowledgedAt && notif.resolvedAt && (
                 <span className="text-xs text-ink-4">

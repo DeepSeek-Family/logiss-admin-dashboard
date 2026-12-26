@@ -409,6 +409,10 @@ export const BookingsList: React.FC<BookingsListProps> = ({
 
         {filteredTrips.length > 0 ? (
           <>
+            <p className="shrink-0 border-b border-line-2 px-4 py-2 text-xs text-ink-4">
+              Click a row to show the trip on the map. Tick its box to select it for a bulk action.
+              {activeTab === "confirmed" ? " Sorted by service date, soonest first." : ""}
+            </p>
             <div className="flex-1 min-h-0 overflow-auto">
               <table className="w-full text-left">
                 <thead className="sticky top-0 z-10 border-b bg-bg border-line-2">
@@ -484,6 +488,7 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                   {paginatedBookings.map((booking: any) => (
                     <tr
                       key={booking.id}
+                      data-booking-row={booking.id}
                       onClick={() => onRowSelect?.(booking.id)}
                       className={`border-b border-line-2 transition-colors cursor-pointer ${selectedMapId === booking.id ? "bg-primary-tint/40 ring-1 ring-inset ring-primary/30" : selectedTrips.includes(booking.id) ? "bg-accent-light/10" : "hover:bg-bg/50"} ${booking.isUrgent ? "border-l-4 border-l-urgent border-urgent/30 bg-urgent-light/10" : ""}`}
                     >
@@ -533,6 +538,11 @@ export const BookingsList: React.FC<BookingsListProps> = ({
                           <span className="text-xs text-ink-3 whitespace-nowrap">
                             {tripRef(booking)}
                           </span>
+                          {selectedMapId === booking.id && (
+                            <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary whitespace-nowrap">
+                              <MapPin size={11} /> On map
+                            </span>
+                          )}
                           {booking.legLabel && (
                             <span className="text-xs font-medium text-ink-4 whitespace-nowrap">
                               Round trip · {booking.legLabel}

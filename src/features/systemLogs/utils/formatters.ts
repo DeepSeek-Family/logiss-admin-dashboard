@@ -1,4 +1,5 @@
 import { formatUsDateTime } from "@/utils/helpers";
+import { formatInstantWithZone, TRIP_STAMP_FIELDS } from "@/utils/tripStamp";
 import type { SystemLog } from "@/redux/api/systemLogsApi";
 
 export const humanizeFieldName = (fieldName: string): string =>
@@ -24,6 +25,11 @@ export const formatAuditValue = (value: unknown): string => {
     return String(value);
   }
 };
+
+/** One field's value: driver trip stamps are saved in UTC, shown in Eastern time. */
+export const formatAuditField = (field: string, value: unknown): string =>
+  (TRIP_STAMP_FIELDS.has(field.split(".").pop() ?? "") && formatInstantWithZone(value)) ||
+  formatAuditValue(value);
 
 export const formatLogTimestamp = (timestamp?: string): string => {
   if (!timestamp) return "—";

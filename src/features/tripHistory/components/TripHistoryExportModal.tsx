@@ -11,10 +11,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/shared/components/ui";
 import {
+  useGetCountyReportCountQuery,
   useGetCountyReportFieldsQuery,
   useGetTripHistoryExportFieldsQuery,
+  type IGetBookingsQueryParams,
   type ITripHistoryExportField,
 } from "@/redux/api/bookingApi";
+import { BUSINESS_TIME_LABEL } from "@/features/bookings/utils/businessTime";
 import type { FileExportType } from "@/utils/fileExportDownload";
 
 const FORMAT_OPTIONS: Array<{
@@ -31,6 +34,8 @@ interface TripHistoryExportModalProps {
   isOpen: boolean;
   isExporting: boolean;
   selectedBookingCount: number;
+  /** The list filters and ticked trips, exactly as the export sends them. */
+  exportQuery: IGetBookingsQueryParams & { bookingIds?: string[] };
   /** Trips the current filters match, on all pages. */
   totalCount: number;
   /** The filters in words; empty = none. */
@@ -45,6 +50,7 @@ export const TripHistoryExportModal = ({
   isOpen,
   isExporting,
   selectedBookingCount,
+  exportQuery,
   totalCount,
   filters,
   countyId,
@@ -70,6 +76,12 @@ export const TripHistoryExportModal = ({
     isFetching: reportLoading,
     isError: reportFailed,
   } = useGetCountyReportFieldsQuery(countyId, { skip: !isOpen || !countyReport });
+
+  // QA 25 Dec 2026: the dialog promised 5 trips and the report held 3.
+  const { currentData: reportCount, isError: reportCountFailed } = useGetCountyReportCountQuery(
+    exportQuery,
+    { skip: !isOpen || !countyReport, refetchOnMountOrArgChange: true },
+  );
 
   useEffect(() => {
     if (!isOpen) {
@@ -156,7 +168,8 @@ export const TripHistoryExportModal = ({
               Export trip history
             </h2>
             <p id="trip-export-description" className="mt-1 text-xs leading-relaxed text-ink-4">
-              Choose a file format and the columns to include. Columns stay in the order shown.
+              Choose a file format and the columns to include. Columns stay in the order shown. Times
+              in the file are {BUSINESS_TIME_LABEL}.
             </p>
           </div>
           <button
@@ -171,13 +184,34 @@ export const TripHistoryExportModal = ({
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
-          {selectedBookingCount === 0 && (
+          {countyReport && (
+            <div
+              role="status"
+              className="rounded-xl border border-primary/20 bg-primary-tint/40 px-3.5 py-2.5 text-xs text-primary-dark"
+            >
+              {reportCount
+                ? `The report will hold ${reportCount.included} of ${reportCount.filtered} ${
+                    selectedBookingCount > 0 ? "selected" : "filtered"
+                  } trips.${
+                    reportCount.included < reportCount.filtered
+                      ? " The others are not completed, cancelled or no-show yet, or were rejected."
+                      : ""
+                  }`
+                : reportCountFailed
+                  ? "Could not count the trips of this report. Only completed, cancelled and no-show trips are included."
+                  : "Counting the trips of this report…"}
+              {filters.length > 0 && selectedBookingCount === 0
+                ? ` Filters: ${filters.join(" · ")}.`
+                : ""}
+            </div>
+          )}
+          {!countyReport && selectedBookingCount === 0 && (
             <div className="rounded-xl border border-line-2 bg-bg px-3.5 py-2.5 text-xs text-ink-3">
               This export will include {totalCount} {totalCount === 1 ? "trip" : "trips"} from all
               pages. {filters.length ? `Filters: ${filters.join(" · ")}.` : "No filters applied."}
             </div>
           )}
-          {selectedBookingCount > 0 && (
+          {!countyReport && selectedBookingCount > 0 && (
             <div className="rounded-xl border border-primary/20 bg-primary-tint/40 px-3.5 py-2.5 text-xs text-primary-dark">
               This export will include only the {selectedBookingCount} selected booking
               {selectedBookingCount === 1 ? "" : "s"}.
