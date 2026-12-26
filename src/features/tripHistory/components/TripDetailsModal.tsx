@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RouteLocationLabel } from "../../bookings/components/RouteLocationLabel";
+import { RiderCallLog } from "@/features/bookings/components/RiderCallLog";
 import { CancelTripModal } from "@/features/reports";
 import {
   DriverAssignSelect,
@@ -1152,6 +1153,9 @@ export const TripDetailsModal = ({
                     )}
                   </div>
                 </div>
+                {trip?.id && !isEditing && (
+                  <RiderCallLog key={trip.id} bookingId={String(trip.id)} phone={trip?.rider?.phone} />
+                )}
               </section>
             </div>
 

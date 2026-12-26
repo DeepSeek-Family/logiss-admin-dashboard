@@ -1,5 +1,6 @@
 import type { IDriverDutyLog } from "@/redux/api/driversApi";
 import { BUSINESS_TIME_ZONE, businessNow } from "@/features/bookings/utils/businessTime";
+import { formatUsDate } from "@/utils/helpers";
 
 /*
  * Days and times on Driver Tracking are in the business time zone
@@ -116,7 +117,14 @@ export interface DaySession {
   /** Session clipped to the selected local day, rounded out to whole minutes. */
   window: TimeWindow;
   durationMs: number;
+  /** Began before the selected day: "12/19/2026", else "". */
+  startedOn: string;
+  /** Still open after more hours than a shift has: sign-off was probably missed. */
+  stale: boolean;
 }
+
+/** Longer than any planned shift. */
+export const STALE_SESSION_MS = 16 * 60 * 60 * 1000;
 
 /** Window covering [start, end] within the selected day, rounded outward to minutes. */
 const clipToDay = (ymd: string, start: Date, end: Date): TimeWindow | null => {
@@ -157,6 +165,8 @@ export const sessionsForDay = (logs: IDriverDutyLog[], ymd: string, now: Date): 
         open,
         window,
         durationMs: Math.max(0, end.getTime() - start.getTime()),
+        startedOn: businessNow(start).ymd < ymd ? formatUsDate(businessNow(start).ymd) : "",
+        stale: open && now.getTime() - start.getTime() > STALE_SESSION_MS,
       });
     });
   });

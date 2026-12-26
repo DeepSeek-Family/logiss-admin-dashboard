@@ -42,6 +42,11 @@ export interface IPayment {
   __v?: number;
 }
 
+export interface IPaymentProcessor {
+  mode: "test" | "live" | "not_configured";
+  copayHoldEnabled: boolean;
+}
+
 export interface IGetPaymentsQueryParams {
   page?: number;
   limit?: number;
@@ -114,6 +119,11 @@ export const transitionApi = baseApi.injectEndpoints({
             ]
           : [{ type: "Payments", id: "LIST" }],
     }),
+    /** Test or live card processor, and whether copay holds are switched on. */
+    getPaymentProcessor: builder.query<IPaymentProcessor, void>({
+      query: () => ({ url: "/payment/processor", method: "GET" }),
+      transformResponse: (r: { data: IPaymentProcessor }) => r.data,
+    }),
     exportPayments: builder.mutation<null, IExportPaymentsArgs>({
       queryFn: async ({ type, ...filters }, _api, _extraOptions, baseQuery) =>
         requestFileExport(baseQuery as unknown as (args: Record<string, unknown>) => unknown, {
@@ -127,5 +137,9 @@ export const transitionApi = baseApi.injectEndpoints({
   overrideExisting: false,
 });
 
-export const { useGetPaymentsQuery, useLazyGetPaymentsQuery, useExportPaymentsMutation } =
-  transitionApi;
+export const {
+  useGetPaymentsQuery,
+  useLazyGetPaymentsQuery,
+  useExportPaymentsMutation,
+  useGetPaymentProcessorQuery,
+} = transitionApi;

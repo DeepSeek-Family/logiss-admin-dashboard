@@ -15,7 +15,6 @@ import {
   UsersTable,
   RolesPanel,
   InvitationsPanel,
-  DEFAULT_DISPATCH_PERMISSIONS,
   type InviteData,
 } from "@/features/userAccess";
 
@@ -24,7 +23,8 @@ const emptyInviteData = (): InviteData => ({
   lastName: "",
   email: "",
   role: "",
-  permissions: [...DEFAULT_DISPATCH_PERMISSIONS],
+  // Nothing ticked beforehand: access is chosen, never handed out by default.
+  permissions: [],
 });
 
 const UserAccess = ({ role }: { role?: string | null }) => {

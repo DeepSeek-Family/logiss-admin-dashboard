@@ -5,7 +5,7 @@ import { Button, Badge, PhoneInput } from "@/shared/components/ui";
 import { PERMISSION_GROUPS, ALL_PERMISSIONS } from "../permissions";
 import { useGetRolesQuery } from "@/redux/api/rolesApi";
 import { CONTACT_FORMAT_HINT, normalizeContact } from "@/shared/utils/phone";
-import { ALL_DATA_SCOPE, type IDataScope } from "@/redux/api/dispatcherManagementApi";
+import type { IDataScope } from "@/redux/api/dispatcherManagementApi";
 import { DataScopePicker, isEmptyDataScope } from "./DataScopePicker";
 import { useMyDataScope } from "../useAccessScope";
 
@@ -19,7 +19,7 @@ export interface InviteData {
   roleId?: string;
   facility?: string;
   contact?: string;
-  /** QA-17: left unset, the server uses the inviter's own scope (all data for admins). */
+  /** Must be chosen, except by staff with a scope of their own (then: that scope). */
   dataScope?: IDataScope;
 }
 
@@ -43,8 +43,12 @@ export const InviteUserModal = ({
   const activeRoles = roles.filter((r) => r.isActive);
   const chosenRole = activeRoles.find((r) => r._id === inviteData.roleId);
   const myScope = useMyDataScope();
-  const dataScope = inviteData.dataScope ?? myScope ?? ALL_DATA_SCOPE;
+  // QA 25 Dec 2026: "All data" used to be chosen beforehand, so a new user could
+  // get every Funding Source's records by a quick click.
+  const dataScope = inviteData.dataScope ?? myScope;
   const [scopeError, setScopeError] = useState("");
+  const [accessError, setAccessError] = useState("");
+  const perms = inviteData.permissions || [];
 
   const handleSubmit = (e: React.FormEvent) => {
     if (!normalizeContact(inviteData.contact || "")) {
@@ -53,15 +57,25 @@ export const InviteUserModal = ({
       return;
     }
     setContactError("");
+    if (!dataScope) {
+      e.preventDefault();
+      setScopeError("Choose whose data this user sees: all data, or only selected.");
+      return;
+    }
     if (isEmptyDataScope(dataScope)) {
       e.preventDefault();
       setScopeError("Tick at least one organization, Funding Source or Private pay.");
       return;
     }
     setScopeError("");
+    if (!chosenRole && perms.length === 0) {
+      e.preventDefault();
+      setAccessError("Choose a role, or tick at least one page.");
+      return;
+    }
+    setAccessError("");
     onSubmit(e);
   };
-  const perms = inviteData.permissions || [];
 
   const togglePerm = (key: string) => {
     setInviteData({
@@ -141,6 +155,10 @@ export const InviteUserModal = ({
                   className="w-full bg-bg border border-line rounded-xl px-4 py-2.5 text-sm focus:ring-4 focus:ring-primary/10 outline-none"
                   placeholder="jane@logiss.com"
                 />
+                <p className="mt-1.5 text-xs text-ink-4">
+                  If this email already has a rider or driver account, you will be asked to add
+                  dashboard access to that same account.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-ink-3 mb-1.5">Job Title</label>
@@ -196,7 +214,7 @@ export const InviteUserModal = ({
                 onChange={(e) => setInviteData({ ...inviteData, roleId: e.target.value || undefined })}
                 className="w-full bg-bg border border-line rounded-xl px-4 py-2.5 text-sm focus:ring-4 focus:ring-primary/10 outline-none"
               >
-                <option value="">Custom pages (choose below)</option>
+                <option value="">Custom pages (tick them below)</option>
                 {activeRoles.map((r) => (
                   <option key={r._id} value={r._id}>
                     Role: {r.name}
@@ -206,13 +224,19 @@ export const InviteUserModal = ({
               {chosenRole?.description ? (
                 <p className="mt-1.5 text-xs text-ink-4">{chosenRole.description}</p>
               ) : null}
+              {accessError ? (
+                <p className="mt-2 text-xs font-medium text-urgent">{accessError}</p>
+              ) : null}
             </div>
 
             {/* QA-17: whose data (Funding Sources) */}
             <div className="border border-line-2 rounded-xl p-4">
               <DataScopePicker
                 value={dataScope}
-                onChange={(next) => setInviteData({ ...inviteData, dataScope: next })}
+                onChange={(next) => {
+                  setInviteData({ ...inviteData, dataScope: next });
+                  setScopeError("");
+                }}
                 disabled={isSubmitting}
               />
               {scopeError ? <p className="mt-2 text-xs font-medium text-urgent">{scopeError}</p> : null}

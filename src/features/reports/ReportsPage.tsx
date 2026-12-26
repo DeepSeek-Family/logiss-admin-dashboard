@@ -7,7 +7,9 @@ import { DetailPanel } from "@/features/reports";
 import { CreateReportModal } from "@/features/reports/components/CreateReportModal";
 import { formatDateTime } from "@/utils/helpers";
 import {
+  REPORT_SEVERITY_LABEL,
   formatReportUser,
+  isReportOverdue,
   reportCategory,
   reportPersonName,
   reportStatusVariant,
@@ -207,6 +209,13 @@ const Reports = ({ role: _role }: { role?: string | null }) => {
                       <td className="max-w-64 px-5 py-4">
                         <p className="truncate text-sm text-ink" title={reportCategory(report)}>
                           {reportCategory(report)}
+                          {report.severity && (
+                            <span
+                              className={`ml-2 text-xs font-semibold ${report.severity === "high" ? "text-urgent" : "text-ink-4"}`}
+                            >
+                              {REPORT_SEVERITY_LABEL[report.severity]}
+                            </span>
+                          )}
                         </p>
                         {report.reason && (
                           <p className="mt-0.5 truncate text-xs text-ink-4" title={report.reason}>
@@ -235,7 +244,15 @@ const Reports = ({ role: _role }: { role?: string | null }) => {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-5 py-4 text-sm text-ink-3">
-                        {formatDateTime(report.createdAt)}
+                        <p>{formatDateTime(report.createdAt)}</p>
+                        {report.respondBy && report.reportStatus === "pending" && (
+                          <p
+                            className={`mt-0.5 text-xs ${isReportOverdue(report) ? "font-semibold text-urgent" : "text-ink-4"}`}
+                          >
+                            {isReportOverdue(report) ? "Overdue since" : "Answer due by"}{" "}
+                            {formatDateTime(report.respondBy)}
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-4 text-right">
                         <button

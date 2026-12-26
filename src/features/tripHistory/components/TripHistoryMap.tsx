@@ -97,6 +97,10 @@ interface TripHistoryMapProps {
   /** Plot every passed trip (used on the dispatch/bookings screen). Default plots history only. */
   plotAll?: boolean;
   title?: string;
+  /** All trips the list has; the map shows only this page of them. */
+  totalCount?: number;
+  /** Scroll the list to the trip shown on the map. */
+  onShowRow?: (id: string) => void;
 }
 
 export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
@@ -108,6 +112,8 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
   onClose,
   plotAll = false,
   title = "Trip Map",
+  totalCount,
+  onShowRow,
 }) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -459,7 +465,9 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-ink-4 bg-bg px-2 py-0.5 rounded-full border border-line-2">
-              {historyTrips.length} trips
+              {totalCount != null && totalCount > historyTrips.length
+                ? `${historyTrips.length} of ${totalCount} trips (this page)`
+                : `${historyTrips.length} trips`}
             </span>
             {onClose && (
               <button
@@ -708,6 +716,15 @@ export const TripHistoryMap: React.FC<TripHistoryMapProps> = ({
 
             <div className="flex items-center justify-between pt-3 border-t border-line-2">
               <TripStatusBadge status={selected.status} className="text-xs" />
+              {onShowRow && (
+                <button
+                  type="button"
+                  onClick={() => onShowRow(selected.id)}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Show in list
+                </button>
+              )}
               {onOpenDetails && (
                 <button
                   onClick={() => onOpenDetails(selected.id)}

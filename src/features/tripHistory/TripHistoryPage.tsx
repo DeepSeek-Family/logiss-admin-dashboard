@@ -796,6 +796,10 @@ const TripHistory = ({ role }: { role?: string | null }) => {
         isOpen={isExportModalOpen}
         isExporting={Boolean(exportingType)}
         selectedBookingCount={selectedIds.length}
+        exportQuery={{
+          ...historyQueryParams,
+          ...(selectedIds.length ? { bookingIds: selectedIds } : {}),
+        }}
         totalCount={historyTotalItems}
         filters={exportFilters}
         onClose={() => {

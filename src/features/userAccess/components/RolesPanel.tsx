@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { Badge, Button, Card, ConfirmationModal, EmptyState, QueryFeedback } from "@/shared/components/ui";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { useDeleteRoleMutation, useGetRolesQuery, type IRole } from "@/redux/api/rolesApi";
+import { visiblePermissions } from "../permissions";
 import { RoleEditorModal } from "./RoleEditorModal";
 
 /** QA-17: list of staff roles with create / edit / delete. */
@@ -38,7 +39,9 @@ export const RolesPanel = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm text-ink-3">
-          A role is a set of permissions. Change a role and everyone who has it changes too.
+          A role is a set of permissions, one per action on a page. Change a role and everyone who
+          has it changes too. "Users" counts only people whose access comes from the role, not
+          people with their own page list (Custom pages).
         </p>
         <Button variant="primary" icon={Plus} onClick={() => setEditing(null)}>
           Create Role
@@ -75,7 +78,7 @@ export const RolesPanel = () => {
                     </td>
                     <td className="px-5 py-3">
                       <Badge variant="primary" className="text-xs">
-                        {r.permissions.length}
+                        {visiblePermissions(r.permissions).length}
                       </Badge>
                     </td>
                     <td className="px-5 py-3 text-sm text-ink">{r.userCount ?? 0}</td>

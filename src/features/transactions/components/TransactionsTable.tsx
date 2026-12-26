@@ -4,6 +4,7 @@ import { Card, Badge, Avatar, Pagination } from "@/shared/components/ui";
 import { SearchInput } from "@/shared/components/ui/SearchInput";
 import { formatShortDate, formatTime, money, formatTripId } from "@/utils/helpers";
 import type { MappedPayment } from "../utils/helpers";
+import { TransactionDetailsModal } from "./TransactionDetailsModal";
 
 const STATUS_FILTERS = ["all", "paid", "pending", "failed"];
 
@@ -32,6 +33,8 @@ interface TransactionsTableProps {
   itemsPerPage: number;
   onPageChange: (page: number) => void;
   onItemsPerPageChange: (size: number) => void;
+  /** The card processor runs on test keys. */
+  testMode?: boolean;
 }
 
 export const TransactionsTable: React.FC<TransactionsTableProps> = ({
@@ -49,7 +52,9 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   itemsPerPage,
   onPageChange,
   onItemsPerPageChange,
+  testMode = false,
 }) => {
+  const [opened, setOpened] = useState<MappedPayment | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copy = (value: string, key: string) => {
@@ -60,10 +65,18 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
   return (
     <Card className="overflow-hidden border-line-2 shadow-sm p-0">
+      {opened && (
+        <TransactionDetailsModal
+          txn={opened}
+          statusVariant={STATUS_VARIANT[opened.status] ?? "neutral"}
+          testMode={testMode}
+          onClose={() => setOpened(null)}
+        />
+      )}
       <div className="p-4 border-b border-line-2 bg-white flex flex-col md:flex-row gap-3 justify-between items-center">
         <SearchInput
           paramName="searchTerm"
-          placeholder="Search by rider, email, TXN number..."
+          placeholder="Search by trip number, rider, email, TXN number..."
           className="max-w-md w-full"
           defaultValue={search}
           onSearchChange={(value) => {
@@ -124,13 +137,30 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               className={`divide-y divide-line-2 transition-opacity ${loading ? "opacity-60" : ""}`}
             >
               {payments.map((txn) => (
-                <tr key={txn.id} className="hover:bg-bg/30 transition-colors">
+                <tr
+                  key={txn.id}
+                  onClick={() => setOpened(txn)}
+                  className="cursor-pointer hover:bg-bg/30 transition-colors"
+                >
                   <td className="px-5 py-3.5">
-                    <span className="text-xs font-bold text-ink">{txn.shortId}</span>
+                    <button
+                      type="button"
+                      title="View payment details"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpened(txn);
+                      }}
+                      className="text-xs font-bold text-primary hover:underline"
+                    >
+                      {txn.shortId}
+                    </button>
                     {txn.txnNumber && (
                       <button
                         type="button"
-                        onClick={() => copy(txn.txnNumber, `txn-${txn.id}`)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          copy(txn.txnNumber, `txn-${txn.id}`);
+                        }}
                         title="Copy transaction number"
                         className="mt-0.5 flex items-center gap-1 font-mono text-xs text-ink-4 hover:text-primary transition-colors"
                       >
@@ -174,6 +204,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       {txn.rider.email ? (
                         <a
                           href={`mailto:${txn.rider.email}`}
+                          onClick={(e) => e.stopPropagation()}
                           className="flex items-center gap-1.5 text-ink-2 hover:text-primary"
                         >
                           <Mail size={11} className="text-ink-4" />{" "}
@@ -183,6 +214,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       {txn.rider.contact ? (
                         <a
                           href={`tel:${txn.rider.contact}`}
+                          onClick={(e) => e.stopPropagation()}
                           className="flex items-center gap-1.5 text-ink-4 hover:text-primary"
                         >
                           <Phone size={11} /> {txn.rider.contact}

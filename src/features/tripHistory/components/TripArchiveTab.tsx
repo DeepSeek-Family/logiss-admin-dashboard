@@ -29,6 +29,7 @@ import {
   SearchInput,
 } from "@/shared/components/ui";
 import { formatShortDate, formatTripId } from "@/utils/helpers";
+import { BUSINESS_TIME_LABEL } from "@/features/bookings/utils/businessTime";
 import {
   isRoundTrip,
   resolveMediaUrl,
@@ -334,13 +335,13 @@ export const TripArchiveTab: React.FC<TripArchiveTabProps> = ({
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[105px]">Pickup Time</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[95px]">Appt</th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[200px]">
-                  Driver Arrived
+                  Driver Arrived <span className="font-normal">({BUSINESS_TIME_LABEL})</span>
                 </th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[200px]">
-                  Driver Pickup
+                  Driver Pickup <span className="font-normal">({BUSINESS_TIME_LABEL})</span>
                 </th>
                 <th className="px-3.5 py-3 type-th whitespace-nowrap min-w-[200px]">
-                  Driver Drop-off
+                  Driver Drop-off <span className="font-normal">({BUSINESS_TIME_LABEL})</span>
                 </th>
                 <th className="px-4 py-3 type-th whitespace-nowrap min-w-[200px]">Rider</th>
                 <th className="px-4 py-3 type-th whitespace-nowrap min-w-[150px]">Mobility</th>

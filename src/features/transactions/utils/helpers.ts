@@ -18,6 +18,7 @@ export const mapApiPayment = (payment: IPayment) => {
     tripId: bookingId,
     // Last change: when it was paid, or when the last attempt failed.
     date: payment.updatedAt || payment.createdAt || "",
+    createdAt: payment.createdAt || "",
     amount: Number(payment.price) || 0,
     status: String(payment.paymentStatus || "pending").toLowerCase(),
     rider: {

@@ -60,6 +60,11 @@ export const PERMISSION_GROUPS: PermGroup[] = [
       { key: "/push", label: "Push Notifications", path: "/push" },
       { key: "/notifications", label: "Notifications", path: "/notifications" },
       { key: "/settings", label: "Settings", path: "/settings" },
+      {
+        key: "/settings/notifications",
+        label: "Notification Management",
+        path: "/settings/notifications",
+      },
       { key: "/profile", label: "Profile", path: "/profile" },
       { key: "/dashboard/system-logs", label: "System Logs", path: "/dashboard/system-logs" },
       {
@@ -148,6 +153,17 @@ export const splitPermission = (permission: string): [string, string | null] => 
     return [permission.slice(0, i), permission.slice(i + 1)];
   }
   return [permission, null];
+};
+
+/**
+ * QA 25 Dec 2026: how many of a role's permissions the editor can show. Older
+ * roles also hold pages the dashboard no longer has ("/coverage", "/support");
+ * they are kept on save but have no box to tick, so counting them made the
+ * number 10 higher than the boxes.
+ */
+export const visiblePermissions = (permissions: Iterable<string>): string[] => {
+  const pages = new Set(ALL_PERMISSIONS);
+  return [...permissions].filter((p) => pages.has(splitPermission(p)[0]));
 };
 
 /** A bare page (old page tick) allows every action on it. */

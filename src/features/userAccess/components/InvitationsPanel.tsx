@@ -123,7 +123,7 @@ export const InvitationsPanel = () => {
                 <tr className="bg-bg border-b border-line-2 text-xs font-semibold text-ink-4">
                   <th className="px-6 py-3">User</th>
                   <th className="px-6 py-3">Role &amp; data</th>
-                  <th className="px-6 py-3">Sent by</th>
+                  <th className="px-6 py-3">Invited by</th>
                   <th className="px-6 py-3">Sent</th>
                   <th className="px-6 py-3">Status</th>
                   <th className="px-6 py-3 text-right">Action</th>

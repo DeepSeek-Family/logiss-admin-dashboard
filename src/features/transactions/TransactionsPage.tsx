@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 
 import { TransactionsTable, mapApiPayment } from "@/features/transactions";
 import { Can } from "@/features/userAccess";
-import { useGetPaymentsQuery, useExportPaymentsMutation } from "@/redux/api/transitionApi";
+import { useGetPaymentsQuery, useExportPaymentsMutation, useGetPaymentProcessorQuery } from "@/redux/api/transitionApi";
 import { apiErrorMessage } from "@/features/bookings/utils/helpers";
 import { ExportFormatMenu } from "@/shared/components/ui";
 import { parseExportErrorMessage, type FileExportType } from "@/utils/fileExportDownload";
@@ -44,6 +44,7 @@ export const Transactions = ({ role }: { role?: string | null }) => {
     { refetchOnMountOrArgChange: true },
   );
 
+  const { data: processor } = useGetPaymentProcessorQuery();
   const [exportPayments] = useExportPaymentsMutation();
   const [exportingType, setExportingType] = useState<FileExportType | null>(null);
 
@@ -81,6 +82,13 @@ export const Transactions = ({ role }: { role?: string | null }) => {
           <p className="text-xs text-ink-3 font-semibold mt-1">
             Payment transactions data and status tracking
           </p>
+          {processor && processor.mode !== "live" && (
+            <p className="mt-2 inline-flex rounded-lg border border-warning/20 bg-warning-light px-2.5 py-1 text-xs font-semibold text-warning-dark">
+              {processor.mode === "test"
+                ? "Test mode: these payments do not move real money"
+                : "The card processor is not set up"}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -102,6 +110,7 @@ export const Transactions = ({ role }: { role?: string | null }) => {
           setCurrentPage(1);
         }}
         payments={payments}
+        testMode={processor?.mode === "test"}
         loading={isFetching}
         error={isError ? apiErrorMessage(error, "Unable to fetch payments") : null}
         onRetry={refetch}

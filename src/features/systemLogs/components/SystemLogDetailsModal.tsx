@@ -3,7 +3,7 @@ import { Clock, User, X } from "lucide-react";
 import { Badge, Button } from "@/shared/components/ui";
 import type { SystemLog } from "@/redux/api/systemLogsApi";
 import {
-  formatAuditValue,
+  formatAuditField,
   formatLogTimestamp,
   getSystemLogActorEmail,
   getSystemLogActorName,
@@ -19,8 +19,8 @@ interface SystemLogDetailsModalProps {
 const actionVariant = (action: string) =>
   action === "CREATE" ? "accent" : action === "DELETE" ? "urgent" : "primary";
 
-const DetailValue = ({ value }: { value: unknown }) => {
-  const formattedValue = formatAuditValue(value);
+const DetailValue = ({ value, field = "" }: { value: unknown; field?: string }) => {
+  const formattedValue = formatAuditField(field, value);
   if (isJsonLikeValue(value)) {
     return (
       <pre className="p-3 overflow-auto text-xs break-words whitespace-pre-wrap rounded-lg max-h-48 bg-bg text-ink-2">
@@ -145,10 +145,10 @@ export const SystemLogDetailsModal = ({ log, onClose }: SystemLogDetailsModalPro
                           {humanizeFieldName(change.field)}
                         </td>
                         <td className="max-w-xs px-4 py-3 align-top">
-                          <DetailValue value={change.before} />
+                          <DetailValue field={change.field} value={change.before} />
                         </td>
                         <td className="max-w-xs px-4 py-3 align-top">
-                          <DetailValue value={change.after} />
+                          <DetailValue field={change.field} value={change.after} />
                         </td>
                       </tr>
                     ))}

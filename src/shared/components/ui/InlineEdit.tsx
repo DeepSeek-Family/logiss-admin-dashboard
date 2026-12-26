@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { UsDateTimeInput } from "./UsDateInput";
+import { stampToWall, wallToStamp } from "@/utils/tripStamp";
 
 export const INLINE_EDIT_INPUT_CLASS =
   "bg-transparent border border-transparent hover:bg-bg/70 focus:bg-white focus:ring-2 focus:ring-primary/15 rounded-lg px-1.5 py-1 text-xs font-medium text-ink outline-none transition-colors cursor-pointer";
@@ -101,19 +102,10 @@ export const InlineTextInput = ({
   );
 };
 
-// "2026-11-23 09:05:00" | ISO -> "2026-11-23T09:05" for <input type="datetime-local">.
-const toDateTimeLocal = (value?: string): string => {
-  if (!value) return "";
-  const m = String(value)
-    .trim()
-    .match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
-  return m ? `${m[1]}T${m[2]}` : "";
-};
-
 interface InlineDateTimeInputProps {
-  /** Stored as "yyyy-MM-dd HH:mm:ss". */
+  /** Stored as "yyyy-MM-dd HH:mm:ss" in UTC; shown in the business time zone. */
   value?: string;
-  /** Receives "yyyy-MM-dd HH:mm:ss", or "" when cleared. */
+  /** Receives "yyyy-MM-dd HH:mm:ss" in UTC, or "" when cleared. */
   onCommit: (value: string) => void;
   className?: string;
   ariaLabel?: string;
@@ -134,11 +126,11 @@ export const InlineDateTimeInput = ({
   disabled = false,
   title,
 }: InlineDateTimeInputProps) => {
-  const initial = toDateTimeLocal(value);
+  const initial = stampToWall(value);
   const [draftValue, setDraftValue] = useState(initial);
   const cancelled = useRef(false);
 
-  useEffect(() => setDraftValue(toDateTimeLocal(value)), [value]);
+  useEffect(() => setDraftValue(stampToWall(value)), [value]);
 
   // Date (MM/DD/YYYY) and time are two fields: save when focus leaves both.
   const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
@@ -160,7 +152,7 @@ export const InlineDateTimeInput = ({
         return;
       }
     }
-    onCommit(draftValue ? `${draftValue.replace("T", " ")}:00` : "");
+    onCommit(wallToStamp(draftValue));
   };
 
   return (

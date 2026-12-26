@@ -14,6 +14,7 @@ import {
   CRUD_ACTIONS,
   PERMISSION_GROUPS,
   splitPermission,
+  visiblePermissions,
   type CrudAction,
 } from "../permissions";
 
@@ -245,7 +246,9 @@ export const RoleEditorModal = ({ role, onClose }: RoleEditorModalProps) => {
         </div>
 
         <div className="px-6 py-4 border-t border-line-2 shrink-0 flex items-center gap-3">
-          <span className="text-xs text-ink-4">{selected.size} permission(s)</span>
+          <span className="text-xs text-ink-4">
+            {visiblePermissions(selected).length} permission(s)
+          </span>
           <div className="flex gap-3 ml-auto">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Cancel

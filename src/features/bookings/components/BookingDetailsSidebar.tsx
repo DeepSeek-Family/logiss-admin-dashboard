@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { RouteLocationLabel } from "./RouteLocationLabel";
+import { RiderCallLog } from "./RiderCallLog";
 import { XCircle, Navigation, Users, Edit2, Search, MapPin, Loader2 } from "lucide-react";
 import {
   Avatar,
@@ -286,6 +287,13 @@ export const BookingDetailsSidebar: React.FC<BookingDetailsSidebarProps> = ({
                     {selectedBooking.mobility || "Unknown"}
                   </Badge>
                 </div>
+              </div>
+              <div className="px-3 pb-3">
+                <RiderCallLog
+                  key={selectedBooking.id}
+                  bookingId={String(selectedBooking.id)}
+                  phone={selectedBooking.rider.phone}
+                />
               </div>
             </section>
 

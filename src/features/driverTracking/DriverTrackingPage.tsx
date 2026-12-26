@@ -324,7 +324,7 @@ export default function DriverTrackingPage() {
                 active={sameWindow(timeWindow, s.window)}
                 onClick={() => applyWindow(s.window)}
                 title={`Session ${i + 1} · ${formatDurationMs(s.durationMs)}`}
-                sub={`${formatPointTime(s.startTime)} – ${s.open ? "now" : formatPointTime(s.endTime)}`}
+                sub={`${s.startedOn ? `${s.startedOn}, ` : ""}${formatPointTime(s.startTime)} – ${s.open ? "now" : formatPointTime(s.endTime)}`}
                 live={s.open}
               />
             ))}
@@ -333,6 +333,25 @@ export default function DriverTrackingPage() {
             ) : null}
           </div>
         )}
+        {sessions
+          .filter((s) => s.stale)
+          .map((s) => (
+            <p
+              key={s.key}
+              className="mt-3 flex items-start gap-1.5 text-xs font-medium text-warning-dark"
+            >
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+              On duty for {formatDurationMs(s.durationMs)} without signing off
+              {s.startedOn ? `, since ${s.startedOn}` : ""}. The driver may have forgotten to go off
+              duty.
+            </p>
+          ))}
+        {summary?.lastAt ? (
+          <p className="mt-3 text-xs text-ink-3">
+            Last GPS point in this window: {formatPointTime(summary.lastAt)}. This is where the
+            phone last reported, not when the driver signed off.
+          </p>
+        ) : null}
       </Card>
 
       {/* Summary */}

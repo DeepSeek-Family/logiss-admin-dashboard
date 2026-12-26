@@ -125,7 +125,9 @@ const Bookings = ({ role }: { role?: string | null }) => {
   }, [currentPage, itemsPerPage, bookingSearch, countyFilter, willCallOnly]);
 
   const confirmedListParams = useMemo(() => {
-    const params = { ...baseListParams };
+    // QA 25 Dec 2026: approved trips came in the order they were booked, so a
+    // Dec 28 trip sat below Jan 8. Soonest service date first.
+    const params: Record<string, any> = { ...baseListParams, sort: "serviceDate,-createdAt" };
     const unassign = assignFilterToUnassignQuery(assignFilter);
     if (unassign !== undefined) {
       params.unassign = unassign;
@@ -1243,6 +1245,11 @@ const Bookings = ({ role }: { role?: string | null }) => {
             onClose={() => setShowMap(false)}
             plotAll
             title="Dispatch Map"
+            totalCount={currentPagination?.total}
+            onShowRow={(id) => {
+              const row = document.querySelector(`[data-booking-row="${CSS.escape(id)}"]`);
+              row?.scrollIntoView({ block: "center", behavior: "smooth" });
+            }}
           />
         )}
       </div>

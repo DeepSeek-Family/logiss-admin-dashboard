@@ -69,31 +69,66 @@ const EVENT_STYLE: Record<string, Partial<EventStyle>> = {
   },
   "operational.alert": { category: "Alert", icon: AlertTriangle, type: "warning" },
   broadcast: { category: "Broadcast", icon: Megaphone },
+  "ops.daily_summary": { category: "Daily summary", icon: CalendarClock },
+  "ops.unresolved_trips": { category: "Unresolved trips", icon: AlertTriangle, type: "warning" },
+  "system.escalation": { category: "Escalation", icon: AlertTriangle, type: "warning" },
 };
 
 /** Only in-app paths: a stored link must never send staff to another site. */
 export const safeLink = (link?: string) =>
   typeof link === "string" && link.startsWith("/") && !link.startsWith("//") ? link : null;
 
+/**
+ * Where a notice leads. One that points at the notification list itself opens
+ * nothing. Daily summary / unresolved trips notices saved before the day page
+ * existed get it from the date in their title.
+ */
+export const noticeLink = (
+  n: Pick<INotificationItem, "event" | "link" | "text" | "title">,
+): string | null => {
+  const link = safeLink(n.link);
+  if (link?.startsWith("/day-summary")) return link;
+  if (n.event === "ops.daily_summary" || n.event === "ops.unresolved_trips") {
+    const m = /\b(\d{2})\/(\d{2})\/(\d{4})\b/.exec(`${n.title ?? ""} ${n.text ?? ""}`);
+    if (m) return `/day-summary?date=${m[3]}-${m[1]}-${m[2]}`;
+  }
+  return link && link.split("?")[0].replace(/\/$/, "") !== "/notifications" ? link : null;
+};
+
+const personName = (value: unknown): string => {
+  if (!value || typeof value !== "object") return "";
+  const p = value as { firstName?: string; lastName?: string };
+  return [p.firstName, p.lastName].filter(Boolean).join(" ").trim();
+};
+
 export const mapApiNotification = (n: INotificationItem) => {
   const style = { ...DEFAULT_STYLE, ...(n.event ? EVENT_STYLE[n.event] : undefined) };
-  const link = safeLink(n.link);
+  const link = noticeLink(n);
   // Older rows (before event/link were stored) only have the text.
-  const title = n.description ? n.text || n.title || "" : n.title || "";
+  const savedTitle = n.description ? n.text || n.title || "" : n.title || "";
   const message = n.description || n.message || n.text || "";
   // QA 2026-12-19: a resolved alert (trip cancelled / finished) is history,
   // no longer urgent or waiting for an acknowledgement.
   const resolvedAt = n.resolvedAt ?? null;
-  const urgent = n.urgency === "urgent" && !resolvedAt;
+  const acknowledgedAt = n.acknowledgedAt ?? null;
+  // QA 25 Dec 2026: an acknowledged notice is handled: no longer "Urgent", and
+  // its escalation no longer says "Not acknowledged".
+  const handled = Boolean(resolvedAt || acknowledgedAt);
+  const urgent = n.urgency === "urgent" && !handled;
+  const title =
+    handled && n.event === "system.escalation"
+      ? savedTitle.replace(/^Not acknowledged:/, acknowledgedAt ? "Acknowledged late:" : "Closed:")
+      : savedTitle;
   return {
     id: n._id,
-    type: urgent ? ("critical" as const) : style.type,
+    type: urgent ? ("critical" as const) : handled ? ("info" as const) : style.type,
     urgent,
-    acknowledgedAt: n.acknowledgedAt ?? null,
+    acknowledgedAt,
+    acknowledgedBy: personName(n.acknowledgedBy),
     resolvedAt,
     resolvedReason: n.resolvedReason || "",
     /** QA-14: urgent / must-acknowledge notices show "Acknowledge" until done. */
-    needsAck: (urgent || Boolean(n.ackRequired)) && !n.acknowledgedAt && !resolvedAt,
+    needsAck: (urgent || Boolean(n.ackRequired)) && !handled,
     read: Boolean(n.read),
     icon: style.icon,
     color: style.color,
